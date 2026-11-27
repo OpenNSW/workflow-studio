@@ -1,0 +1,12 @@
+{
+  "id": "customs-prefill-boat-note-flow",
+  "type": "SYSTEM",
+  "workflow_id": "customs-prefill-boat-note-flow",
+  "render_config_id": "customs-prefill-boat-note-flow:render",
+  "read": {
+    "roles": [
+      "trader",
+      "cha"
+    ]
+  }
+}

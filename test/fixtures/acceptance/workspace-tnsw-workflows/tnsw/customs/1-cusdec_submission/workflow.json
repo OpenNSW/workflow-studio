@@ -1,0 +1,170 @@
+{
+  "id": "customs-cusdec-apply-flow",
+  "name": "Submit & Review Customs Declaration",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "START"
+    },
+    {
+      "id": "applicant_submission",
+      "type": "TASK",
+      "task_template_id": "customs-cusdec--user-input",
+      "input_mapping": {
+        "declarant_code?": "userform.traders.declarant.code",
+        "exporter_code?": "userform.traders.exporter.code",
+        "exporter_name?": "userform.traders.exporter.name",
+        "exporter_address?": "userform.traders.exporter.address",
+        "reviewerform?": "reviewerform",
+        "reviewerform.rejection_reason?": "rejection_reason",
+        "cig.error?": "cig.error",
+        "verify?": "verify",
+        "userform?": "userform"
+      },
+      "output_mapping": {
+        "__command": "command",
+        "shipmentType?!": "userform.shipmentType",
+        "containerCount?!": "userform.containerCount",
+        "identification?!": "userform.identification",
+        "traders?!": "userform.traders",
+        "generalInfo?!": "userform.generalInfo",
+        "transport?!": "userform.transport",
+        "financial?!": "userform.financial",
+        "valuation?!": "userform.valuation",
+        "packages?!": "userform.packages",
+        "items?!": "userform.items",
+        "supportingDocuments?!": "userform.supportingDocuments"
+      }
+    },
+    {
+      "id": "command_gateway",
+      "type": "GATEWAY",
+      "gateway_type": "EXCLUSIVE_SPLIT"
+    },
+    {
+      "id": "cig_verify",
+      "type": "TASK",
+      "task_template_id": "customs-cusdec--cig-verify",
+      "input_mapping": {
+        "cig?": "cig",
+        "reviewerform?": "reviewerform",
+        "userform?": "userform",
+        "userform": "payload"
+      },
+      "output_mapping": {
+        "verify.verified": "verify.verified",
+        "verify.summary?": "verify.summary",
+        "verify.total?": "verify.total"
+      }
+    },
+    {
+      "id": "cig_dispatch",
+      "type": "TASK",
+      "task_template_id": "customs-cusdec--cig-dispatch",
+      "input_mapping": {
+        "reviewerform?": "reviewerform",
+        "userform?": "userform",
+        "userform": "payload",
+        "cig.edge_id?": "previous_edge_id"
+      },
+      "output_mapping": {
+        "cig.accepted": "cig.accepted",
+        "cig.edgeId?": "cig.edge_id",
+        "cig.error?": "cig.error"
+      }
+    },
+    {
+      "id": "dispatch_check",
+      "type": "GATEWAY",
+      "gateway_type": "EXCLUSIVE_SPLIT"
+    },
+    {
+      "id": "officer_review",
+      "type": "TASK",
+      "task_template_id": "customs-cusdec--external-review",
+      "input_mapping": {
+        "reviewerform?": "reviewerform",
+        "cig?": "cig",
+        "userform?": "userform",
+        "userform": "submission"
+      },
+      "output_mapping": {
+        "review_outcome": "reviewerform.review_outcome",
+        "rejection_reason?": "reviewerform.rejection_reason",
+        "cusdec_number?": "reviewerform.cusdec_number",
+        "amount_to_pay?": "reviewerform.amount_to_pay"
+      }
+    },
+    {
+      "id": "review_gateway",
+      "type": "GATEWAY",
+      "gateway_type": "EXCLUSIVE_SPLIT"
+    },
+    {
+      "id": "end",
+      "type": "END"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source_id": "start",
+      "target_id": "applicant_submission"
+    },
+    {
+      "id": "e2",
+      "source_id": "applicant_submission",
+      "target_id": "command_gateway"
+    },
+    {
+      "id": "e_verify",
+      "source_id": "command_gateway",
+      "target_id": "cig_verify",
+      "condition": "command == 'verify'"
+    },
+    {
+      "id": "e_verify_back",
+      "source_id": "cig_verify",
+      "target_id": "applicant_submission"
+    },
+    {
+      "id": "e_submit",
+      "source_id": "command_gateway",
+      "target_id": "cig_dispatch"
+    },
+    {
+      "id": "e_cig_check",
+      "source_id": "cig_dispatch",
+      "target_id": "dispatch_check"
+    },
+    {
+      "id": "e_cig_accepted",
+      "source_id": "dispatch_check",
+      "target_id": "officer_review",
+      "condition": "cig.accepted == true"
+    },
+    {
+      "id": "e_cig_rejected",
+      "source_id": "dispatch_check",
+      "target_id": "applicant_submission",
+      "condition": "cig.accepted != true"
+    },
+    {
+      "id": "e3",
+      "source_id": "officer_review",
+      "target_id": "review_gateway"
+    },
+    {
+      "id": "e_approve",
+      "source_id": "review_gateway",
+      "target_id": "end",
+      "condition": "reviewerform.review_outcome == 'approve'"
+    },
+    {
+      "id": "e_needs_info",
+      "source_id": "review_gateway",
+      "target_id": "applicant_submission",
+      "condition": "reviewerform.review_outcome == 'needs_more_info'"
+    }
+  ]
+}
