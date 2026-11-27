@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createMemoryStore, etagOf, type MemoryStore } from '@/domain/memoryStore'
+import { createMemoryStore, etagOf } from '@/domain/memoryStore'
 import {
   findArtifact,
   openWorkspace,
@@ -17,31 +17,18 @@ import {
 } from '@/domain/workspace'
 import { loadEditorMeta, prepareEditorMetaSave, saveEditorMeta, type WorkflowEditorMeta } from '@/domain/editorMeta'
 import { applyPrepared, prepareChain, PENDING_ETAG } from '@/domain/change'
-import { StudioError, type Change, type WorkspaceStore } from '@/domain/storage'
+import { StudioError } from '@/domain/storage'
 import type { ArtifactRef } from '@/domain/artifacts/types'
 import { fixtureFiles, MANIFEST, WF } from './fixtureFiles'
+import { spyStore } from './spyStore'
 
 const LAYOUT = 'npqs/npqs_visual_sample_draw/.layout/workflow.layout'
 const WF_REF: ArtifactRef = { bundle: 'npqs', kind: 'workflow', id: 'npqs_visual_sample_draw', version: '' }
 
-/** A memory store whose applyChange calls are all recorded, including ones that throw. */
-function recording(store: MemoryStore): { wrapped: WorkspaceStore; calls: Change[] } {
-  const calls: Change[] = []
-  const wrapped: WorkspaceStore = {
-    listBundles: () => store.listBundles(),
-    read: (paths) => store.read(paths),
-    applyChange: (change) => {
-      calls.push(structuredClone(change))
-      return store.applyChange(change)
-    },
-  }
-  return { wrapped, calls }
-}
-
 async function setup(files: Record<string, string> = fixtureFiles()) {
   const store = createMemoryStore(files)
   const ws = await openWorkspace(store)
-  const { wrapped, calls } = recording(store)
+  const { store: wrapped, calls } = spyStore(store)
   return { original: files, store, ws, wrapped, calls }
 }
 
@@ -471,11 +458,11 @@ describe('AT-N4: preparing never touches the store', () => {
       }
       return fn()
     }
-    const store: WorkspaceStore = {
+    const { store } = spyStore(inner, {
       listBundles: () => guard(() => inner.listBundles()),
       read: (paths) => guard(() => inner.read(paths)),
       applyChange: (change) => guard(() => inner.applyChange(change)),
-    }
+    })
     const ws = await openWorkspace(store)
     const loaded = await loadEditorMeta(store, findArtifact(ws, WF_REF)!)
     armed = true

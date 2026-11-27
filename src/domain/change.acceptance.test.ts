@@ -3,7 +3,7 @@
 // the prepare and apply steps. Unit layer, over createMemoryStore.
 // Fixture: test/fixtures/acceptance/workspace-npqs (see SOURCES.md there).
 import { describe, expect, it } from 'vitest'
-import { createMemoryStore, etagOf, type MemoryStore } from '@/domain/memoryStore'
+import { createMemoryStore, etagOf } from '@/domain/memoryStore'
 import {
   createArtifact,
   findArtifact,
@@ -16,9 +16,10 @@ import {
 } from '@/domain/workspace'
 import { prepareEditorMetaSave, saveEditorMeta, type WorkflowEditorMeta } from '@/domain/editorMeta'
 import { applyPrepared, prepareChain, PENDING_ETAG, type PreparedPart } from '@/domain/change'
-import { StudioError, type Change, type WorkspaceStore } from '@/domain/storage'
+import { StudioError } from '@/domain/storage'
 import type { ArtifactRef } from '@/domain/artifacts/types'
 import { fixtureFiles, MANIFEST, WF } from '@/test/acceptance/fixtureFiles'
+import { spyStore } from '@/test/acceptance/spyStore'
 
 const LAYOUT = 'npqs/npqs_visual_sample_draw/.layout/workflow.layout'
 const TASK_TEMPLATE = 'npqs/npqs_visual_sample_draw/task_template.json'
@@ -37,25 +38,11 @@ const RENDER_REF: ArtifactRef = {
   version: '',
 }
 
-function recording(store: MemoryStore): { wrapped: WorkspaceStore; calls: Change[] } {
-  const calls: Change[] = []
-  return {
-    calls,
-    wrapped: {
-      listBundles: () => store.listBundles(),
-      read: (paths) => store.read(paths),
-      applyChange: (change) => {
-        calls.push(structuredClone(change))
-        return store.applyChange(change)
-      },
-    },
-  }
-}
-
 async function setup(files: Record<string, string> = fixtureFiles()) {
   const store = createMemoryStore(files)
   const ws = await openWorkspace(store)
-  return { original: files, store, ws, ...recording(store) }
+  const { store: wrapped, calls } = spyStore(store)
+  return { original: files, store, ws, wrapped, calls }
 }
 
 function valueOf(ws: Workspace, ref: ArtifactRef): Record<string, unknown> {
@@ -321,14 +308,12 @@ describe('applyPrepared checks', () => {
 
   it('D-15: a store that omits a written path is io; the caller’s workspace is unchanged', async () => {
     const { ws, store } = await setup()
-    const omitting: WorkspaceStore = {
-      listBundles: () => store.listBundles(),
-      read: (paths) => store.read(paths),
+    const { store: omitting } = spyStore(store, {
       applyChange: async (change) => {
         const result = await store.applyChange(change)
         return { ...result, files: result.files.filter((f) => f.path !== LAYOUT) }
       },
-    }
+    })
     const snapshot = structuredClone(ws)
     const parts = await prepareChain(ws, [rename(WF_REF, 'A'), (w) => prepareEditorMetaSave(w, WF_REF, META, null)])
     const e = await rejection(applyPrepared(omitting, parts, 'Omitted'))
