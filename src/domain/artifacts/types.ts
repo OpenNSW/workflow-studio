@@ -75,6 +75,7 @@ export interface LoadError {
     | 'duplicate_key'
     | 'invalid_artifact'
     | 'invalid_row'
+    | 'invalid_layout'
     | 'duplicate_row'
     | 'format_config_invalid'
   message: string
@@ -91,5 +92,7 @@ export interface Artifact {
   /** Null exactly when there is a load error. */
   model: ArtifactModel | null
   loadError: LoadError | null
+  /** Problems that don't stop the file loading, e.g. an `id` that differs from the manifest row's. */
+  warnings: string[]
   source: { text: string; etag: string } | null
 }

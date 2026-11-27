@@ -34,6 +34,7 @@ export type DomainErrorCode =
   | 'invalid_artifact'
   | 'invalid_value'
   | 'format_config_invalid'
+  | 'invalid_layout'
 
 export class StudioError extends Error {
   readonly code: StoreErrorCode | DomainErrorCode

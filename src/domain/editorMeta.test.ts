@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   editorMetaPath,
   loadEditorMeta,
@@ -127,6 +127,47 @@ describe('serializeEditorMeta', () => {
 `)
   })
 
+  it('refuses to replace a layout file that is not a layout, and replaces it with overwriteInvalid', async () => {
+    const { store, workflow } = await setup({ ...BASE, [LAYOUT]: 'garbage' })
+    const loaded = await loadEditorMeta(store, workflow)
+    const m = meta([['a', { x: 1, y: 1 }]])
+    await expect(saveEditorMeta(store, workflow, m, loaded.source)).rejects.toMatchObject({ code: 'invalid_layout' })
+    expect(store.files()[LAYOUT]).toBe('garbage')
+    const done = await saveEditorMeta(store, workflow, m, loaded.source, { overwriteInvalid: true })
+    expect(done.written).toBe(true)
+    expect(store.files()[LAYOUT]).toBe(serializeEditorMeta(m, ['a', 'b']))
+  })
+
+  it('writes a layout with a null node entry in the workflow without throwing', async () => {
+    const files = {
+      ...BASE,
+      'b/flow/workflow.json': JSON.stringify({ id: 'flow', nodes: [null, { id: 'a' }], edges: [] }),
+    }
+    const { store, workflow } = await setup(files)
+    const result = await saveEditorMeta(store, workflow, meta([['a', { x: 1, y: 1 }]]), null)
+    expect(result.written).toBe(true)
+  })
+
+  it('keeps unknown members of the previous file when they are in the meta', async () => {
+    const text = JSON.stringify({
+      schema: 'workflow-studio/layout@1',
+      nodes: [{ id: 'a', x: 1, y: 1, color: 'red' }],
+      zoom: 2,
+    })
+    const { store, workflow } = await setup({ ...BASE, [LAYOUT]: text })
+    const loaded = await loadEditorMeta(store, workflow)
+    loaded.meta.nodes.set('b', { x: 5, y: 5 })
+    await saveEditorMeta(store, workflow, loaded.meta, loaded.source)
+    expect(JSON.parse(store.files()[LAYOUT])).toEqual({
+      schema: 'workflow-studio/layout@1',
+      nodes: [
+        { id: 'a', x: 1, y: 1, color: 'red' },
+        { id: 'b', x: 5, y: 5 },
+      ],
+      zoom: 2,
+    })
+  })
+
   it('refuses a coordinate that is not finite', () => {
     for (const bad of [NaN, Infinity, -Infinity]) {
       expect(() => serializeEditorMeta(meta([['a', { x: bad, y: 0 }]]), ['a'])).toThrow(
@@ -177,9 +218,44 @@ describe('parseEditorMeta', () => {
     ])
   })
 
-  it('ignores a level that is not macro or task and tolerates a missing nodes list', () => {
+  it('keeps a level that is not macro or task as an unknown member and tolerates a missing nodes list', () => {
     const parsed = parseEditorMeta('{"schema": "workflow-studio/layout@1", "level": "other"}')
-    expect(parsed).toEqual({ nodes: new Map() })
+    expect(parsed).toEqual({ nodes: new Map(), extra: { level: 'other' } })
+  })
+
+  it('keeps node entries it cannot place, in file order', () => {
+    const parsed = parseEditorMeta(
+      JSON.stringify({
+        schema: 'workflow-studio/layout@1',
+        nodes: [{ id: 'c', x: '1', y: 1 }, { id: 'a', x: 1, y: 1 }, 7, { id: 'a', x: 9, y: 9 }],
+      }),
+    )
+    expect(parsed?.unmodelledNodes).toEqual([{ id: 'c', x: '1', y: 1 }, 7, { id: 'a', x: 9, y: 9 }])
+  })
+
+  it('is null when nodes is present but not an array', () => {
+    expect(parseEditorMeta('{"schema": "workflow-studio/layout@1", "nodes": {}}')).toBeNull()
+  })
+
+  it('round-trips unknown members, an unknown level and unmodelled entries through a save', () => {
+    const text = JSON.stringify({
+      schema: 'workflow-studio/layout@1',
+      level: 'future',
+      nodes: [{ id: 'a', x: 1, y: 2, color: 'red' }, { id: 'b', x: 'far', y: 1 }, null],
+      zoom: { k: 2 },
+    })
+    const parsed = parseEditorMeta(text)
+    if (!parsed) throw new Error('layout expected')
+    const out = JSON.parse(serializeEditorMeta(parsed, ['a'])) as unknown
+    expect(out).toEqual(JSON.parse(text))
+  })
+
+  it('does not write an unknown level twice once a level is pinned', () => {
+    const parsed = parseEditorMeta('{"schema": "workflow-studio/layout@1", "level": "future"}')
+    if (!parsed) throw new Error('layout expected')
+    const text = serializeEditorMeta({ ...parsed, level: 'macro' }, [])
+    expect(JSON.parse(text)).toMatchObject({ level: 'macro' })
+    expect(text.match(/"level"/g)).toHaveLength(1)
   })
 
   it('keeps an __proto__ id as a map key', () => {
@@ -215,12 +291,10 @@ async function setup(files: Record<string, string> = BASE) {
   return { store, ws, workflow }
 }
 
-afterEach(() => vi.restoreAllMocks())
-
 describe('loadEditorMeta', () => {
   it('is empty with no source when there is no layout file', async () => {
     const { store, workflow } = await setup()
-    expect(await loadEditorMeta(store, workflow)).toEqual({ meta: { nodes: new Map() }, source: null })
+    expect(await loadEditorMeta(store, workflow)).toEqual({ meta: { nodes: new Map() }, source: null, error: null })
   })
 
   it('reads the layout file and returns its text and etag', async () => {
@@ -231,13 +305,18 @@ describe('loadEditorMeta', () => {
     expect(loaded.source?.text).toBe(text)
   })
 
-  it('treats a file that does not parse as empty, with a warning, keeping its etag for the next save', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  it('reports a file that does not parse as an error with an empty layout, keeping its text and etag', async () => {
     const { store, workflow } = await setup({ ...BASE, [LAYOUT]: 'garbage' })
     const loaded = await loadEditorMeta(store, workflow)
     expect(loaded.meta.nodes.size).toBe(0)
     expect(loaded.source?.text).toBe('garbage')
-    expect(warn).toHaveBeenCalledOnce()
+    expect(loaded.error).toMatchObject({ code: 'invalid_json' })
+    expect(loaded.error?.message).toContain(LAYOUT)
+  })
+
+  it('reports a layout with another schema as invalid_layout', async () => {
+    const { store, workflow } = await setup({ ...BASE, [LAYOUT]: '{"schema": "other@2"}' })
+    expect((await loadEditorMeta(store, workflow)).error).toMatchObject({ code: 'invalid_layout' })
   })
 
   it('throws other read errors', async () => {
@@ -252,7 +331,7 @@ describe('loadEditorMeta', () => {
     const { store, ws } = await setup()
     const page = findArtifact(ws, { bundle: 'b', kind: 'html_template', id: 'page' })
     if (!page) throw new Error('page expected')
-    expect(await loadEditorMeta(store, page)).toEqual({ meta: { nodes: new Map() }, source: null })
+    expect(await loadEditorMeta(store, page)).toEqual({ meta: { nodes: new Map() }, source: null, error: null })
   })
 })
 
@@ -295,6 +374,47 @@ describe('saveEditorMeta', () => {
     await expect(saveEditorMeta(store, page, meta([]), null)).rejects.toMatchObject({ code: 'invalid_path' })
   })
 
+  it('refuses to replace a layout file that is not a layout, and replaces it with overwriteInvalid', async () => {
+    const { store, workflow } = await setup({ ...BASE, [LAYOUT]: 'garbage' })
+    const loaded = await loadEditorMeta(store, workflow)
+    const m = meta([['a', { x: 1, y: 1 }]])
+    await expect(saveEditorMeta(store, workflow, m, loaded.source)).rejects.toMatchObject({ code: 'invalid_layout' })
+    expect(store.files()[LAYOUT]).toBe('garbage')
+    const done = await saveEditorMeta(store, workflow, m, loaded.source, { overwriteInvalid: true })
+    expect(done.written).toBe(true)
+    expect(store.files()[LAYOUT]).toBe(serializeEditorMeta(m, ['a', 'b']))
+  })
+
+  it('writes a layout with a null node entry in the workflow without throwing', async () => {
+    const files = {
+      ...BASE,
+      'b/flow/workflow.json': JSON.stringify({ id: 'flow', nodes: [null, { id: 'a' }], edges: [] }),
+    }
+    const { store, workflow } = await setup(files)
+    const result = await saveEditorMeta(store, workflow, meta([['a', { x: 1, y: 1 }]]), null)
+    expect(result.written).toBe(true)
+  })
+
+  it('keeps unknown members of the previous file when they are in the meta', async () => {
+    const text = JSON.stringify({
+      schema: 'workflow-studio/layout@1',
+      nodes: [{ id: 'a', x: 1, y: 1, color: 'red' }],
+      zoom: 2,
+    })
+    const { store, workflow } = await setup({ ...BASE, [LAYOUT]: text })
+    const loaded = await loadEditorMeta(store, workflow)
+    loaded.meta.nodes.set('b', { x: 5, y: 5 })
+    await saveEditorMeta(store, workflow, loaded.meta, loaded.source)
+    expect(JSON.parse(store.files()[LAYOUT])).toEqual({
+      schema: 'workflow-studio/layout@1',
+      nodes: [
+        { id: 'a', x: 1, y: 1, color: 'red' },
+        { id: 'b', x: 5, y: 5 },
+      ],
+      zoom: 2,
+    })
+  })
+
   it('refuses a coordinate that is not finite and writes nothing', async () => {
     const { store, workflow } = await setup()
     await expect(saveEditorMeta(store, workflow, meta([['a', { x: NaN, y: 0 }]]), null)).rejects.toMatchObject({
@@ -308,23 +428,46 @@ describe('loadLevelPins', () => {
   it('returns the pinned level of each workflow whose layout pins one, by workflow path', async () => {
     const pinned = serializeEditorMeta(meta([], { level: 'macro' }), [])
     const { store, ws } = await setup({ ...BASE, [LAYOUT]: pinned })
-    expect(await loadLevelPins(store, ws)).toEqual(new Map([['b/flow/workflow.json', 'macro']]))
+    expect(await loadLevelPins(store, ws)).toEqual({
+      pins: new Map([['b/flow/workflow.json', 'macro']]),
+      errors: new Map(),
+    })
   })
 
   it('skips workflows with no layout file or no pin, and layout files that do not parse', async () => {
     const unpinned = serializeEditorMeta(meta([]), [])
     const a = await setup({ ...BASE, [LAYOUT]: unpinned })
-    expect((await loadLevelPins(a.store, a.ws)).size).toBe(0)
+    expect((await loadLevelPins(a.store, a.ws)).pins.size).toBe(0)
     const b = await setup()
-    expect((await loadLevelPins(b.store, b.ws)).size).toBe(0)
+    expect((await loadLevelPins(b.store, b.ws)).pins.size).toBe(0)
     const c = await setup({ ...BASE, [LAYOUT]: 'junk' })
-    expect((await loadLevelPins(c.store, c.ws)).size).toBe(0)
+    expect(await loadLevelPins(c.store, c.ws)).toEqual({ pins: new Map(), errors: new Map() })
   })
 
-  it('is empty for a workspace with no workflow and throws other read errors', async () => {
+  it('is empty for a workspace with no workflow', async () => {
     const empty = createMemoryStore({})
-    expect((await loadLevelPins(empty, await openWorkspace(empty))).size).toBe(0)
-    const store = createMemoryStore(BASE, { readErrors: { [LAYOUT]: { code: 'io', message: 'x' } } })
-    await expect(loadLevelPins(store, await openWorkspace(store))).rejects.toMatchObject({ code: 'io' })
+    expect(await loadLevelPins(empty, await openWorkspace(empty))).toEqual({ pins: new Map(), errors: new Map() })
+  })
+
+  it('reports an unreadable layout file per workflow and still returns the other pins', async () => {
+    const manifest = JSON.stringify({
+      artifacts: [
+        { id: 'flow', kind: 'workflow', path: 'flow/workflow.json' },
+        { id: 'two', kind: 'workflow', path: 'two/workflow.json' },
+      ],
+    })
+    const pinned = serializeEditorMeta(meta([], { level: 'task' }), [])
+    const store = createMemoryStore(
+      {
+        'b/manifest.json': manifest,
+        'b/flow/workflow.json': WORKFLOW,
+        'b/two/workflow.json': WORKFLOW.replace('"flow"', '"two"'),
+        'b/two/.layout/workflow.layout': pinned,
+      },
+      { readErrors: { [LAYOUT]: { code: 'permission_denied', message: 'no' } } },
+    )
+    const result = await loadLevelPins(store, await openWorkspace(store))
+    expect(result.pins).toEqual(new Map([['b/two/workflow.json', 'task']]))
+    expect(result.errors).toEqual(new Map([['b/flow/workflow.json', { code: 'permission_denied', message: 'no' }]]))
   })
 })

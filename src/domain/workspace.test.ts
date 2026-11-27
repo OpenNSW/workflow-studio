@@ -458,3 +458,64 @@ describe('initWorkspace', () => {
     )
   })
 })
+
+describe('saveArtifact against the on-disk value', () => {
+  async function setup() {
+    const store = createMemoryStore(BASE)
+    const ws = await openWorkspace(store)
+    const artifact = findArtifact(ws, { bundle: 'b', kind: 'workflow', id: 'flow' })
+    if (artifact?.model?.kind !== 'workflow') throw new Error('workflow expected')
+    return { store, ws, artifact, value: artifact.model.value }
+  }
+
+  it('writes an edit made in place on the loaded model and passed back', async () => {
+    const { store, ws, artifact, value } = await setup()
+    value.name = 'Edited in place'
+    const next = await saveArtifact(store, ws, artifact.ref, value)
+    expect(store.changes()).toHaveLength(1)
+    expect(store.files()['b/flow/workflow.json']).toContain('"Edited in place"')
+    expect(next).not.toBe(ws)
+  })
+
+  it('does not alias the saved model to the caller object', async () => {
+    const { store, ws, artifact } = await setup()
+    const mine = { id: 'flow', name: 'One', nodes: [], edges: [] }
+    const next = await saveArtifact(store, ws, artifact.ref, mine)
+    mine.name = 'Changed after the save'
+    const saved = findArtifact(next, { bundle: 'b', kind: 'workflow', id: 'flow' })
+    expect(saved?.model).toMatchObject({ value: { name: 'One' } })
+  })
+})
+
+describe('id differing from the manifest row', () => {
+  it('loads with a warning naming both ids', async () => {
+    const store = createMemoryStore({ ...BASE, 'b/flow/workflow.json': WORKFLOW.replace('"flow"', '"other"') })
+    const ws = await openWorkspace(store)
+    const artifact = findArtifact(ws, { bundle: 'b', kind: 'workflow', id: 'flow' })
+    expect(artifact?.loadError).toBeNull()
+    expect(artifact?.warnings).toEqual([`the file's id "other" differs from its manifest row id "flow"`])
+  })
+
+  it('has no warning when the ids agree', async () => {
+    const ws = await openWorkspace(createMemoryStore(BASE))
+    expect(ws.bundles[0].artifacts.map((a) => a.warnings)).toEqual([[], []])
+  })
+
+  it('warns on the artifact after a save that changes the id, and after a create with another id', async () => {
+    const store = createMemoryStore(BASE)
+    const ws = await openWorkspace(store)
+    const ref = { bundle: 'b', kind: 'workflow', id: 'flow', version: '' }
+    const saved = await saveArtifact(store, ws, ref, { id: 'moved', name: 'Flow', nodes: [], edges: [] })
+    expect(findArtifact(saved, ref)?.warnings).toHaveLength(1)
+    const created = await createArtifact(store, saved, {
+      bundle: 'b',
+      id: 'n',
+      kind: 'task_template',
+      path: 'n/task_template.json',
+      value: { id: 'other' },
+    })
+    expect(findArtifact(created, { bundle: 'b', kind: 'task_template', id: 'n' })?.warnings).toEqual([
+      `the file's id "other" differs from its manifest row id "n"`,
+    ])
+  })
+})

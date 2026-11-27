@@ -198,3 +198,37 @@ describe('moves keep their layout through Prettier', () => {
     expect(out).toBe(byHand)
   })
 })
+
+describe('__proto__ members', () => {
+  const source = '{\n  "__proto__": { "a": 1 },\n  "b": 2\n}\n'
+
+  function parsed(text: string) {
+    const result = parseJson(text)
+    if (!result.ok) throw new Error('valid JSON expected')
+    return result
+  }
+
+  it('renders an own __proto__ member from the value and leaves Object.prototype alone', () => {
+    const { value, hints } = parsed(source)
+    const reparsed = parseJson(renderJson(value, hints))
+    expect(reparsed.ok && Object.keys(reparsed.value as object)).toEqual(['__proto__', 'b'])
+    expect(Object.prototype).not.toHaveProperty('a')
+  })
+
+  it('keeps the member through an edit with formatJson', async () => {
+    const { value } = parsed(source)
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error('object expected')
+    const edited: { [k: string]: JsonValue } = {}
+    for (const key of Object.keys(value)) {
+      Object.defineProperty(edited, key, {
+        value: key === 'b' ? 3 : value[key],
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      })
+    }
+    const out = await formatJson(edited, source, DEFAULT_FORMAT_OPTIONS)
+    expect(out).toBe('{\n  "__proto__": { "a": 1 },\n  "b": 3\n}\n')
+    expect(({} as Record<string, unknown>).a).toBeUndefined()
+  })
+})

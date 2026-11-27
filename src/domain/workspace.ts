@@ -1,8 +1,8 @@
 import { isJsonObject, parseArtifact } from '@/domain/artifacts/parse'
-import type { Artifact, ArtifactKind, ArtifactModel, ArtifactRef, LoadError } from '@/domain/artifacts/types'
-import { checkBeforeSave } from '@/domain/checkBeforeSave'
+import type { Artifact, ArtifactKind, ArtifactRef, LoadError } from '@/domain/artifacts/types'
+import { checkBeforeSave, idMismatchWarning } from '@/domain/checkBeforeSave'
 import { formatJson, parseFormatConfig, type WorkspaceFormat } from '@/domain/json/format'
-import { jsonEqual, setMember, toJsonValue, type JsonValue } from '@/domain/json/parse'
+import { jsonEqual, parseJson, setMember, toJsonValue, type JsonValue } from '@/domain/json/parse'
 import { parseManifest, type ManifestRow } from '@/domain/manifest'
 import { StudioError, type WorkspaceStore } from '@/domain/storage'
 import { BUNDLE_NAME_PATTERN, checkPathShape, checkWritablePath } from '@/shared/paths'
@@ -64,12 +64,13 @@ function loadFrom(base: Pick<Artifact, 'ref' | 'path' | 'rowPath'>, read: ReadRe
     const loadError: LoadError = read
       ? readFailure(read)
       : { code: 'not_found', message: `file not found: ${base.path}` }
-    return { ...base, model: null, loadError, source: null }
+    return { ...base, model: null, loadError, warnings: [], source: null }
   }
   const parsed = parseArtifact(base.ref.kind, base.path, read.text)
   const source = { text: read.text, etag: read.etag }
-  if ('error' in parsed) return { ...base, model: null, loadError: parsed.error, source }
-  return { ...base, model: parsed.model, loadError: null, source }
+  if ('error' in parsed) return { ...base, model: null, loadError: parsed.error, warnings: [], source }
+  const mismatch = 'value' in parsed.model ? idMismatchWarning(base.ref.kind, base.ref.id, parsed.model.value) : null
+  return { ...base, model: parsed.model, loadError: null, warnings: mismatch === null ? [] : [mismatch], source }
 }
 
 function rowPathError(bundle: string, rowPath: string): LoadError | null {
@@ -90,7 +91,7 @@ export async function openWorkspace(store: WorkspaceStore): Promise<Workspace> {
   const bundles: Bundle[] = []
   const pending: {
     bundle: Bundle
-    entries: { artifact: Omit<Artifact, 'model' | 'loadError' | 'source'>; error: LoadError | null }[]
+    entries: { artifact: Omit<Artifact, 'model' | 'loadError' | 'source' | 'warnings'>; error: LoadError | null }[]
   }[] = []
   names.forEach((name, i) => {
     const manifestPath = manifestPaths[i]
@@ -144,7 +145,7 @@ export async function openWorkspace(store: WorkspaceStore): Promise<Workspace> {
   for (const { bundle, entries } of pending) {
     bundle.artifacts = entries.map(({ artifact, error }) =>
       error
-        ? { ...artifact, model: null, loadError: error, source: null }
+        ? { ...artifact, model: null, loadError: error, warnings: [], source: null }
         : loadFrom(artifact, reads.get(artifact.path)),
     )
   }
@@ -179,10 +180,6 @@ export function findArtifact(
     (a) =>
       a.ref.kind === ref.kind && a.ref.id === ref.id && (ref.version === undefined || a.ref.version === ref.version),
   )
-}
-
-function currentValue(model: ArtifactModel): JsonValue | string {
-  return 'text' in model ? model.text : (model.value as JsonValue)
 }
 
 function replaceArtifact(ws: Workspace, from: Artifact, to: Artifact): Workspace {
@@ -241,7 +238,9 @@ export async function saveArtifact(
     text = next
   } else {
     const value = convertValue(next, path)
-    if (jsonEqual(value, currentValue(model))) return ws
+    const onDisk = parseJson(source.text)
+    if (!onDisk.ok) throw new StudioError('artifact_has_load_error', onDisk.error.message, path)
+    if (jsonEqual(value, onDisk.value)) return ws
     text = await formatJson(value, source.text, ws.format.options)
     const problem = checkBeforeSave(artifact.ref.kind, path, text)
     if (problem) throw new StudioError('invalid_artifact', problem.message, path)

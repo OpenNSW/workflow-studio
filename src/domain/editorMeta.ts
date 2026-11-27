@@ -1,5 +1,5 @@
 import { isJsonObject } from '@/domain/artifacts/parse'
-import type { Artifact } from '@/domain/artifacts/types'
+import type { Artifact, LoadError } from '@/domain/artifacts/types'
 import { parseJson, type JsonValue } from '@/domain/json/parse'
 import { StudioError, type WorkspaceStore } from '@/domain/storage'
 import type { Workspace } from '@/domain/workspace'
@@ -18,13 +18,29 @@ export interface WorkflowEditorMeta {
   /** Present only when the user pinned the workflow's level. */
   level?: 'macro' | 'task'
   nodes: Map<string, NodePosition>
-  /** Top-level members the studio doesn't know, kept as they were. */
+  /** Top-level members the studio doesn't know, kept as they were; includes a `level` other than `macro` or `task`. */
   extra?: Record<string, JsonValue>
+  /** `nodes` entries the studio can't place (no id, a repeated id, a missing or non-numeric `x` or `y`), kept as they were. */
+  unmodelledNodes?: JsonValue[]
 }
 
 export interface LoadedEditorMeta {
   meta: WorkflowEditorMeta
   source: { text: string; etag: string } | null
+  /** Why the file's content was ignored; null when it was read or doesn't exist. The meta is empty when set. */
+  error: LoadError | null
+}
+
+export interface SaveEditorMetaOptions {
+  /** Allows replacing a layout file that doesn't parse as a layout. */
+  overwriteInvalid?: boolean
+}
+
+export interface LevelPins {
+  /** The pinned level, by workflow path. */
+  pins: Map<string, 'macro' | 'task'>
+  /** Why a workflow's layout file couldn't be read, by workflow path. */
+  errors: Map<string, LoadError>
 }
 
 /** The layout file beside a workflow file; null when the path is not a workflow `.json` file in a directory. */
@@ -69,10 +85,14 @@ export function serializeEditorMeta(meta: WorkflowEditorMeta, nodeIds: readonly 
     }
     return `    ${objectText(members, '    ')}`
   })
+  const allNodeTexts = [...nodeTexts, ...(meta.unmodelledNodes ?? []).map((entry) => `    ${nested(entry, '    ')}`)]
   const top: [string, string][] = [['schema', JSON.stringify(LAYOUT_SCHEMA)]]
   if (meta.level !== undefined) top.push(['level', JSON.stringify(meta.level)])
-  top.push(['nodes', nodeTexts.length === 0 ? '[]' : `[\n${nodeTexts.join(',\n')}\n  ]`])
-  for (const key of Object.keys(meta.extra ?? {}).sort(byCodeUnit)) {
+  top.push(['nodes', allNodeTexts.length === 0 ? '[]' : `[\n${allNodeTexts.join(',\n')}\n  ]`])
+  const reserved = meta.level === undefined ? ['schema', 'nodes'] : ['schema', 'nodes', 'level']
+  for (const key of Object.keys(meta.extra ?? {})
+    .filter((k) => !reserved.includes(k))
+    .sort(byCodeUnit)) {
     top.push([key, nested((meta.extra as Record<string, JsonValue>)[key], '  ')])
   }
   return `${objectText(top, '')}\n`
@@ -87,53 +107,83 @@ function extraMembers(obj: Record<string, JsonValue>, known: readonly string[]):
   return out
 }
 
-/** Reads a layout file; null when it isn't JSON, isn't an object, or has another schema. A duplicate node id keeps the first. */
-export function parseEditorMeta(text: string): WorkflowEditorMeta | null {
+function layoutError(message: string): { error: LoadError } {
+  return { error: { code: 'invalid_layout', message } }
+}
+
+function readEditorMeta(text: string): { meta: WorkflowEditorMeta } | { error: LoadError } {
   const parsed = parseJson(text)
-  if (!parsed.ok || !isJsonObject(parsed.value) || parsed.value.schema !== LAYOUT_SCHEMA) return null
+  if (!parsed.ok) return { error: { code: parsed.error.code, message: parsed.error.message } }
   const root = parsed.value
+  if (!isJsonObject(root)) return layoutError('a layout file must be a JSON object')
+  if (root.schema !== LAYOUT_SCHEMA) return layoutError(`the layout schema must be "${LAYOUT_SCHEMA}"`)
+  if (Object.hasOwn(root, 'nodes') && !Array.isArray(root.nodes)) return layoutError('nodes must be an array')
   const nodes = new Map<string, NodePosition>()
-  if (Array.isArray(root.nodes)) {
-    for (const entry of root.nodes) {
-      if (!isJsonObject(entry) || typeof entry.id !== 'string' || nodes.has(entry.id)) continue
-      if (typeof entry.x !== 'number' || typeof entry.y !== 'number') continue
-      const position: NodePosition = { x: entry.x, y: entry.y }
-      const extra = extraMembers(entry, ['id', 'x', 'y'])
-      if (extra) position.extra = extra
-      nodes.set(entry.id, position)
+  const unmodelled: JsonValue[] = []
+  for (const entry of Array.isArray(root.nodes) ? root.nodes : []) {
+    if (
+      !isJsonObject(entry) ||
+      typeof entry.id !== 'string' ||
+      nodes.has(entry.id) ||
+      typeof entry.x !== 'number' ||
+      typeof entry.y !== 'number'
+    ) {
+      unmodelled.push(entry)
+      continue
     }
+    const position: NodePosition = { x: entry.x, y: entry.y }
+    const extra = extraMembers(entry, ['id', 'x', 'y'])
+    if (extra) position.extra = extra
+    nodes.set(entry.id, position)
   }
   const meta: WorkflowEditorMeta = { nodes }
-  if (root.level === 'macro' || root.level === 'task') meta.level = root.level
-  const extra = extraMembers(root, ['schema', 'level', 'nodes'])
+  const levelKnown = root.level === 'macro' || root.level === 'task'
+  if (levelKnown) meta.level = root.level as 'macro' | 'task'
+  const extra = extraMembers(root, levelKnown ? ['schema', 'level', 'nodes'] : ['schema', 'nodes'])
   if (extra) meta.extra = extra
-  return meta
+  if (unmodelled.length > 0) meta.unmodelledNodes = unmodelled
+  return { meta }
+}
+
+/**
+ * Reads a layout file; null when it isn't JSON, isn't an object, has another schema or a non-array `nodes`.
+ * Members and node entries the studio doesn't model are kept so a save writes them back. A repeated node id keeps the first.
+ */
+export function parseEditorMeta(text: string): WorkflowEditorMeta | null {
+  const result = readEditorMeta(text)
+  return 'meta' in result ? result.meta : null
 }
 
 function emptyMeta(): WorkflowEditorMeta {
   return { nodes: new Map() }
 }
 
-/** Loads a workflow's layout. A missing file is an empty layout; a file that doesn't parse is an empty layout with a warning. */
+/** Loads a workflow's layout. A missing file is an empty layout; a file that isn't a layout is an empty layout with `error` set. */
 export async function loadEditorMeta(store: WorkspaceStore, workflow: Artifact): Promise<LoadedEditorMeta> {
   const path = editorMetaPath(workflow.path)
-  if (path === null) return { meta: emptyMeta(), source: null }
+  if (path === null) return { meta: emptyMeta(), source: null, error: null }
   const [result] = await store.read([path])
   if (!result.ok) {
-    if (result.code === 'not_found') return { meta: emptyMeta(), source: null }
+    if (result.code === 'not_found') return { meta: emptyMeta(), source: null, error: null }
     throw new StudioError(result.code, result.message, path)
   }
-  const meta = parseEditorMeta(result.text)
-  if (meta === null) console.warn(`${path} is not a layout file; its positions are ignored`)
-  return { meta: meta ?? emptyMeta(), source: { text: result.text, etag: result.etag } }
+  const source = { text: result.text, etag: result.etag }
+  const read = readEditorMeta(result.text)
+  if ('error' in read)
+    return { meta: emptyMeta(), source, error: { ...read.error, message: `${path}: ${read.error.message}` } }
+  return { meta: read.meta, source, error: null }
 }
 
-/** Writes a workflow's layout. Nothing is written when the text equals `previous`. */
+/**
+ * Writes a workflow's layout. Nothing is written when the text equals `previous`.
+ * Refuses with `invalid_layout` to replace a `previous` that isn't a layout unless `overwriteInvalid` is set.
+ */
 export async function saveEditorMeta(
   store: WorkspaceStore,
   workflow: Artifact,
   meta: WorkflowEditorMeta,
   previous: LoadedEditorMeta['source'],
+  options: SaveEditorMetaOptions = {},
 ): Promise<{ source: { text: string; etag: string }; written: boolean }> {
   const path = editorMetaPath(workflow.path)
   if (path === null) throw new StudioError('invalid_path', `no layout file for ${workflow.path}`, workflow.path)
@@ -141,7 +191,19 @@ export async function saveEditorMeta(
   if (model?.kind !== 'workflow') {
     throw new StudioError('artifact_has_load_error', `${workflow.path} is not a loaded workflow`, workflow.path)
   }
-  const nodeIds = model.value.nodes.map((n) => n.id).filter((id): id is string => typeof id === 'string')
+  if (previous !== null && !options.overwriteInvalid) {
+    const read = readEditorMeta(previous.text)
+    if ('error' in read) {
+      throw new StudioError(
+        'invalid_layout',
+        `${path} isn't a layout file (${read.error.message}); saving would replace it`,
+        path,
+      )
+    }
+  }
+  const nodeIds = (model.value.nodes as unknown[]).flatMap((n) =>
+    isJsonObject(n) && typeof n.id === 'string' ? [n.id] : [],
+  )
   const text = serializeEditorMeta(meta, nodeIds)
   if (previous !== null && previous.text === text) return { source: previous, written: false }
   const result = await store.applyChange({
@@ -153,24 +215,25 @@ export async function saveEditorMeta(
   return { source: { text, etag: file.etag }, written: true }
 }
 
-/** The pinned level of every workflow whose layout file pins one, by workflow path. */
-export async function loadLevelPins(store: WorkspaceStore, ws: Workspace): Promise<Map<string, 'macro' | 'task'>> {
+/** The pinned level of every workflow whose layout file pins one, and the workflows whose layout file couldn't be read. */
+export async function loadLevelPins(store: WorkspaceStore, ws: Workspace): Promise<LevelPins> {
   const workflows = ws.bundles.flatMap((b) => b.artifacts).filter((a) => a.model?.kind === 'workflow')
   const paths = new Map<string, string>()
   for (const w of workflows) {
     const layout = editorMetaPath(w.path)
     if (layout !== null) paths.set(layout, w.path)
   }
-  const pins = new Map<string, 'macro' | 'task'>()
-  if (paths.size === 0) return pins
+  const out: LevelPins = { pins: new Map(), errors: new Map() }
+  if (paths.size === 0) return out
   for (const result of await store.read([...paths.keys()])) {
+    const workflowPath = paths.get(result.path)
+    if (workflowPath === undefined) continue
     if (!result.ok) {
-      if (result.code === 'not_found') continue
-      throw new StudioError(result.code, result.message, result.path)
+      if (result.code !== 'not_found') out.errors.set(workflowPath, { code: result.code, message: result.message })
+      continue
     }
     const level = parseEditorMeta(result.text)?.level
-    const workflowPath = paths.get(result.path)
-    if (level !== undefined && workflowPath !== undefined) pins.set(workflowPath, level)
+    if (level !== undefined) out.pins.set(workflowPath, level)
   }
-  return pins
+  return out
 }
