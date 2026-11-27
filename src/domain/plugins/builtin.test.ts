@@ -31,4 +31,11 @@ describe('BUILTIN_DESCRIPTOR_FILES', () => {
     }
     for (const e of catalogue.entries) walk(e.descriptor.properties, e.descriptor.taskType)
   })
+
+  it('names only real inputs: no placeholder such as <source_input>', () => {
+    const catalogue = buildCatalogue(BUILTIN_DESCRIPTOR_FILES, { listed: [] })
+    for (const e of catalogue.entries) {
+      for (const input of e.descriptor.inputs) expect(input.name, e.descriptor.taskType).toMatch(/^\w+$/)
+    }
+  })
 })

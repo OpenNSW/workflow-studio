@@ -90,7 +90,7 @@ A descriptor can't express a rule that depends on several fields or on values. F
 ## Versioning
 
 - **Known version.** The studio knows format 1.0.
-- **Major.** A file with a different major is refused (`unknown_schema_version`). A missing minor reads as `.0`.
+- **Major.** A file with a newer major than the studio knows is refused (`unknown_schema_version`). A studio keeps reading every older major it shipped with, so releasing format 2.0 doesn't break files written for 1.x. Today the only major is 1, so anything else is refused. A missing minor reads as `.0`.
 - **"Since" minors.** Every top-level member, keyword, member of `x-ref` and `x-requiredWhen`, and enum value of `mode`, `outputNamespace`, `propertiesInvalid` and `x-ref.kind` has a _since_ minor. All are 1.0 today. The studio keeps them in one table, `SINCE` in `src/domain/plugins/since.ts`.
 - **The since rule.** An item is honoured only when the file declares at least its since minor. Otherwise it is treated exactly like an unknown item: a warning (`unknown_member`, `unknown_value` or `unsupported_keyword`) and the fallback in the tables above. A newer studio that learns `pattern` in 1.1 still ignores it, with a warning, in a `@1.0` file.
 - **Newer minor.** A file that declares a minor newer than the studio's loads with the warning `newer_minor`: items newer than the studio's are not checked.

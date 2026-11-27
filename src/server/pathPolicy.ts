@@ -3,7 +3,6 @@ import { lstat, readdir, realpath } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import {
   BUNDLE_NAME_PATTERN,
-  DESCRIPTOR_DIR,
   checkReadablePath,
   checkWritablePath,
   workflowPathForLayout,
@@ -90,18 +89,19 @@ async function requireListedWorkflow(root: string, workflowPath: string, layoutP
 }
 
 /**
- * A workspace-level file needs no bundle. A descriptor's directory must be the real `plugins` directory of the root,
- * not a symlink. A missing directory passes; opening the file reports `not_found`. Opening the file itself refuses a
- * symlink.
+ * A workspace-level file needs no bundle, but its parent directory must be the real directory of that name under the
+ * root, not a symlink. A missing directory passes; opening the file reports `not_found`. Opening the file itself
+ * refuses a symlink.
  */
-async function requireDescriptorDirectory(root: string, path: string): Promise<void> {
-  if (path.split('/')[0] !== DESCRIPTOR_DIR) return
-  const dir = join(root, DESCRIPTOR_DIR)
+async function requireRealParent(root: string, path: string): Promise<void> {
+  const parent = path.split('/').slice(0, -1).join('/')
+  if (parent === '') return
+  const dir = join(root, parent)
   const real = await realpathOrNull(dir)
   if (real === null || real === dir) return
   throw !isInside(real, root)
     ? outside(path, 'a symlink leads out')
-    : notAllowed(path, `${DESCRIPTOR_DIR} is a symlink: ${path}`)
+    : notAllowed(path, `${parent} is a symlink: ${path}`)
 }
 
 /**
@@ -114,7 +114,7 @@ export async function checkReadPath(root: string, path: string): Promise<string>
   if (!rule.ok) throw new ApiError(rule.code, rule.message, path)
   const abs = join(root, path)
   if (workspaceLevelFile(path)) {
-    await requireDescriptorDirectory(root, path)
+    await requireRealParent(root, path)
     return abs
   }
   const bundle = rule.segments[0]

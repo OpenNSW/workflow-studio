@@ -1189,7 +1189,7 @@ A TNSW-only minimal task, for comparison: `artifacts/tnsw/trade/1-cha_selection/
   layout is saved, and a layout that would not change is not written.
 - **Q3. Plugin descriptors. Answered.** The studio ships descriptors for core's generic task
   types and reads a workspace's own from `plugins/<TASK_TYPE>.json`; see `docs/plugins.md`. Host
-  types (`CUSTOM_*`, `SLPA_*`, builders) stay opaque until a workspace adds theirs.
+  types (`CUSTOMS_*`, `SLPA_*`, builders) stay opaque until a workspace adds theirs.
 - **Q4. Splits inside task-level workflows.** Only `PARALLEL_SPLIT` is rejected by code.
   Whether `BATCH_SPLIT`, `SPLIT_TASK`, `SIGNALING` or `TIMER` in a task workflow work is not
   documented; none is used. Studio should forbid splits there until confirmed; `TIMER` likely

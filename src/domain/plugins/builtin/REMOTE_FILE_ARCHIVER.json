@@ -19,7 +19,7 @@
       "source_input": {
         "type": "string",
         "minLength": 1,
-        "description": "The name of the input that holds the file URL."
+        "description": "The name of the input that holds the file URL. The step reads that input and skips the file, writing nothing, when it is empty or absent."
       },
       "mime_type": {
         "type": "string",
@@ -33,13 +33,7 @@
       }
     }
   },
-  "inputs": [
-    {
-      "name": "<source_input>",
-      "description": "The input named by plugin_properties.source_input, holding the file URL.",
-      "required": true
-    }
-  ],
+  "inputs": [],
   "outputs": [
     {
       "name": "key",

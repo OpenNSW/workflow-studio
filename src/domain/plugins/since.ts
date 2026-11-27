@@ -1,5 +1,3 @@
-import { KIND_RULES } from '@/domain/artifacts/kinds'
-
 /** The descriptor format this studio reads. */
 export const DESCRIPTOR_VERSION = { major: 1, minor: 0 } as const
 
@@ -10,8 +8,6 @@ export interface DescriptorVersion {
 
 /** The minor version in which each item of the format first appeared. */
 export type SinceTable = Readonly<Record<string, number>>
-
-const ARTIFACT_KINDS = Object.keys(KIND_RULES)
 
 /**
  * Every top-level member, schema keyword, member of `x-ref` and `x-requiredWhen`, and enum value of the format, by
@@ -61,7 +57,12 @@ export const SINCE: SinceTable = {
   'x-requiredWhen.mapped': 0,
   'x-ref.kind': 0,
   'x-ref.bundle': 0,
-  ...Object.fromEntries(ARTIFACT_KINDS.map((kind) => [`x-ref.kind.${kind}`, 0])),
+  'x-ref.kind.workflow': 0,
+  'x-ref.kind.task_template': 0,
+  'x-ref.kind.subtask_template': 0,
+  'x-ref.kind.generic_template': 0,
+  'x-ref.kind.static_data': 0,
+  'x-ref.kind.html_template': 0,
 }
 
 /** True when the file's declared version honours the item. Items missing from the table are unknown. */

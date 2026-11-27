@@ -80,6 +80,9 @@ export interface DescriptorProblem {
   column?: number
 }
 
+/** The majors the studio reads: the current one and every older major it shipped with. */
+const READABLE_MAJORS: readonly number[] = [DESCRIPTOR_VERSION.major]
+
 const SCHEMA_PATTERN = /^workflow-studio\/plugin@(\d+)(?:\.(\d+))?$/
 
 class Reader {
@@ -154,15 +157,13 @@ export function parseDescriptor(
   const match = typeof declared === 'string' ? SCHEMA_PATTERN.exec(declared) : null
   const version: DescriptorVersion | null =
     match === null ? null : { major: Number(match[1]), minor: match[2] === undefined ? 0 : Number(match[2]) }
-  if (!isJsonObject(root) || version === null || version.major !== DESCRIPTOR_VERSION.major) {
+  if (!isJsonObject(root) || version === null || !READABLE_MAJORS.includes(version.major)) {
     const shown = typeof declared === 'string' ? `"${declared}"` : 'missing or not a string'
-    return {
-      problem: {
-        path,
-        code: 'unknown_schema_version',
-        message: `"schema" is ${shown}; expected "workflow-studio/plugin@${DESCRIPTOR_VERSION.major}[.<minor>]"`,
-      },
-    }
+    const newer = version !== null && version.major > DESCRIPTOR_VERSION.major
+    const why = newer
+      ? `is for a newer format than this studio reads (major ${DESCRIPTOR_VERSION.major} and older)`
+      : `is not a format this studio reads; expected "workflow-studio/plugin@${DESCRIPTOR_VERSION.major}[.<minor>]"`
+    return { problem: { path, code: 'unknown_schema_version', message: `"schema" is ${shown}, which ${why}` } }
   }
 
   const reader = new Reader(path, version, since)
@@ -291,26 +292,32 @@ function readNamed(
     if (withRequired && entry.required !== undefined && typeof entry.required !== 'boolean') {
       return { problem: `"${member}[${i}].required" must be a boolean` }
     }
+    const honouredKeys = new Set<string>()
     for (const key of Object.keys(entry)) {
-      if (!withRequired && key === 'required') {
+      const known = withRequired || key !== 'required'
+      if (
+        known &&
+        reader.accept(
+          `${scope}.${key}`,
+          'unknown_member',
+          `/${member}/${i}/${escapePointer(key)}`,
+          `${scope} member "${key}"`,
+        )
+      ) {
+        honouredKeys.add(key)
+      } else if (!known) {
         reader.warn(
           'unknown_member',
           `/${member}/${i}/${key}`,
           `${scope} member "${key}" is not part of the format; it is ignored`,
         )
-        continue
       }
-      reader.accept(
-        `${scope}.${key}`,
-        'unknown_member',
-        `/${member}/${i}/${escapePointer(key)}`,
-        `${scope} member "${key}"`,
-      )
     }
+    if (!honouredKeys.has('name')) return { problem: `"${member}[${i}].name" is not honoured by this format version` }
     items.push({
       name: entry.name,
-      description: entry.description ?? '',
-      ...(withRequired ? { required: entry.required === true } : {}),
+      description: honouredKeys.has('description') ? (entry.description ?? '') : '',
+      ...(withRequired ? { required: honouredKeys.has('required') && entry.required === true } : {}),
     })
   }
   return { items }

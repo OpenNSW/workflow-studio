@@ -9,7 +9,7 @@ import {
 import { StudioError, type WorkspaceStore } from '@/domain/storage'
 import type { Workspace } from '@/domain/workspace'
 import { DESCRIPTOR_DIR } from '@/shared/paths'
-import type { ReadResult } from '@/shared/wire'
+import { isStoreErrorCode, type ReadResult } from '@/shared/wire'
 
 export type DescriptorOrigin =
   { kind: 'builtin'; path: string } | { kind: 'workspace'; path: string; overridesBuiltin: boolean }
@@ -128,8 +128,10 @@ export function pluginUsage(ws: Workspace): PluginUsage {
 }
 
 function listingProblem(e: unknown): DescriptorProblem {
-  if (e instanceof StudioError && typeof e.code === 'string') {
-    return { path: DESCRIPTOR_DIR, code: e.code as DescriptorProblem['code'], message: e.message }
+  if (e instanceof StudioError) {
+    const code = e.code
+    if (isStoreErrorCode(code)) return { path: DESCRIPTOR_DIR, code, message: e.message }
+    return { path: DESCRIPTOR_DIR, code: 'io', message: e.message }
   }
   throw e
 }

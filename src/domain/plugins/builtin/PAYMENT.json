@@ -81,20 +81,48 @@
   ],
   "outputs": [
     {
-      "name": "payment_status",
-      "description": "success or fail."
+      "name": "session_id",
+      "description": "Written when the payment starts: the payment session id."
+    },
+    {
+      "name": "checkout_url",
+      "description": "Written when the payment starts: where the payer pays."
+    },
+    {
+      "name": "instructions",
+      "description": "Written when the payment starts: how to pay, for flows without a checkout page."
+    },
+    {
+      "name": "flow_type",
+      "description": "Written when the payment starts: the kind of payment flow."
+    },
+    {
+      "name": "selected_method",
+      "description": "Written when the payment starts: the payment method chosen."
+    },
+    {
+      "name": "org_id",
+      "description": "Written when the payment starts: the organisation that is paid."
+    },
+    {
+      "name": "service_id",
+      "description": "Written when the payment starts: the payment service."
     },
     {
       "name": "reference_number",
-      "description": "The payment reference number."
+      "description": "Written when the payment starts, and again when it settles."
     },
     {
       "name": "amount",
-      "description": "The amount charged, as a decimal string."
+      "description": "Written when the payment starts, and again when it settles: the amount as a decimal string."
     },
     {
       "name": "currency",
-      "description": "The currency code."
+      "description": "Written when the payment starts, and again when it settles."
+    },
+    {
+      "name": "payment_status",
+      "description": "Written when the payment settles: success or fail."
     }
   ]
 }

@@ -136,6 +136,8 @@ describe('reloadPlugins', () => {
     const next = await reloadPlugins(failing(new StudioError('unreachable', 'down')), ws)
     expect(next.plugins.problems).toEqual([{ path: 'plugins', code: 'unreachable', message: 'down' }])
     expect(next.plugins.entries).toHaveLength(10)
+    const domain = await reloadPlugins(failing(new StudioError('invalid_path', 'odd')), ws)
+    expect(domain.plugins.problems).toEqual([{ path: 'plugins', code: 'io', message: 'odd' }])
     await expect(reloadPlugins(failing(new TypeError('boom')), ws)).rejects.toThrow('boom')
   })
 })

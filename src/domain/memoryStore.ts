@@ -1,5 +1,6 @@
 import {
   BUNDLE_NAME_PATTERN,
+  DESCRIPTOR_DIR,
   checkReadablePath,
   checkWritablePath,
   isDescriptorPath,
@@ -95,6 +96,11 @@ export function createMemoryStore(initial: Record<string, string>, options: Memo
     },
 
     listDescriptorFiles() {
+      if (files.has(DESCRIPTOR_DIR)) {
+        return Promise.reject(
+          new StudioError('not_a_directory', `${DESCRIPTOR_DIR} is not a directory`, DESCRIPTOR_DIR),
+        )
+      }
       return Promise.resolve([...files.keys()].filter(isDescriptorPath).sort())
     },
 

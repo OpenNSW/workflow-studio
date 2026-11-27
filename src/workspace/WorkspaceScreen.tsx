@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button, Callout, Code, Flex, Heading, Tabs, Text, TextField } from '@radix-ui/themes'
 import { ExclamationTriangleIcon, InfoCircledIcon } from '@radix-ui/react-icons'
 import type { Artifact } from '@/domain/artifacts/types'
@@ -128,6 +128,14 @@ export function WorkspaceScreen({
     onOpenedChange?.(next)
   }
   const latest = useRef(0)
+  // The opened workspace as of the last render; null once the screen is gone.
+  const current = useRef<OpenedWorkspace | null>(null)
+  useEffect(() => {
+    current.current = opened
+    return () => {
+      current.current = null
+    }
+  })
 
   async function run(action: () => Promise<OpenedWorkspace>) {
     const ticket = ++latest.current
@@ -153,15 +161,24 @@ export function WorkspaceScreen({
     void run(() => client.create(createPath.trim(), bundleName.trim()))
   }
 
+  /** Merges a fresh catalogue into the workspace as it is when the reload ends; a newer open, close or save wins. */
+  async function reloadDescriptors(): Promise<void> {
+    const start = current.current
+    if (start === null) return
+    const ticket = ++latest.current
+    const { plugins } = await reloadPlugins(start.store, start.workspace)
+    const now = current.current
+    if (ticket !== latest.current || now === null || now.store !== start.store) return
+    setOpened({ ...now, workspace: { ...now.workspace, plugins } })
+  }
+
   if (opened) {
     return (
       <WorkspaceView
         opened={opened}
         onClose={() => setOpened(null)}
         onSelect={onSelect}
-        onReloadPlugins={async () => {
-          setOpened({ ...opened, workspace: await reloadPlugins(opened.store, opened.workspace) })
-        }}
+        onReloadPlugins={reloadDescriptors}
       />
     )
   }

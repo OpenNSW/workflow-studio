@@ -203,4 +203,72 @@ describe('WorkspaceScreen', () => {
     expect(next.workspace.plugins.entries.some((e) => e.descriptor.taskType === 'NEW_ONE')).toBe(true)
     expect(next.root).toBe('/ws')
   })
+
+  describe('reloading descriptors while the workspace changes', () => {
+    function gated(store: ReturnType<typeof createMemoryStore>) {
+      let release: () => void = () => undefined
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      return {
+        store: { ...store, listDescriptorFiles: () => gate.then(() => store.listDescriptorFiles()) },
+        release,
+      }
+    }
+
+    it('merges only the catalogue into the workspace as it is when the reload ends', async () => {
+      const base = await opened(FILES, '/ws', 'demo')
+      const { store, release } = gated(base.store)
+      const start: OpenedWorkspace = { ...base, store }
+      const onOpenedChange = vi.fn()
+      const user = userEvent.setup()
+      const { rerender } = render(
+        <WorkspaceScreen client={fakeClient()} opened={start} onOpenedChange={onOpenedChange} />,
+      )
+      await user.click(screen.getByRole('tab', { name: 'Plugins' }))
+      await user.click(screen.getByRole('button', { name: 'Reload descriptors' }))
+      const saved: OpenedWorkspace = { ...start, workspace: { ...start.workspace, bundles: [] } }
+      rerender(<WorkspaceScreen client={fakeClient()} opened={saved} onOpenedChange={onOpenedChange} />)
+      release()
+      await waitFor(() => expect(onOpenedChange).toHaveBeenCalledOnce())
+      const next = onOpenedChange.mock.calls[0][0] as OpenedWorkspace
+      expect(next.workspace.bundles).toEqual([])
+      expect(next.workspace.plugins).not.toBe(start.workspace.plugins)
+    })
+
+    it('does not reopen a workspace that was closed during the reload', async () => {
+      const base = await opened(FILES, '/ws', 'demo')
+      const { store, release } = gated(base.store)
+      const start: OpenedWorkspace = { ...base, store }
+      const onOpenedChange = vi.fn()
+      const user = userEvent.setup()
+      const { rerender } = render(
+        <WorkspaceScreen client={fakeClient()} opened={start} onOpenedChange={onOpenedChange} />,
+      )
+      await user.click(screen.getByRole('tab', { name: 'Plugins' }))
+      await user.click(screen.getByRole('button', { name: 'Reload descriptors' }))
+      rerender(<WorkspaceScreen client={fakeClient()} opened={null} onOpenedChange={onOpenedChange} />)
+      release()
+      await new Promise((r) => setTimeout(r, 20))
+      expect(onOpenedChange).not.toHaveBeenCalled()
+    })
+
+    it('drops the result when a different workspace was opened during the reload', async () => {
+      const base = await opened(FILES, '/ws', 'demo')
+      const { store, release } = gated(base.store)
+      const start: OpenedWorkspace = { ...base, store }
+      const onOpenedChange = vi.fn()
+      const user = userEvent.setup()
+      const { rerender } = render(
+        <WorkspaceScreen client={fakeClient()} opened={start} onOpenedChange={onOpenedChange} />,
+      )
+      await user.click(screen.getByRole('tab', { name: 'Plugins' }))
+      await user.click(screen.getByRole('button', { name: 'Reload descriptors' }))
+      const other: OpenedWorkspace = { ...start, store: base.store }
+      rerender(<WorkspaceScreen client={fakeClient()} opened={other} onOpenedChange={onOpenedChange} />)
+      release()
+      await new Promise((r) => setTimeout(r, 20))
+      expect(onOpenedChange).not.toHaveBeenCalled()
+    })
+  })
 })

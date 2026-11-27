@@ -63,6 +63,14 @@ describe('parseDescriptor', () => {
     expect(bad(t).code).toBe('unknown_schema_version')
   })
 
+  it('refuses a newer major as newer, and an older one as not read', () => {
+    expect(bad(text({ schema: 'workflow-studio/plugin@2.0' })).message).toContain('newer format')
+    const older = bad(text({ schema: 'workflow-studio/plugin@0.9' }))
+    expect(older.code).toBe('unknown_schema_version')
+    expect(older.message).not.toContain('newer format')
+    expect(older.message).toContain('is not a format this studio reads')
+  })
+
   it('refuses a name mismatch naming both', () => {
     const p = bad(text({ taskType: 'Y' }))
     expect(p.code).toBe('task_type_mismatch')
@@ -130,6 +138,30 @@ describe('parseDescriptor', () => {
     const { descriptor, warnings } = ok(text({ mode: 'suspends' }), 'X', since)
     expect(descriptor.mode).toBeNull()
     expect(warnings[0]).toMatchObject({ code: 'unknown_value', pointer: '/mode' })
+  })
+
+  it('ignores an input or output member newer than the file declares, value included', () => {
+    const since = { ...SINCE, 'input.required': 1, 'input.description': 1, 'output.description': 1 }
+    const { descriptor, warnings } = ok(
+      text({
+        inputs: [{ name: 'a', description: 'd', required: true }],
+        outputs: [{ name: 'o', description: 'd' }],
+      }),
+      'X',
+      since,
+    )
+    expect(descriptor.inputs).toEqual([{ name: 'a', description: '', required: false }])
+    expect(descriptor.outputs).toEqual([{ name: 'o', description: '' }])
+    expect(warnings.map((w) => w.pointer).sort()).toEqual([
+      '/inputs/0/description',
+      '/inputs/0/required',
+      '/outputs/0/description',
+    ])
+  })
+
+  it('refuses an input whose name member is newer than the file declares', () => {
+    const r = parseDescriptor('plugins/X.json', text({ inputs: [{ name: 'a' }] }), 'X', { ...SINCE, 'input.name': 1 })
+    expect('problem' in r && r.problem.code).toBe('invalid_descriptor')
   })
 
   it('reads inputs and outputs', () => {

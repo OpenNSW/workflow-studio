@@ -263,6 +263,12 @@ describe('listDescriptorFiles', () => {
     expect(await store.listDescriptorFiles()).toEqual(['plugins/A.json', 'plugins/B.json'])
   })
 
+  it('throws not_a_directory when plugins is a file', async () => {
+    await expect(createMemoryStore({ plugins: 'x' }).listDescriptorFiles()).rejects.toMatchObject({
+      code: 'not_a_directory',
+    })
+  })
+
   it('is empty without a plugins directory', async () => {
     expect(await createMemoryStore({ 'b/manifest.json': '{}' }).listDescriptorFiles()).toEqual([])
   })
