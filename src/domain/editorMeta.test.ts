@@ -491,6 +491,13 @@ describe('prepareEditorMetaSave', () => {
     expect(part.summary).toBe('Update layout of workflow flow')
   })
 
+  it('keeps the summary on one line when the workflow id holds a line break', async () => {
+    const files = { ...BASE, 'b/manifest.json': MANIFEST.replace('"flow"', '"a\\nb"') }
+    const ws = await openWorkspace(createMemoryStore(files))
+    const part = prepareEditorMetaSave(ws, { ...ref, id: 'a\nb' }, meta([]), null)
+    expect(part.summary).toBe('Update layout of workflow a b')
+  })
+
   it('has no write when the text equals the previous source', async () => {
     const { ws } = await setup()
     const text = serializeEditorMeta(meta([['a', { x: 1, y: 2 }]]), ['a', 'b'])

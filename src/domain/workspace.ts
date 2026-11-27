@@ -2,7 +2,7 @@ import { rulesFor } from '@/domain/artifacts/kinds'
 import { isJsonObject, parseArtifact } from '@/domain/artifacts/parse'
 import type { Artifact, ArtifactKind, ArtifactRef, LoadError } from '@/domain/artifacts/types'
 import { checkBeforeSave, idMismatchWarning } from '@/domain/checkBeforeSave'
-import { PENDING_ETAG, applyPrepared, type PreparedArtifactSave, type PreparedCreate } from '@/domain/change'
+import { PENDING_ETAG, applyPrepared, oneLine, type PreparedArtifactSave, type PreparedCreate } from '@/domain/change'
 import { formatJson, parseFormatConfig, type WorkspaceFormat } from '@/domain/json/format'
 import { jsonEqual, parseJson, setMember, toJsonValue, type JsonValue } from '@/domain/json/parse'
 import { parseManifest, type ManifestRow } from '@/domain/manifest'
@@ -241,7 +241,7 @@ export async function prepareArtifactSave(
     base: ws,
     workspace,
     writes,
-    summary: `Update ${artifact.ref.kind} ${artifact.ref.id}`,
+    summary: oneLine(`Update ${artifact.ref.kind} ${artifact.ref.id}`),
   })
 
   let text: string
@@ -353,6 +353,9 @@ export async function prepareCreateArtifacts(ws: Workspace, inputs: readonly New
     if (fileWrites.some((w) => w.path === path)) {
       throw new StudioError('exists', `${path} is given twice in the batch`, path)
     }
+    if (path === batch.bundle.manifestPath) {
+      throw new StudioError('invalid_path', `${path} is the bundle's manifest, not an artifact`, path)
+    }
     const rule = checkWritablePath(path)
     if (!rule.ok) throw new StudioError('invalid_path', rule.message, path)
     if (!rules.extensions.some((ext) => path.endsWith(ext))) {
@@ -395,7 +398,7 @@ export async function prepareCreateArtifacts(ws: Workspace, inputs: readonly New
     })
   }
 
-  const summary = refs.length === 1 ? `Add ${refs[0].kind} ${refs[0].id}` : `Add ${refs.length} artifacts`
+  const summary = refs.length === 1 ? oneLine(`Add ${refs[0].kind} ${refs[0].id}`) : `Add ${refs.length} artifacts`
   const writes = [...fileWrites, ...manifestWrites]
   return {
     kind: 'create',

@@ -714,6 +714,20 @@ describe('prepareCreateArtifacts', () => {
     expect(existing.code).toBe('duplicate_artifact')
   })
 
+  it('refuses the bundle manifest as an artifact path with invalid_path', async () => {
+    const ws = await openWorkspace(createMemoryStore(BASE))
+    const e = await failure(prepareCreateArtifacts(ws, [workflow('m', 'manifest.json')]))
+    expect(e.code).toBe('invalid_path')
+    expect(e.path).toBe('b/manifest.json')
+    expect(e.message).toContain('manifest')
+  })
+
+  it('keeps the summary on one line when an id holds a line break', async () => {
+    const ws = await openWorkspace(createMemoryStore(BASE))
+    const part = await prepareCreateArtifacts(ws, [workflow('a\nb', 'x/w.json')])
+    expect(part.summary).toBe('Add workflow a b')
+  })
+
   it('is a no-op for an empty batch and refuses an unknown bundle', async () => {
     const ws = await openWorkspace(createMemoryStore(BASE))
     const part = await prepareCreateArtifacts(ws, [])

@@ -1,6 +1,6 @@
 import { isJsonObject } from '@/domain/artifacts/parse'
 import type { Artifact, ArtifactRef, LoadError } from '@/domain/artifacts/types'
-import type { PreparedLayoutSave } from '@/domain/change'
+import { oneLine, type PreparedLayoutSave } from '@/domain/change'
 import { parseJson, type JsonValue } from '@/domain/json/parse'
 import { StudioError, type FileWrite, type WorkspaceStore } from '@/domain/storage'
 import { findArtifact, type Workspace } from '@/domain/workspace'
@@ -235,7 +235,7 @@ export function prepareEditorMetaSave(
     base: ws,
     workspace: ws,
     writes: 'write' in planned ? [planned.write] : [],
-    summary: `Update layout of workflow ${artifact.ref.id}`,
+    summary: oneLine(`Update layout of workflow ${artifact.ref.id}`),
     workflowPath: artifact.path,
     layoutPath: path,
     text,
@@ -259,7 +259,7 @@ export async function saveEditorMeta(
   const { path, text } = planned
   const result = await store.applyChange({
     writes: [planned.write],
-    summary: `Update layout of workflow ${workflow.ref.id}`,
+    summary: oneLine(`Update layout of workflow ${workflow.ref.id}`),
   })
   const file = result.files.find((f) => f.path === path)
   if (!file) throw new StudioError('io', `the store did not report ${path}`, path)

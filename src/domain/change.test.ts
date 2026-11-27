@@ -1,10 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import type { ArtifactRef } from '@/domain/artifacts/types'
-import { PENDING_ETAG, applyPrepared, prepareChain } from '@/domain/change'
+import { PENDING_ETAG, applyPrepared, oneLine, prepareChain } from '@/domain/change'
 import { prepareEditorMetaSave } from '@/domain/editorMeta'
 import { createMemoryStore, etagOf } from '@/domain/memoryStore'
-import { StudioError, type Change, type WorkspaceStore } from '@/domain/storage'
+import { StudioError } from '@/domain/storage'
+import { spyStore } from '@/test/acceptance/spyStore'
 import { findArtifact, openWorkspace, prepareArtifactSave, prepareCreateArtifacts } from '@/domain/workspace'
 
 const MANIFEST = JSON.stringify({
@@ -21,15 +22,7 @@ const LAYOUT = 'b/flow/.layout/workflow.layout'
 
 async function setup() {
   const store = createMemoryStore(BASE)
-  const calls: Change[] = []
-  const wrapped: WorkspaceStore = {
-    listBundles: () => store.listBundles(),
-    read: (paths) => store.read(paths),
-    applyChange: (change) => {
-      calls.push(change)
-      return store.applyChange(change)
-    },
-  }
+  const { store: wrapped, calls } = spyStore(store)
   return { store, wrapped, calls, ws: await openWorkspace(store) }
 }
 
@@ -170,11 +163,9 @@ describe('applyPrepared', () => {
   it('is io when the store omits a written path', async () => {
     const { ws } = await setup()
     const part = await rename('A')(ws)
-    const store: WorkspaceStore = {
-      listBundles: () => Promise.resolve([]),
-      read: () => Promise.resolve([]),
+    const { store } = spyStore(createMemoryStore(BASE), {
       applyChange: () => Promise.resolve({ files: [], revision: null }),
-    }
+    })
     expect((await rejection(applyPrepared(store, [part], 'x'))).code).toBe('io')
     expect(findArtifact(ws, FLOW)?.source?.etag).not.toBe(PENDING_ETAG)
   })
@@ -198,5 +189,52 @@ describe('applyPrepared', () => {
     const applied = await applyPrepared(store, [part], 'Update x')
     expect(findArtifact(applied.workspace, x)?.source?.etag).toBe(await etagOf('<p>new</p>'))
     expect(findArtifact(applied.workspace, y)?.source?.etag).toBe(findArtifact(ws, y)?.source?.etag)
+  })
+})
+
+describe('oneLine', () => {
+  it('replaces line breaks and the space around them with one space', () => {
+    expect(oneLine('a\nb')).toBe('a b')
+    expect(oneLine('a \r\n\n b')).toBe('a b')
+    expect(oneLine('a\u2028b')).toBe('a b')
+  })
+
+  it('leaves a single line as it is', () => {
+    expect(oneLine('Update x y')).toBe('Update x y')
+  })
+})
+
+describe('chain errors', () => {
+  it('name the last part, not a part that does not exist, when the end of the chain is unchained', async () => {
+    const { ws, wrapped } = await setup()
+    const a = await rename('A')(ws)
+    const l = prepareEditorMetaSave(ws, FLOW, { nodes: new Map() }, null)
+    const e = await rejection(applyPrepared(wrapped, [a, l], 'x'))
+    expect(e.message).not.toContain('part 3')
+    expect(e.message).toContain('part 2')
+  })
+
+  it('name the part by its position for a link inside the chain', async () => {
+    const { ws, wrapped } = await setup()
+    const a = await rename('A')(ws)
+    const b = await prepareArtifactSave(ws, PAGE, '<p>2</p>')
+    const e = await rejection(applyPrepared(wrapped, [a, b], 'x'))
+    expect(e.code).toBe('unchained_parts')
+    expect(e.message).toContain('part 2')
+  })
+
+  it('saves an artifact whose id holds a line break under a one-line summary', async () => {
+    const files = {
+      ...BASE,
+      'b/manifest.json': JSON.stringify({
+        artifacts: [{ id: 'a\nb', kind: 'html_template', version: '', path: 'flow/page.gohtml' }],
+      }),
+    }
+    const store = createMemoryStore(files)
+    const ws = await openWorkspace(store)
+    const ref: ArtifactRef = { bundle: 'b', kind: 'html_template', id: 'a\nb', version: '' }
+    await applyPrepared(store, [await prepareArtifactSave(ws, ref, '<p>new</p>')], 'ok')
+    const part = await prepareArtifactSave(ws, ref, '<p>new</p>')
+    expect(part.summary).toBe('Update html_template a b')
   })
 })

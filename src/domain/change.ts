@@ -53,6 +53,11 @@ export async function prepareChain(ws: Workspace, steps: readonly PrepareStep[])
   return parts
 }
 
+/** `text` on one line: each run of line breaks and the space around it becomes one space. */
+export function oneLine(text: string): string {
+  return text.replace(/\s*[\r\n\u2028\u2029]+\s*/g, ' ')
+}
+
 export interface AppliedChange {
   /** The last part's workspace, settled. */
   workspace: Workspace
@@ -100,6 +105,7 @@ function chainError(index: number, message: string, path?: string): StudioError 
 function checkChainLink(parts: readonly PreparedPart[], index: number): void {
   const workspace = index === parts.length ? parts[index - 1].workspace : parts[index].base
   const expected = nonLayoutWrites(parts.slice(0, index))
+  const subject = index === parts.length ? `the last part (part ${index})` : `part ${index + 1}`
   const pending = pendingSources(workspace)
   const expectedPaths = new Set(expected.map((w) => w.path))
   for (const { path, text } of pending) {
@@ -109,18 +115,18 @@ function checkChainLink(parts: readonly PreparedPart[], index: number): void {
         index,
         index === 0
           ? `the workspace holds an unsaved version of ${path}; save or discard the earlier change first`
-          : `part ${index + 1} was not prepared on the workspace after the parts before it: ${path}`,
+          : `${subject} was not prepared on the workspace after the parts before it: ${path}`,
         path,
       )
     }
     if (write.text !== text) {
-      throw chainError(index, `part ${index + 1} was prepared on a different version of ${path}`, path)
+      throw chainError(index, `${subject} was prepared on a different version of ${path}`, path)
     }
   }
   const pendingPaths = new Set(pending.map((p) => p.path))
   for (const path of expectedPaths) {
     if (!pendingPaths.has(path)) {
-      throw chainError(index, `part ${index + 1} was not prepared on the workspace after the parts before it`, path)
+      throw chainError(index, `${subject} was not prepared on the workspace after the parts before it`, path)
     }
   }
 }
