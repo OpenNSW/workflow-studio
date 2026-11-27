@@ -5,10 +5,11 @@ import {
   BUNDLE_NAME_PATTERN,
   checkReadablePath,
   checkWritablePath,
+  isListedWorkflow,
   workflowPathForLayout,
   workspaceLevelFile,
 } from '../shared/paths.ts'
-import type { FileWrite } from '../shared/wire.ts'
+import type { Change, FileWrite } from '../shared/wire.ts'
 import { ApiError, codeForFsError } from './errors.ts'
 import { DEFAULT_MAX_FILE_BYTES, readBytes } from './safeRead.ts'
 
@@ -59,33 +60,35 @@ async function isMissingOrEmptyDir(dir: string): Promise<boolean> {
   return info.isDirectory() && (await readdir(dir)).length === 0
 }
 
-/** A layout file is allowed only beside a workflow that is a regular file listed in its bundle's manifest. */
-async function requireListedWorkflow(root: string, workflowPath: string, layoutPath: string): Promise<void> {
+/**
+ * A layout file is allowed only beside a workflow that exists and is listed in its bundle's manifest. With `change`, the
+ * workflow and manifest are as the change leaves them: its writes win over the disk.
+ */
+async function requireListedWorkflow(
+  root: string,
+  workflowPath: string,
+  layoutPath: string,
+  change?: Change,
+): Promise<void> {
   const bundle = workflowPath.split('/')[0]
-  const refuse = () =>
-    notAllowed(layoutPath, `a layout file needs its workflow listed in the manifest: ${workflowPath}`)
-  const info = await lstatOrNull(join(root, workflowPath))
-  if (!info?.isFile()) throw refuse()
-  let manifest: unknown
+  const manifestPath = `${bundle}/manifest.json`
+  const written = (path: string) => change?.writes.find((w) => w.path === path)
+  const exists = written(workflowPath) !== undefined || (await lstatOrNull(join(root, workflowPath)))?.isFile() === true
+  const manifestWrite = written(manifestPath)
+  const manifestText = !exists ? null : manifestWrite ? manifestWrite.text : await manifestOnDisk(root, bundle)
+  if (!exists || !isListedWorkflow(manifestText, workflowPath)) {
+    throw notAllowed(layoutPath, `a layout file needs its workflow listed in the manifest: ${workflowPath}`)
+  }
+}
+
+async function manifestOnDisk(root: string, bundle: string): Promise<string | null> {
   try {
-    manifest = JSON.parse(
-      new TextDecoder().decode(
-        await readBytes(join(root, bundle, 'manifest.json'), `${bundle}/manifest.json`, DEFAULT_MAX_FILE_BYTES),
-      ),
+    return new TextDecoder().decode(
+      await readBytes(join(root, bundle, 'manifest.json'), `${bundle}/manifest.json`, DEFAULT_MAX_FILE_BYTES),
     )
   } catch {
-    throw refuse()
+    return null
   }
-  const rows: unknown =
-    typeof manifest === 'object' && manifest !== null ? (manifest as { artifacts?: unknown }).artifacts : null
-  const listed =
-    Array.isArray(rows) &&
-    rows.some((row: unknown) => {
-      if (typeof row !== 'object' || row === null) return false
-      const { kind, path } = row as { kind?: unknown; path?: unknown }
-      return kind === 'workflow' && typeof path === 'string' && `${bundle}/${path}` === workflowPath
-    })
-  if (!listed) throw refuse()
 }
 
 /**
@@ -136,9 +139,9 @@ export async function checkReadPath(root: string, path: string): Promise<string>
 
 /**
  * Checks one write and returns its absolute path. A write needs a writable path, a bundle (or the start of one), a
- * listed workflow for a layout file, and no symlink on the way to the target.
+ * listed workflow for a layout file (as `change` leaves it, when given), and no symlink on the way to the target.
  */
-export async function checkWriteTarget(root: string, write: FileWrite): Promise<string> {
+export async function checkWriteTarget(root: string, write: FileWrite, change?: Change): Promise<string> {
   const { path, ifMatch } = write
   const rule = checkWritablePath(path)
   if (!rule.ok) throw new ApiError(rule.code, rule.message, path)
@@ -153,7 +156,7 @@ export async function checkWriteTarget(root: string, write: FileWrite): Promise<
   if (!startsBundle) await requireBundle(root, bundle, path)
 
   const workflow = workflowPathForLayout(path)
-  if (workflow !== null) await requireListedWorkflow(root, workflow, path)
+  if (workflow !== null) await requireListedWorkflow(root, workflow, path, change)
 
   const target = await lstatOrNull(abs)
   if (target?.isSymbolicLink()) {

@@ -143,3 +143,26 @@ export function overlappingPaths(paths: readonly string[]): [string, string] | n
   }
   return null
 }
+
+/**
+ * Whether `manifestText` (the text of the workflow's `<bundle>/manifest.json`, null when missing) lists `workflowPath`
+ * with `kind: "workflow"`. Text that doesn't parse, or has no `artifacts` array, lists nothing.
+ */
+export function isListedWorkflow(manifestText: string | null, workflowPath: string): boolean {
+  if (manifestText === null) return false
+  let manifest: unknown
+  try {
+    manifest = JSON.parse(manifestText)
+  } catch {
+    return false
+  }
+  const rows: unknown =
+    typeof manifest === 'object' && manifest !== null ? (manifest as { artifacts?: unknown }).artifacts : null
+  if (!Array.isArray(rows)) return false
+  const bundle = workflowPath.split('/')[0]
+  return rows.some((row: unknown) => {
+    if (typeof row !== 'object' || row === null) return false
+    const { kind, path } = row as { kind?: unknown; path?: unknown }
+    return kind === 'workflow' && typeof path === 'string' && `${bundle}/${path}` === workflowPath
+  })
+}

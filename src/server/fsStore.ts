@@ -84,7 +84,7 @@ export function createFsStore(root: string, options: FsStoreOptions = {}): FsSto
     checkDistinct(change)
     const planned: Planned[] = []
     for (const write of change.writes) {
-      const abs = await checkWriteTarget(root, write)
+      const abs = await checkWriteTarget(root, write, change)
       if (Buffer.byteLength(write.text, 'utf8') > maxBytes) {
         throw new ApiError('too_large', `${write.path} is larger than ${maxBytes} bytes`, write.path)
       }

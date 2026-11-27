@@ -10,6 +10,10 @@ export type {
   StoreErrorCode,
 } from '@/shared/wire'
 
+/**
+ * An etag is never the string `pending`. A store that runs a hook as part of a change (a git commit, say) runs it
+ * inside its one-change-at-a-time queue, never as a wrapper around `applyChange`.
+ */
 export interface WorkspaceStore {
   /** Top-level directories that hold a `manifest.json`, sorted. */
   listBundles(): Promise<string[]>
@@ -21,7 +25,11 @@ export interface WorkspaceStore {
   listDescriptorFiles(): Promise<string[]>
   /** One result per path, in order. */
   read(paths: string[]): Promise<ReadResult[]>
-  /** Throws a StudioError; `conflict` when any `ifMatch` fails, in which case nothing is applied. */
+  /**
+   * Throws a StudioError; `conflict` when any `ifMatch` fails, in which case nothing is applied. A layout file's
+   * workflow is checked as the change leaves it: the workflow file and a manifest that lists it may be written by the
+   * same change. Every other rule is checked against the workspace before the change.
+   */
   applyChange(change: Change): Promise<ChangeResult>
 }
 
@@ -36,6 +44,9 @@ export type DomainErrorCode =
   | 'invalid_value'
   | 'format_config_invalid'
   | 'invalid_layout'
+  | 'repeated_path'
+  | 'unchained_parts'
+  | 'unsettled_workspace'
 
 export class StudioError extends Error {
   readonly code: StoreErrorCode | DomainErrorCode

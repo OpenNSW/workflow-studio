@@ -1,8 +1,9 @@
 import { isJsonObject } from '@/domain/artifacts/parse'
-import type { Artifact, LoadError } from '@/domain/artifacts/types'
+import type { Artifact, ArtifactRef, LoadError } from '@/domain/artifacts/types'
+import type { PreparedLayoutSave } from '@/domain/change'
 import { parseJson, type JsonValue } from '@/domain/json/parse'
-import { StudioError, type WorkspaceStore } from '@/domain/storage'
-import type { Workspace } from '@/domain/workspace'
+import { StudioError, type FileWrite, type WorkspaceStore } from '@/domain/storage'
+import { findArtifact, type Workspace } from '@/domain/workspace'
 import { layoutPathFor } from '@/shared/paths'
 
 const LAYOUT_SCHEMA = 'workflow-studio/layout@1'
@@ -176,17 +177,18 @@ export async function loadEditorMeta(store: WorkspaceStore, workflow: Artifact):
   return { meta: read.meta, source, error: null }
 }
 
-/**
- * Writes a workflow's layout. Nothing is written when the text equals `previous`.
- * Refuses with `invalid_layout` to replace a `previous` that isn't a layout unless `overwriteInvalid` is set.
- */
-export async function saveEditorMeta(
-  store: WorkspaceStore,
+type LayoutWrite =
+  | { path: string; text: string; write: FileWrite }
+  /** The text equals `previous`, so nothing is written. */
+  | { path: string; text: string; unchanged: { text: string; etag: string } }
+
+/** The checks and serialization of a layout save. */
+function layoutWrite(
   workflow: Artifact,
   meta: WorkflowEditorMeta,
   previous: LoadedEditorMeta['source'],
-  options: SaveEditorMetaOptions = {},
-): Promise<{ source: { text: string; etag: string }; written: boolean }> {
+  options: SaveEditorMetaOptions,
+): LayoutWrite {
   const path = editorMetaPath(workflow.path)
   if (path === null) throw new StudioError('invalid_path', `no layout file for ${workflow.path}`, workflow.path)
   const model = workflow.model
@@ -205,9 +207,58 @@ export async function saveEditorMeta(
   }
   const nodeIds = model.value.nodes.map((n) => n.id)
   const text = serializeEditorMeta(meta, nodeIds)
-  if (previous !== null && previous.text === text) return { source: previous, written: false }
+  if (previous !== null && previous.text === text) return { path, text, unchanged: previous }
+  return { path, text, write: { path, text, ifMatch: previous?.etag ?? null } }
+}
+
+/**
+ * Prepares writing a workflow's layout, without touching a store. `workflow` is looked up in `ws`, so the node ids that
+ * decide which positions are kept are the workflow's as `ws` has it, including changes made by earlier parts. The part
+ * has no write when the text equals `previous`. Refuses with `invalid_layout` to replace a `previous` that isn't a
+ * layout unless `overwriteInvalid` is set.
+ */
+export function prepareEditorMetaSave(
+  ws: Workspace,
+  workflow: ArtifactRef,
+  meta: WorkflowEditorMeta,
+  previous: LoadedEditorMeta['source'],
+  options: SaveEditorMetaOptions = {},
+): PreparedLayoutSave {
+  const artifact = findArtifact(ws, workflow)
+  if (!artifact) {
+    throw new StudioError('unknown_artifact', `no ${workflow.kind} "${workflow.id}" in bundle ${workflow.bundle}`)
+  }
+  const planned = layoutWrite(artifact, meta, previous, options)
+  const { path, text } = planned
+  return {
+    kind: 'layout_save',
+    base: ws,
+    workspace: ws,
+    writes: 'write' in planned ? [planned.write] : [],
+    summary: `Update layout of workflow ${artifact.ref.id}`,
+    workflowPath: artifact.path,
+    layoutPath: path,
+    text,
+    previous,
+  }
+}
+
+/**
+ * Writes a workflow's layout. Nothing is written when the text equals `previous`.
+ * Refuses with `invalid_layout` to replace a `previous` that isn't a layout unless `overwriteInvalid` is set.
+ */
+export async function saveEditorMeta(
+  store: WorkspaceStore,
+  workflow: Artifact,
+  meta: WorkflowEditorMeta,
+  previous: LoadedEditorMeta['source'],
+  options: SaveEditorMetaOptions = {},
+): Promise<{ source: { text: string; etag: string }; written: boolean }> {
+  const planned = layoutWrite(workflow, meta, previous, options)
+  if ('unchanged' in planned) return { source: planned.unchanged, written: false }
+  const { path, text } = planned
   const result = await store.applyChange({
-    writes: [{ path, text, ifMatch: previous?.etag ?? null }],
+    writes: [planned.write],
     summary: `Update layout of workflow ${workflow.ref.id}`,
   })
   const file = result.files.find((f) => f.path === path)
