@@ -1,7 +1,7 @@
 // Helpers for #2's canvas acceptance tests. The workspace is the real domain's openWorkspace over a memory store holding
 // a fixture; only the StudioClient (the edge to the local API) is faked.
 import { expect, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App } from '@/App'
 import type { OpenedWorkspace, StudioClient } from '@/client/studioClient'
@@ -62,8 +62,12 @@ export async function renderOpenedApp(
   return { user, client }
 }
 
-/** The bundle list's button for a workflow, named by its id. */
+/** The bundle list's button for a workflow, named by its id. Opens the collapsed "Task workflows" groups when needed. */
 export function workflowButton(id: string): HTMLElement {
+  if (screen.queryByRole('button', { name: id }) === null) {
+    for (const group of document.querySelectorAll<HTMLElement>('[data-workflow-group="task"][aria-expanded="false"]'))
+      fireEvent.click(group)
+  }
   return screen.getByRole('button', { name: id })
 }
 

@@ -212,6 +212,7 @@ describe('AT-4: opening still works from both sub-groups', () => {
 
     await user.click(within(breadcrumb()).getByRole('button', { name: 'npqs' }))
     const [taskItem] = (await waitFor(() => subGroup('Task workflows'))).items
+    await user.click(screen.getByRole('button', { name: 'Show task workflows' }))
     await user.click(within(taskItem).getByRole('button', { name: TASK_WF }))
     canvas = await findCanvas()
     await waitForNodes(canvas, 'TASK userform')

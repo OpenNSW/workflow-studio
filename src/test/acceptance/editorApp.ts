@@ -1,7 +1,7 @@
 // Helpers for #5's workflow editing acceptance tests. They build on canvasApp.tsx: the app over a memory store holding a
 // fixture, wrapped by spyStore so every applyChange is recorded; only the StudioClient is faked.
 import { expect } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { Change } from '@/domain/storage'
 import type { MemoryStore } from '@/domain/memoryStore'
 import { edge, inspector, loadFixture, node, openWorkflow, renderOpenedApp, waitForNodes, type User } from './canvasApp'
@@ -54,13 +54,28 @@ export function showsDirty(): boolean {
   return status !== null && /unsaved changes/i.test(status.textContent ?? '')
 }
 
-/** The palette, `<section aria-label="Palette">`. */
+/** Selects the side panel's "Add" tab when it is there and not selected. Radix tabs activate on mouse down. */
+function showAddTab(): void {
+  const tab = screen.queryByRole('tab', { name: 'Add' })
+  if (tab === null || tab.getAttribute('aria-selected') === 'true') return
+  fireEvent.mouseDown(tab, { button: 0 })
+  fireEvent.click(tab)
+}
+
+/** The palette, `<section aria-label="Palette">`, in the side panel's "Add" tab. */
 export function palette(): HTMLElement {
+  showAddTab()
   return screen.getByRole('region', { name: 'Palette' })
 }
 
 export function findPalette(): Promise<HTMLElement> {
-  return screen.findByRole('region', { name: 'Palette' }, { timeout: 3000 })
+  return waitFor(
+    () => {
+      showAddTab()
+      return screen.getByRole('region', { name: 'Palette' })
+    },
+    { timeout: 3000 },
+  )
 }
 
 /** The palette group named `title`. */

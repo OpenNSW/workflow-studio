@@ -124,11 +124,17 @@ describe('AT-4: conditions, evaluation order and a loop', () => {
     await waitForNodes(canvas, 'GATEWAY review_gateway')
 
     const approve = edge(canvas, 'edge e_approve')
-    expect(edgeTexts(approve)).toContain("reviewerform.review_outcome == 'approve'")
+    expect(edgeTexts(approve)).toContain('approve')
+    expect(approve.querySelector('title[data-title="condition"]')?.textContent).toBe(
+      "reviewerform.review_outcome == 'approve'",
+    )
     expect(edgeTexts(approve)).toContain('1')
 
     const needsInfo = edge(canvas, 'edge e_needs_info')
-    expect(edgeTexts(needsInfo)).toContain("reviewerform.review_outcome == 'needs_more_info'")
+    expect(edgeTexts(needsInfo)).toContain('needs_more_info')
+    expect(needsInfo.querySelector('title[data-title="condition"]')?.textContent).toBe(
+      "reviewerform.review_outcome == 'needs_more_info'",
+    )
     expect(edgeTexts(needsInfo)).toContain('2')
     expect(needsInfo.getAttribute('data-source')).toBe('review_gateway')
     expect(needsInfo.getAttribute('data-target')).toBe('applicant_submission')
@@ -203,7 +209,7 @@ describe('AT-9: keyboard only', () => {
     const panel = inspector()
     await waitFor(() => expect(textOf(panel)).toContain('review_application'))
     expect(textOf(panel)).toContain('npqs-visual-sample-draw--review')
-    expect(textOf(panel)).not.toContain('NPQS Draw Sample (Visual Inspection)')
+    expect(textOf(panel)).not.toContain('npqs/npqs_visual_sample_draw/workflow.json')
 
     await user.keyboard('{Escape}')
     await waitFor(() => expect(textOf(panel)).toContain('NPQS Draw Sample (Visual Inspection)'))

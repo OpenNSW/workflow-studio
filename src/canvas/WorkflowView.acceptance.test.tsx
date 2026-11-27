@@ -18,7 +18,6 @@ import {
 } from '@/test/acceptance/canvasApp'
 
 const WF = 'npqs/npqs_visual_sample_draw/workflow.json'
-const NAME = 'NPQS Draw Sample (Visual Inspection)'
 
 function view(workspace: Workspace, store: MemoryStore) {
   const artifact = workflowArtifact(workspace, 'npqs', 'npqs_visual_sample_draw')
@@ -50,14 +49,14 @@ describe('AT-D1: a stale selection is dropped on re-render, never moved to anoth
     await user.click(node(canvas, 'TASK review_application'))
     const panel = inspector()
     await waitFor(() => expect(textOf(panel)).toContain('npqs-visual-sample-draw--review'))
-    expect(textOf(panel)).not.toContain(NAME)
+    expect(textOf(panel)).not.toContain(WF)
 
     const changed = await changeDefinition(store, (wf) => {
       wf.nodes.splice(0, 1)
       wf.edges.splice(0, 1)
     })
     rerender(view(changed, store))
-    await waitFor(() => expect(textOf(inspector())).toContain(NAME))
+    await waitFor(() => expect(textOf(inspector())).toContain(WF))
     expect(textOf(inspector())).not.toMatch(/\bEND\b/)
   })
 
@@ -75,7 +74,7 @@ describe('AT-D1: a stale selection is dropped on re-render, never moved to anoth
       wf.nodes[1].id = 'review_renamed'
     })
     rerender(view(changed, store))
-    await waitFor(() => expect(textOf(inspector())).toContain(NAME))
+    await waitFor(() => expect(textOf(inspector())).toContain(WF))
     expect(textOf(inspector())).not.toContain('review_renamed')
   })
 })
