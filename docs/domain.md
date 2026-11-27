@@ -866,46 +866,11 @@ whatever the interpreter reads from inputs; none has a descriptor:
 Studio must treat an unknown `task_type` as "opaque plugin": raw JSON editor for
 `plugin_properties`, warn that the target host must register it.
 
-### 6.4 Proposed plugin descriptor (does not exist yet)
+### 6.4 Plugin descriptors
 
-To give typed property panels and mapping hints, Studio needs one descriptor per task type,
-e.g. a `plugins/<TASK_TYPE>.json` in the workspace or shipped with Studio:
-
-```json
-{
-  "taskType": "EXTERNAL_REVIEW",
-  "title": "External review",
-  "source": "core/platform/tasktypes/external_review.go",
-  "mode": "suspends", // "sync" | "suspends"
-  "states": ["QUEUED_EXTERNALLY"], // states the step can put the task in
-  "pluginPropertiesSchema": {
-    // JSON Schema (draft-07) for plugin_properties
-    "type": "object",
-    "required": ["service_id"],
-    "properties": {
-      "service_id": { "type": "string", "x-ref": "bundle" },
-      "path": { "type": "string", "default": "/api/v1/internal/cases/{caseId}/flows" },
-      "service_workflow_id": { "type": "string", "x-ref": { "kind": "workflow", "bundle": "${service_id}" } },
-      "reply_command": { "type": "string" }
-    }
-  },
-  "outputNamespace": "required", // "required" | "optional" | "unused"
-  "reservedInputs": {
-    "submission": "object, sent as input",
-    "replyToken": "string, reply mode",
-    "payload": "object, reply body"
-  },
-  "result": { "kind": "submission", "includes": ["__command", "callbackToken"] },
-  "namespaceShape": null, // JSON Schema of data[output_namespace], for sync plugins
-  "commands": "from the other side", // where authz commands come from
-  "extensions": { "authz": "required", "payload_schema": "forbidden" }
-}
-```
-
-`x-ref` marks a field that references another artifact (kind, optional bundle), so the editor
-can offer pickers and link navigation. Core descriptors could be written by hand from §6.2;
-host plugins need their authors to add them (best: a `Describe()` method or a descriptor file
-beside each registration). See Q3.
+The studio describes each plugin by a descriptor file: built-ins for the generic task types in
+§6.2, and `plugins/<TASK_TYPE>.json` in a workspace for host types. The format, the schema
+subset, versioning and how to write one are in `docs/plugins.md`.
 
 ---
 
@@ -1222,9 +1187,9 @@ A TNSW-only minimal task, for comparison: `artifacts/tnsw/trade/1-cha_selection/
   `{ "id", "x", "y" }` per positioned node, sorted by `id`; `x` and `y` are the node's centre in canvas pixels, whole numbers), and any member Studio
   doesn't know, which it keeps. A node that no longer exists in the workflow is dropped when the
   layout is saved, and a layout that would not change is not written.
-- **Q3. Plugin descriptors.** None exist (§6.4). Who writes them, where they live (core, host,
-  or Studio), and how host-specific types (`CUSTOMS_*`, `SLPA_*`, builders) get theirs is undecided.
-  Without them, `plugin_properties` of 24 host types can only be edited as raw JSON.
+- **Q3. Plugin descriptors. Answered.** The studio ships descriptors for core's generic task
+  types and reads a workspace's own from `plugins/<TASK_TYPE>.json`; see `docs/plugins.md`. Host
+  types (`CUSTOM_*`, `SLPA_*`, builders) stay opaque until a workspace adds theirs.
 - **Q4. Splits inside task-level workflows.** Only `PARALLEL_SPLIT` is rejected by code.
   Whether `BATCH_SPLIT`, `SPLIT_TASK`, `SIGNALING` or `TIMER` in a task workflow work is not
   documented; none is used. Studio should forbid splits there until confirmed; `TIMER` likely

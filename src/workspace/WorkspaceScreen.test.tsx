@@ -175,4 +175,32 @@ describe('WorkspaceScreen', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'wf-1' }))
     expect(onSelect).toHaveBeenCalledOnce()
   })
+
+  it('shows the plugin catalogue on the Plugins tab and reloads descriptors into the opened workspace', async () => {
+    const files = { ...FILES }
+    const o = await opened(files, '/ws', 'demo')
+    const onOpenedChange = vi.fn()
+    const user = userEvent.setup()
+    render(<WorkspaceScreen client={fakeClient()} opened={o} onOpenedChange={onOpenedChange} />)
+    expect(screen.getByText('wf-1')).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Plugins' }))
+    expect(screen.getByRole('list', { name: 'Plugins' })).toBeInTheDocument()
+    o.store.setFile(
+      'plugins/NEW_ONE.json',
+      JSON.stringify({
+        schema: 'workflow-studio/plugin@1.0',
+        taskType: 'NEW_ONE',
+        title: 'New one',
+        source: 's',
+        mode: 'sync',
+        outputNamespace: 'optional',
+        properties: { type: 'object', properties: {} },
+      }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Reload descriptors' }))
+    await waitFor(() => expect(onOpenedChange).toHaveBeenCalled())
+    const next = onOpenedChange.mock.calls[0][0] as OpenedWorkspace
+    expect(next.workspace.plugins.entries.some((e) => e.descriptor.taskType === 'NEW_ONE')).toBe(true)
+    expect(next.root).toBe('/ws')
+  })
 })

@@ -3,7 +3,9 @@ import { Button, Callout, Code, Flex, Heading, Tabs, Text, TextField } from '@ra
 import { ExclamationTriangleIcon, InfoCircledIcon } from '@radix-ui/react-icons'
 import type { Artifact } from '@/domain/artifacts/types'
 import type { OpenedWorkspace, StudioClient } from '@/client/studioClient'
+import { reloadPlugins } from '@/domain/plugins/catalogue'
 import { BundleList } from '@/workspace/BundleList'
+import { PluginCatalogue } from '@/workspace/PluginCatalogue'
 
 type Mode = 'open' | 'create'
 
@@ -42,10 +44,12 @@ function WorkspaceView({
   opened,
   onClose,
   onSelect,
+  onReloadPlugins,
 }: {
   opened: OpenedWorkspace
   onClose: () => void
   onSelect?: (artifact: Artifact) => void
+  onReloadPlugins: () => Promise<void>
 }) {
   const { workspace } = opened
   return (
@@ -71,7 +75,24 @@ function WorkspaceView({
           <Callout.Text>Saving is off: {workspace.format.error.message}</Callout.Text>
         </Callout.Root>
       )}
-      <BundleList workspace={workspace} selectedBundle={opened.selectedBundle} onSelect={onSelect} />
+      <Tabs.Root defaultValue="artifacts">
+        <Tabs.List>
+          <Tabs.Trigger value="artifacts" aria-label="Artifacts">
+            Artifacts
+          </Tabs.Trigger>
+          <Tabs.Trigger value="plugins" aria-label="Plugins">
+            Plugins
+          </Tabs.Trigger>
+        </Tabs.List>
+        <Flex direction="column" pt="4">
+          <Tabs.Content value="artifacts">
+            <BundleList workspace={workspace} selectedBundle={opened.selectedBundle} onSelect={onSelect} />
+          </Tabs.Content>
+          <Tabs.Content value="plugins">
+            <PluginCatalogue workspace={workspace} onReload={onReloadPlugins} />
+          </Tabs.Content>
+        </Flex>
+      </Tabs.Root>
     </Flex>
   )
 }
@@ -132,7 +153,18 @@ export function WorkspaceScreen({
     void run(() => client.create(createPath.trim(), bundleName.trim()))
   }
 
-  if (opened) return <WorkspaceView opened={opened} onClose={() => setOpened(null)} onSelect={onSelect} />
+  if (opened) {
+    return (
+      <WorkspaceView
+        opened={opened}
+        onClose={() => setOpened(null)}
+        onSelect={onSelect}
+        onReloadPlugins={async () => {
+          setOpened({ ...opened, workspace: await reloadPlugins(opened.store, opened.workspace) })
+        }}
+      />
+    )
+  }
 
   return (
     <Tabs.Root

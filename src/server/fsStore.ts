@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { link, lstat, mkdir, open, readdir, rename, rmdir, unlink } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { PRETTIERRC, overlappingPaths } from '../shared/paths.ts'
+import { DESCRIPTOR_DIR, isDescriptorPath, overlappingPaths, workspaceLevelFile } from '../shared/paths.ts'
 import { MAX_READ_PATHS, type Change, type ChangeResult, type ReadResult } from '../shared/wire.ts'
 import { ApiError, fsApiError } from './errors.ts'
 import { checkReadPath, checkWriteTarget } from './pathPolicy.ts'
@@ -9,12 +9,12 @@ import { DEFAULT_MAX_FILE_BYTES, readBytes } from './safeRead.ts'
 
 export { DEFAULT_MAX_FILE_BYTES }
 
-export const MAX_PRETTIERRC_BYTES = 64 * 1024
 const STALE_TEMP_MS = 10 * 60 * 1000
 const TEMP_NAME = /^\..+\.studio-tmp-[0-9a-f]{16}$/
 
 export interface FsStore {
   listBundles(): Promise<string[]>
+  listDescriptorFiles(): Promise<string[]>
   read(paths: string[]): Promise<ReadResult[]>
   applyChange(change: Change): Promise<ChangeResult>
 }
@@ -70,7 +70,7 @@ export function createFsStore(root: string, options: FsStoreOptions = {}): FsSto
   async function readOne(path: string): Promise<ReadResult> {
     try {
       const abs = await checkReadPath(root, path)
-      const bytes = await readBytes(abs, path, path === PRETTIERRC ? MAX_PRETTIERRC_BYTES : maxBytes)
+      const bytes = await readBytes(abs, path, workspaceLevelFile(path)?.maxBytes ?? maxBytes)
       return { path, ok: true, text: decode(bytes, path), etag: etagOfBytes(bytes) }
     } catch (e) {
       const err = fsApiError(e, path)
@@ -272,6 +272,27 @@ export function createFsStore(root: string, options: FsStoreOptions = {}): FsSto
         if (manifest?.isFile()) names.push(entry.name)
       }
       return names.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+    },
+
+    async listDescriptorFiles() {
+      const dir = join(root, DESCRIPTOR_DIR)
+      const info = await lstat(dir).catch((e: unknown) => {
+        if ((e as { code?: unknown }).code === 'ENOENT') return null
+        throw fsApiError(e, DESCRIPTOR_DIR)
+      })
+      if (info === null) return []
+      if (!info.isDirectory())
+        throw new ApiError('not_a_directory', `${DESCRIPTOR_DIR} is not a directory`, DESCRIPTOR_DIR)
+      let entries
+      try {
+        entries = await readdir(dir, { withFileTypes: true })
+      } catch (e) {
+        throw fsApiError(e, DESCRIPTOR_DIR)
+      }
+      return entries
+        .map((entry) => `${DESCRIPTOR_DIR}/${entry.name}`)
+        .filter(isDescriptorPath)
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     },
 
     async read(paths) {

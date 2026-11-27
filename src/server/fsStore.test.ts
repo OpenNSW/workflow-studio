@@ -87,6 +87,50 @@ describe('listBundles', () => {
   })
 })
 
+describe('listDescriptorFiles', () => {
+  it('is empty without a plugins directory', async () => {
+    expect(await store.listDescriptorFiles()).toEqual([])
+  })
+
+  it('lists plugins/<name>.json entries, sorted, skipping hidden and non-JSON names and subdirectory contents', async () => {
+    file('plugins/B.json', '{}')
+    file('plugins/A.json', '{}')
+    file('plugins/.hidden.json', '{}')
+    file('plugins/notes.txt', 'x')
+    file('plugins/sub/C.json', '{}')
+    file('b/plugins/D.json', '{}')
+    expect(await store.listDescriptorFiles()).toEqual(['plugins/A.json', 'plugins/B.json'])
+  })
+
+  it('still lists an entry that is not a regular file, and reading it fails', async () => {
+    mkdirSync(join(root, 'plugins/dir.json'), { recursive: true })
+    expect(await store.listDescriptorFiles()).toEqual(['plugins/dir.json'])
+    expect((await store.read(['plugins/dir.json']))[0]).toMatchObject({ ok: false })
+  })
+
+  it('fails with not_a_directory when plugins is a file or a symlink', async () => {
+    file('plugins', 'x')
+    await expect(store.listDescriptorFiles()).rejects.toMatchObject({ code: 'not_a_directory' })
+    rmSync(join(root, 'plugins'))
+    mkdirSync(join(base, 'elsewhere'))
+    symlinkSync(join(base, 'elsewhere'), join(root, 'plugins'))
+    await expect(store.listDescriptorFiles()).rejects.toMatchObject({ code: 'not_a_directory' })
+  })
+
+  it('reads a descriptor with no bundle, and refuses one larger than 256 KB', async () => {
+    file('plugins/A.json', '{}')
+    expect((await store.read(['plugins/A.json']))[0]).toMatchObject({ ok: true, text: '{}' })
+    file('plugins/Big.json', ' '.repeat(256 * 1024 + 1))
+    expect((await store.read(['plugins/Big.json']))[0]).toMatchObject({ ok: false, code: 'too_large' })
+  })
+
+  it('refuses to write under plugins/', async () => {
+    await expect(
+      store.applyChange({ writes: [{ path: 'plugins/A.json', text: '{}', ifMatch: null }], summary: 's' }),
+    ).rejects.toMatchObject({ code: 'path_not_allowed' })
+  })
+})
+
 describe('read', () => {
   it('returns exact text and a sha256 etag', async () => {
     const [r] = await store.read(['b/a.json'])

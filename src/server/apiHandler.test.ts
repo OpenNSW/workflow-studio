@@ -37,6 +37,47 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(home, { recursive: true, force: true }))
 
+describe('POST /api/fs/descriptors', () => {
+  it('lists the root plugins/*.json files of an open workspace', async () => {
+    mkdirSync(join(root, 'plugins'))
+    writeFileSync(join(root, 'plugins/B.json'), '{}')
+    writeFileSync(join(root, 'plugins/A.json'), '{}')
+    writeFileSync(join(root, 'plugins/readme.md'), 'x')
+    await call('/api/workspace/open', { path: root })
+    expect(await call('/api/fs/descriptors', { root })).toEqual({
+      status: 200,
+      json: { files: ['plugins/A.json', 'plugins/B.json'] },
+    })
+  })
+
+  it('answers an empty list without a plugins directory', async () => {
+    await call('/api/workspace/open', { path: root })
+    expect((await call('/api/fs/descriptors', { root })).json).toEqual({ files: [] })
+  })
+
+  it('answers 409 not_a_directory when plugins is a file', async () => {
+    writeFileSync(join(root, 'plugins'), 'x')
+    await call('/api/workspace/open', { path: root })
+    const res = await call('/api/fs/descriptors', { root })
+    expect(res.status).toBe(409)
+    expect(res.json).toMatchObject({ error: { code: 'not_a_directory' } })
+  })
+
+  it('answers 409 no_workspace for a root that was not opened', async () => {
+    expect((await call('/api/fs/descriptors', { root })).json).toMatchObject({ error: { code: 'no_workspace' } })
+  })
+
+  it('refuses a change under plugins/ with 403', async () => {
+    await call('/api/workspace/open', { path: root })
+    const res = await call('/api/fs/change', {
+      root,
+      change: { writes: [{ path: 'plugins/A.json', text: '{}\n', ifMatch: null }], summary: 's' },
+    })
+    expect(res.status).toBe(403)
+    expect(res.json).toMatchObject({ error: { code: 'path_not_allowed' } })
+  })
+})
+
 describe('createApiHandler', () => {
   it('opens a workspace and then answers bundles, read and change for that root', async () => {
     expect(await call('/api/workspace/open', { path: join(root, 'b') })).toEqual({

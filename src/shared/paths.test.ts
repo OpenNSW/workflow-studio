@@ -5,9 +5,11 @@ import {
   checkReadablePath,
   checkWritablePath,
   isArtifactFileName,
+  isDescriptorPath,
   layoutPathFor,
   workflowPathForLayout,
   overlappingPaths,
+  workspaceLevelFile,
 } from './paths'
 
 describe('checkPathShape', () => {
@@ -122,5 +124,56 @@ describe('overlappingPaths', () => {
   it('reports a path with another beneath it, in either order', () => {
     expect(overlappingPaths(['b/a.json', 'b/a.json/c.json'])).toEqual(['b/a.json', 'b/a.json/c.json'])
     expect(overlappingPaths(['b/a.json/c.json', 'b/a.json'])).toEqual(['b/a.json/c.json', 'b/a.json'])
+  })
+})
+
+describe('isDescriptorPath', () => {
+  it('accepts plugins/<name>.json', () => {
+    expect(isDescriptorPath('plugins/MY_CALL.json')).toBe(true)
+  })
+
+  it.each([
+    'plugins/.json',
+    'plugins/.hidden.json',
+    'plugins/a.txt',
+    'plugins/sub/a.json',
+    'plugins',
+    'b/plugins/a.json',
+    'Plugins/a.json',
+  ])('refuses %s', (path) => {
+    expect(isDescriptorPath(path)).toBe(false)
+  })
+})
+
+describe('workspaceLevelFile', () => {
+  it('names .prettierrc and descriptors with their size limits', () => {
+    expect(workspaceLevelFile('.prettierrc')).toMatchObject({ label: '.prettierrc', maxBytes: 64 * 1024 })
+    expect(workspaceLevelFile('plugins/A.json')).toMatchObject({ maxBytes: 256 * 1024 })
+  })
+
+  it('is undefined for anything else', () => {
+    expect(workspaceLevelFile('b/a.json')).toBeUndefined()
+    expect(workspaceLevelFile('npqs/.prettierrc')).toBeUndefined()
+    expect(workspaceLevelFile('plugins/a.txt')).toBeUndefined()
+  })
+})
+
+describe('plugins/ paths', () => {
+  it('are readable when they are descriptor paths', () => {
+    expect(checkReadablePath('plugins/A.json')).toEqual({ ok: true, segments: ['plugins', 'A.json'] })
+  })
+
+  it('are never writable, whatever their name', () => {
+    for (const path of ['plugins/A.json', 'plugins/manifest.json', 'plugins/sub/x.json']) {
+      expect(checkWritablePath(path), path).toMatchObject({ ok: false, code: 'path_not_allowed' })
+    }
+  })
+
+  it('are not readable unless they are descriptor paths', () => {
+    expect(checkReadablePath('plugins/sub/x.json')).toMatchObject({ ok: false, code: 'path_not_allowed' })
+  })
+
+  it('keep the shape rules on a read', () => {
+    expect(checkReadablePath('plugins/../a.json')).toMatchObject({ ok: false, code: 'outside_workspace' })
   })
 })

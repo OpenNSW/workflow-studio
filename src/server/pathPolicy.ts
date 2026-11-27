@@ -3,10 +3,11 @@ import { lstat, readdir, realpath } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import {
   BUNDLE_NAME_PATTERN,
-  PRETTIERRC,
+  DESCRIPTOR_DIR,
   checkReadablePath,
   checkWritablePath,
   workflowPathForLayout,
+  workspaceLevelFile,
 } from '../shared/paths.ts'
 import type { FileWrite } from '../shared/wire.ts'
 import { ApiError, codeForFsError } from './errors.ts'
@@ -89,6 +90,21 @@ async function requireListedWorkflow(root: string, workflowPath: string, layoutP
 }
 
 /**
+ * A workspace-level file needs no bundle. A descriptor's directory must be the real `plugins` directory of the root,
+ * not a symlink. A missing directory passes; opening the file reports `not_found`. Opening the file itself refuses a
+ * symlink.
+ */
+async function requireDescriptorDirectory(root: string, path: string): Promise<void> {
+  if (path.split('/')[0] !== DESCRIPTOR_DIR) return
+  const dir = join(root, DESCRIPTOR_DIR)
+  const real = await realpathOrNull(dir)
+  if (real === null || real === dir) return
+  throw !isInside(real, root)
+    ? outside(path, 'a symlink leads out')
+    : notAllowed(path, `${DESCRIPTOR_DIR} is a symlink: ${path}`)
+}
+
+/**
  * Checks a path for reading and returns its absolute form. The string rules apply to the requested path and again to
  * the realpath it resolves to, which must stay inside the root and in the same bundle. A missing file passes; opening
  * it reports `not_found`.
@@ -97,7 +113,10 @@ export async function checkReadPath(root: string, path: string): Promise<string>
   const rule = checkReadablePath(path)
   if (!rule.ok) throw new ApiError(rule.code, rule.message, path)
   const abs = join(root, path)
-  if (path === PRETTIERRC) return abs
+  if (workspaceLevelFile(path)) {
+    await requireDescriptorDirectory(root, path)
+    return abs
+  }
   const bundle = rule.segments[0]
   await requireBundle(root, bundle, path)
 

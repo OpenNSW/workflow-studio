@@ -1,0 +1,58 @@
+{
+  "schema": "workflow-studio/plugin@1.0",
+  "taskType": "AUTH_API_CALL",
+  "title": "Authenticated API call",
+  "description": "Calls an API of a registered service with the platform's credentials. {name} in the path is filled from the inputs.",
+  "source": "core/platform/tasktypes/api_call.go",
+  "mode": "sync",
+  "states": ["QUEUED_EXTERNALLY"],
+  "outputNamespace": "optional",
+  "properties": {
+    "type": "object",
+    "required": ["service_id", "path"],
+    "properties": {
+      "service_id": {
+        "type": "string",
+        "minLength": 1,
+        "x-prefill": "tnsw",
+        "description": "The registered service to call."
+      },
+      "path": {
+        "type": "string",
+        "minLength": 1,
+        "x-prefill": "/api/v1/callbacks/{callbackToken}",
+        "description": "The request path; {name} is filled from the inputs, and a missing input fails the step."
+      },
+      "method": {
+        "type": "string",
+        "default": "POST",
+        "description": "The HTTP method."
+      },
+      "result_field": {
+        "type": "string",
+        "description": "Records whether the call was accepted under this key of the output."
+      },
+      "retain_state": {
+        "type": "boolean",
+        "description": "Keep the task's state during the call instead of setting QUEUED_EXTERNALLY."
+      }
+    }
+  },
+  "inputs": [
+    {
+      "name": "payload",
+      "description": "Sent as the request body; when absent, all inputs are sent.",
+      "required": false
+    }
+  ],
+  "outputs": [
+    {
+      "name": "response",
+      "description": "The response, when the call returned one."
+    },
+    {
+      "name": "error",
+      "description": "The error, when the call failed."
+    }
+  ]
+}

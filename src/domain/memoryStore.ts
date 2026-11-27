@@ -2,6 +2,7 @@ import {
   BUNDLE_NAME_PATTERN,
   checkReadablePath,
   checkWritablePath,
+  isDescriptorPath,
   overlappingPaths,
   workflowPathForLayout,
 } from '@/shared/paths'
@@ -91,6 +92,10 @@ export function createMemoryStore(initial: Record<string, string>, options: Memo
         if (segments.length === 2 && segments[1] === 'manifest.json') bundles.add(segments[0])
       }
       return Promise.resolve([...bundles].sort())
+    },
+
+    listDescriptorFiles() {
+      return Promise.resolve([...files.keys()].filter(isDescriptorPath).sort())
     },
 
     async read(paths) {

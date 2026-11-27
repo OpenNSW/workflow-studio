@@ -1,0 +1,65 @@
+{
+  "schema": "workflow-studio/plugin@1.0",
+  "taskType": "REMOTE_FILE_ARCHIVER",
+  "title": "Remote file archiver",
+  "description": "Downloads a file from a registered service and stores it as a document.",
+  "source": "core/platform/tasktypes/remote_file_archiver.go",
+  "mode": "sync",
+  "states": [],
+  "outputNamespace": "required",
+  "properties": {
+    "type": "object",
+    "required": ["service_id", "source_input", "mime_type", "filename"],
+    "properties": {
+      "service_id": {
+        "type": "string",
+        "minLength": 1,
+        "description": "The registered service the source URL must be on."
+      },
+      "source_input": {
+        "type": "string",
+        "minLength": 1,
+        "description": "The name of the input that holds the file URL."
+      },
+      "mime_type": {
+        "type": "string",
+        "minLength": 1,
+        "description": "The media type the file must have."
+      },
+      "filename": {
+        "type": "string",
+        "minLength": 1,
+        "description": "The stored file name."
+      }
+    }
+  },
+  "inputs": [
+    {
+      "name": "<source_input>",
+      "description": "The input named by plugin_properties.source_input, holding the file URL.",
+      "required": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "key",
+      "description": "The storage key of the document."
+    },
+    {
+      "name": "name",
+      "description": "The file name."
+    },
+    {
+      "name": "mime_type",
+      "description": "The media type."
+    },
+    {
+      "name": "size",
+      "description": "The size in bytes."
+    },
+    {
+      "name": "error",
+      "description": "The error, instead of the other members, when the download failed."
+    }
+  ]
+}

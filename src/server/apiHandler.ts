@@ -117,6 +117,8 @@ export function createApiHandler(options: ApiHandlerOptions): (req: Request, pee
       }
       case '/api/fs/bundles':
         return { bundles: await storeFor(body).listBundles() }
+      case '/api/fs/descriptors':
+        return { files: await storeFor(body).listDescriptorFiles() }
       case '/api/fs/read': {
         const store = storeFor(body)
         const paths = body.paths

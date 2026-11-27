@@ -77,6 +77,10 @@ export function createHttpStore(root: string, options: ApiOptions): WorkspaceSto
       return (await withRoot<{ bundles: string[] }>('/api/fs/bundles', {})).bundles
     },
 
+    async listDescriptorFiles() {
+      return (await withRoot<{ files: string[] }>('/api/fs/descriptors', {})).files
+    },
+
     async read(paths) {
       const results: ReadResult[] = []
       for (let i = 0; i < paths.length; i += MAX_READ_PATHS) {

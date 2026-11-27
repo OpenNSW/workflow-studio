@@ -1,0 +1,82 @@
+{
+  "schema": "workflow-studio/plugin@1.0",
+  "taskType": "NOTIFICATION",
+  "title": "Notification",
+  "description": "Sends an email or an SMS. Email needs a body or an html_body and SMS needs a body, from plugin_properties or from the inputs; the inputs override the properties.",
+  "source": "core/platform/tasktypes/notification.go",
+  "mode": "sync",
+  "states": ["NOTIFIED"],
+  "outputNamespace": "optional",
+  "properties": {
+    "type": "object",
+    "required": ["channel"],
+    "properties": {
+      "channel": {
+        "type": "string",
+        "minLength": 1,
+        "enum": ["email", "sms"],
+        "description": "How to send the message."
+      },
+      "subject": {
+        "type": "string",
+        "description": "The email subject."
+      },
+      "body": {
+        "type": "string",
+        "description": "The message text."
+      },
+      "html_body": {
+        "type": "string",
+        "description": "The email body as HTML."
+      },
+      "task_code": {
+        "type": "string",
+        "description": "A code that identifies the task in the message log."
+      }
+    }
+  },
+  "inputs": [
+    {
+      "name": "to",
+      "description": "The recipient: an address or a phone number.",
+      "required": true
+    },
+    {
+      "name": "subject",
+      "description": "Overrides plugin_properties.subject.",
+      "required": false
+    },
+    {
+      "name": "body",
+      "description": "Overrides plugin_properties.body.",
+      "required": false
+    },
+    {
+      "name": "html_body",
+      "description": "Overrides plugin_properties.html_body.",
+      "required": false
+    }
+  ],
+  "outputs": [
+    {
+      "name": "channel",
+      "description": "The channel used."
+    },
+    {
+      "name": "to",
+      "description": "The recipient."
+    },
+    {
+      "name": "status",
+      "description": "The send status."
+    },
+    {
+      "name": "task_code",
+      "description": "The task code, when set."
+    },
+    {
+      "name": "sent_at",
+      "description": "When the message was sent, when it was."
+    }
+  ]
+}

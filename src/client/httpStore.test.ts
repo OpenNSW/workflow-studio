@@ -83,6 +83,19 @@ describe('createHttpStore', () => {
     expect(calls[0]).toMatchObject({ route: '/api/fs/bundles', body: { root: '/ws' } })
   })
 
+  it('lists descriptor files for its root', async () => {
+    const { fn, calls } = fetchOf(reply(200, { files: ['plugins/A.json'] }))
+    expect(await createHttpStore('/ws', { token: 't', fetchFn: fn }).listDescriptorFiles()).toEqual(['plugins/A.json'])
+    expect(calls[0]).toMatchObject({ route: '/api/fs/descriptors', body: { root: '/ws' } })
+  })
+
+  it('passes a listing failure through as a StudioError', async () => {
+    const { fn } = fetchOf(reply(409, { error: { code: 'not_a_directory', message: 'plugins is not a directory' } }))
+    expect(await failure(createHttpStore('/ws', { token: 't', fetchFn: fn }).listDescriptorFiles())).toMatchObject({
+      code: 'not_a_directory',
+    })
+  })
+
   it('reads paths and applies changes', async () => {
     const files = [{ path: 'b/a.json', ok: true, text: '{}', etag: '"e"' }]
     const { fn, calls } = fetchOf(reply(200, { files }), reply(200, { files: [], revision: null }))
