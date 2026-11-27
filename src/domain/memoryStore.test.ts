@@ -110,6 +110,52 @@ describe('applyChange', () => {
     expect(store.changes()).toHaveLength(0)
   })
 
+  it('refuses a change that writes the same path twice as bad_request, applying nothing', async () => {
+    const store = createMemoryStore(BASE)
+    const e = await failure(
+      store.applyChange({
+        writes: [
+          { path: 'b/new.json', text: '1', ifMatch: null },
+          { path: 'b/new.json', text: '2', ifMatch: null },
+        ],
+        summary: 's',
+      }),
+    )
+    expect(e.code).toBe('bad_request')
+    expect(store.files()['b/new.json']).toBeUndefined()
+    expect(store.changes()).toHaveLength(0)
+  })
+
+  it('refuses a change that writes a path and a path beneath it as bad_request', async () => {
+    for (const writes of [
+      [
+        { path: 'b/x', text: '1' },
+        { path: 'b/x/y.json', text: '2' },
+      ],
+      [
+        { path: 'b/x/y.json', text: '2' },
+        { path: 'b/x', text: '1' },
+      ],
+    ]) {
+      const e = await failure(
+        createMemoryStore(BASE).applyChange({ writes: writes.map((w) => ({ ...w, ifMatch: null })), summary: 's' }),
+      )
+      expect(e.code).toBe('bad_request')
+    }
+  })
+
+  it('allows two writes whose paths only share a name prefix', async () => {
+    const store = createMemoryStore(BASE)
+    await store.applyChange({
+      writes: [
+        { path: 'b/x.json', text: '1', ifMatch: null },
+        { path: 'b/x.json.json', text: '2', ifMatch: null },
+      ],
+      summary: 's',
+    })
+    expect(Object.keys(store.files())).toContain('b/x.json.json')
+  })
+
   it('is a conflict to update a file that does not exist', async () => {
     const e = await failure(
       createMemoryStore(BASE).applyChange({

@@ -1202,16 +1202,26 @@ A TNSW-only minimal task, for comparison: `artifacts/tnsw/trade/1-cha_selection/
 
 ## 9. Open questions
 
-- **Q1. Workflow level is implicit.** A `workflow` file does not say whether it is macro or task
-  level; it follows from references (`task_template.workflow_id` → task level; SPLIT_TASK items,
-  `flows.*` config, `EXTERNAL_REVIEW.service_workflow_id`, `trade-export` → macro). An orphan
-  workflow is ambiguous. Proposal: infer, and let the user pin the level in Studio-only metadata
-  (not in the artifact, since core ignores unknown fields but CI/humans may not expect them).
-- **Q2. Where to keep editor metadata** (node positions, collapsed state). Core ignores unknown
-  fields (`workflowdef.go` uses plain `json.Unmarshal`), and `name`/`lane` are precedents, but
-  adding new keys to released artifacts is a convention change for the artifacts repo owner
-  (`@Aravinda-HWK`, `artifacts/CLAUDE.md`). A sidecar file outside the bundle (not in the manifest)
-  avoids the question.
+- **Q1. Workflow level is implicit. Decided: infer it, and let the user pin it.** A `workflow` file
+  does not say whether it is macro or task level, so Studio reads it from the references and from
+  a pin in its layout file (Q2). The first signal that applies wins:
+  1. a `level` in the workflow's layout file (`macro` or `task`);
+  2. a task template's `workflow_id` naming it (task level);
+  3. its `TASK` nodes: all of them start task templates (macro) or all start subtask templates
+     (task). Signals 2 and 3 that disagree give `conflict`.
+
+  Studio doesn't follow `SPLIT_TASK` items, `flows.*` config or `EXTERNAL_REVIEW.service_workflow_id`
+  (the last two live outside the artifacts), so a workflow reached only that way is `unknown`
+  until pinned. The level is never written into the artifact.
+
+- **Q2. Where to keep editor metadata. Decided: a layout file beside the workflow.** The layout of
+  `<bundle>/<dir>/workflow.json` is `<bundle>/<dir>/.layout/workflow.layout`. It isn't in the
+  manifest and TNSW doesn't read it, so the released artifacts don't change. It is JSON, written
+  with two-space indentation and a trailing newline, with this content: `schema`
+  (`"workflow-studio/layout@1"`), an optional `level` (`macro` or `task`), `nodes` (one
+  `{ "id", "x", "y" }` per positioned node, sorted by `id`, whole numbers), and any member Studio
+  doesn't know, which it keeps. A node that no longer exists in the workflow is dropped when the
+  layout is saved, and a layout that would not change is not written.
 - **Q3. Plugin descriptors.** None exist (§6.4). Who writes them, where they live (core, host,
   or Studio), and how host-specific types (`CUSTOMS_*`, `SLPA_*`, builders) get theirs is undecided.
   Without them, `plugin_properties` of 24 host types can only be edited as raw JSON.

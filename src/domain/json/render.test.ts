@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { parseJson, type JsonValue, type SourceHint } from '@/domain/json/parse'
-import { alignItems, renderJson } from '@/domain/json/render'
+import { MAX_SIMILARITY_CELLS, alignItems, renderJson } from '@/domain/json/render'
 import { formatJson, DEFAULT_FORMAT_OPTIONS } from '@/domain/json/format'
 import { prettierJson } from '@/test/acceptance/fixtureFiles'
 
@@ -230,5 +230,34 @@ describe('__proto__ members', () => {
     const out = await formatJson(edited, source, DEFAULT_FORMAT_OPTIONS)
     expect(out).toBe('{\n  "__proto__": { "a": 1 },\n  "b": 3\n}\n')
     expect(({} as Record<string, unknown>).a).toBeUndefined()
+  })
+})
+
+describe('alignItems on large arrays', () => {
+  // An even side, so no item of the reversed rows sits where its old twin does.
+  const side = 2 * Math.ceil(Math.sqrt(MAX_SIMILARITY_CELLS) / 2) + 2
+  const rows = (n: number, v: number): JsonValue[] => Array.from({ length: n }, (_, i) => ({ id: `k${i}`, v }))
+  const identity = (n: number): number[] => Array.from({ length: n }, (_, i) => i)
+
+  it('pairs a gap larger than the similarity limit in order', () => {
+    expect(side * side).toBeGreaterThan(MAX_SIMILARITY_CELLS)
+    expect(align(rows(side, 0), rows(side, 1).reverse())).toEqual(identity(side))
+  })
+
+  it('pairs a gap within the limit by similarity, so the same shape does not pair in order', () => {
+    const n = 4
+    expect(n * n).toBeLessThanOrEqual(MAX_SIMILARITY_CELLS)
+    expect(align(rows(n, 0), rows(n, 1).reverse())).not.toEqual(identity(n))
+  })
+
+  it('pairs equal items anywhere, each old item once and the first unused one first', () => {
+    const old: JsonValue[] = [{ a: 1, b: 2 }, 'x', { b: 2, a: 1 }, 'x']
+    expect(align(old, ['x', 'x', 'x', { a: 1, b: 2 }, { a: 1, b: 2 }, { a: 1, b: 2 }])).toEqual([1, 3, -1, 0, 2, -1])
+  })
+
+  it('reverses thousands of equal items exactly', () => {
+    const n = 3000
+    const old = Array.from({ length: n }, (_, i): JsonValue => ({ id: i }))
+    expect(align(old, [...old].reverse())).toEqual(identity(n).reverse())
   })
 })

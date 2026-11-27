@@ -103,6 +103,104 @@ describe('parseArtifact', () => {
   })
 })
 
+const message = (kind: string, text: string): string => {
+  const r = parseArtifact(kind, 'b/f.json', text)
+  if (!('error' in r)) throw new Error('error expected')
+  expect(r.error.code).toBe('invalid_artifact')
+  return r.error.message
+}
+
+const wf = (extra: Record<string, unknown>): string => JSON.stringify({ id: 'w', nodes: [], edges: [], ...extra })
+
+describe('parseArtifact member types', () => {
+  it.each([
+    ['nodes: [null]', wf({ nodes: [null] }), '/nodes/0 must be an object'],
+    ['a node that is an array', wf({ nodes: [[]] }), '/nodes/0 must be an object'],
+    ['a node that is a string', wf({ nodes: ['a'] }), '/nodes/0 must be an object'],
+    ['a node without an id', wf({ nodes: [{ type: 'TASK' }] }), '/nodes/0/id must be a string'],
+    ['a node with a numeric id', wf({ nodes: [{ id: 1, type: 'TASK' }] }), '/nodes/0/id must be a string'],
+    ['a node without a type', wf({ nodes: [{ id: 'a' }] }), '/nodes/0/type must be a string'],
+    [
+      'a node with a numeric task_template_id',
+      wf({
+        nodes: [
+          { id: 'a', type: 'TASK' },
+          { id: 'b', type: 'TASK', task_template_id: 3 },
+        ],
+      }),
+      '/nodes/1/task_template_id must be a string',
+    ],
+    [
+      'a null task_template_id',
+      wf({ nodes: [{ id: 'a', type: 'TASK', task_template_id: null }] }),
+      '/nodes/0/task_template_id must be a string',
+    ],
+    ['an edge that is null', wf({ edges: [null] }), '/edges/0 must be an object'],
+    ['an edge without an id', wf({ edges: [{ source_id: 'a', target_id: 'b' }] }), '/edges/0/id must be a string'],
+    [
+      'an edge without a source_id',
+      wf({ edges: [{ id: 'e', target_id: 'b' }] }),
+      '/edges/0/source_id must be a string',
+    ],
+    [
+      'an edge with a numeric target_id',
+      wf({ edges: [{ id: 'e', source_id: 'a', target_id: 2 }] }),
+      '/edges/0/target_id must be a string',
+    ],
+    [
+      'an edge with a boolean condition',
+      wf({ edges: [{ id: 'e', source_id: 'a', target_id: 'b', condition: true }] }),
+      '/edges/0/condition must be a string',
+    ],
+    ['a numeric name', wf({ name: 7 }), '/name must be a string'],
+  ])('refuses a workflow with %s, naming the JSON pointer', (_name, text, expected) => {
+    expect(message('workflow', text)).toContain(`b/f.json: ${expected}`)
+  })
+
+  it.each([
+    ['type', 1],
+    ['workflow_id', ['x']],
+    ['render_config_id', {}],
+  ])('refuses a task template whose %s is not a string', (key, value) => {
+    expect(message('task_template', JSON.stringify({ id: 't', [key]: value }))).toContain(`/${key} must be a string`)
+  })
+
+  it.each([
+    ['task_type', 1, 'must be a string'],
+    ['output_namespace', false, 'must be a string'],
+    ['plugin_properties', [], 'must be an object'],
+    ['plugin_properties', 'x', 'must be an object'],
+    ['plugin_properties', null, 'must be an object'],
+  ])('refuses a subtask template whose %s is wrong', (key, value, what) => {
+    expect(message('subtask_template', JSON.stringify({ id: 's', [key]: value }))).toContain(`/${key} ${what}`)
+  })
+
+  it('names the pointer of the first problem, nodes before edges', () => {
+    expect(message('workflow', wf({ nodes: [{ id: 'a', type: 1 }], edges: [null] }))).toContain('/nodes/0/type')
+  })
+
+  it('keeps members the model does not declare, of any type', () => {
+    const text = wf({
+      nodes: [{ id: 'a', type: 'TASK', extra: null, input_mapping: { a: 'b' }, split_task: 5 }],
+      edges: [{ id: 'e', source_id: 'a', target_id: 'a', weight: [1] }],
+      version: 'x',
+    })
+    expect(parseArtifact('workflow', 'b/f.json', text)).toMatchObject({ model: { kind: 'workflow' } })
+    expect(parseArtifact('task_template', 'b/f.json', '{"id": "t", "claimable": "yes"}')).toMatchObject({
+      model: { kind: 'task_template' },
+    })
+    expect(parseArtifact('subtask_template', 'b/f.json', '{"id": "s", "plugin_properties": {"a": [1]}}')).toMatchObject(
+      { model: { kind: 'subtask_template' } },
+    )
+  })
+
+  it('accepts a template with only an id', () => {
+    expect(parseArtifact('task_template', 'b/f.json', '{"id": "t"}')).toMatchObject({
+      model: { kind: 'task_template' },
+    })
+  })
+})
+
 describe('loadErrorFromParse', () => {
   it('puts the path and position in the message', () => {
     expect(loadErrorFromParse('a/b.json', { code: 'duplicate_key', message: 'dup', line: 4, column: 2 })).toEqual({

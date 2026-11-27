@@ -5,7 +5,8 @@ export const LAYOUT_DIR = '.layout'
 export const LAYOUT_EXTENSION = '.layout'
 export const BUNDLE_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]*$/
 
-const PRETTIERRC = '.prettierrc'
+/** The read-only path of the workspace's Prettier config. */
+export const PRETTIERRC = '.prettierrc'
 
 export type PathRuleResult =
   | { ok: true; segments: string[] }

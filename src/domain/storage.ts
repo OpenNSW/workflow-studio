@@ -2,7 +2,11 @@ import type { FileWrite, ReadResult, StoreErrorCode } from '@/shared/wire'
 
 export type { ApiErrorBody, FileWrite, OpenResponse, ReadResult, StoreErrorCode } from '@/shared/wire'
 
-/** A batch of writes that a store applies all together or not at all. */
+/**
+ * A batch of writes that a store applies all together or not at all.
+ * The paths are distinct and none lies beneath another (`a.json` and `a.json/b.json`); a store throws `bad_request`
+ * for a change that breaks this, applying nothing.
+ */
 export interface Change {
   writes: FileWrite[]
   /** A one-line description, used as the commit message by stores that commit. */

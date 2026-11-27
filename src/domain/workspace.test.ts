@@ -493,7 +493,13 @@ describe('id differing from the manifest row', () => {
     const ws = await openWorkspace(store)
     const artifact = findArtifact(ws, { bundle: 'b', kind: 'workflow', id: 'flow' })
     expect(artifact?.loadError).toBeNull()
-    expect(artifact?.warnings).toEqual([`the file's id "other" differs from its manifest row id "flow"`])
+    expect(artifact?.warnings).toEqual([
+      {
+        code: 'id_mismatch',
+        message: `the file's id "other" differs from its manifest row id "flow"`,
+        pointer: '/id',
+      },
+    ])
   })
 
   it('has no warning when the ids agree', async () => {
@@ -515,7 +521,11 @@ describe('id differing from the manifest row', () => {
       value: { id: 'other' },
     })
     expect(findArtifact(created, { bundle: 'b', kind: 'task_template', id: 'n' })?.warnings).toEqual([
-      `the file's id "other" differs from its manifest row id "n"`,
+      {
+        code: 'id_mismatch',
+        message: `the file's id "other" differs from its manifest row id "n"`,
+        pointer: '/id',
+      },
     ])
   })
 })

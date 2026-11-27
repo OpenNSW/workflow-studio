@@ -9,9 +9,11 @@ describe('idMismatchWarning', () => {
   it.each(['workflow', 'task_template', 'subtask_template', 'generic_template'])(
     'names both ids for a %s that differs',
     (kind) => {
-      expect(idMismatchWarning(kind, 'row', { id: 'file' })).toBe(
-        `the file's id "file" differs from its manifest row id "row"`,
-      )
+      expect(idMismatchWarning(kind, 'row', { id: 'file' })).toEqual({
+        code: 'id_mismatch',
+        message: `the file's id "file" differs from its manifest row id "row"`,
+        pointer: '/id',
+      })
     },
   )
 
@@ -20,8 +22,9 @@ describe('idMismatchWarning', () => {
     expect(idMismatchWarning('generic_template', 'row', { id: 5 })).toBeNull()
   })
 
-  it('ignores other kinds and non-objects', () => {
+  it('ignores other and unknown kinds and non-objects', () => {
     expect(idMismatchWarning('static_data', 'row', { id: 'x' })).toBeNull()
+    expect(idMismatchWarning('future_kind', 'row', { id: 'x' })).toBeNull()
     expect(idMismatchWarning('workflow', 'row', [])).toBeNull()
     expect(idMismatchWarning('workflow', 'row', null)).toBeNull()
   })

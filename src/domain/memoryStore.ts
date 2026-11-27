@@ -23,6 +23,18 @@ export async function etagOf(text: string): Promise<string> {
   return `"sha256:${hex}"`
 }
 
+/** A change that writes a path twice, or a path and a path beneath it, is a `bad_request`. */
+function checkDistinctPaths(change: Change): void {
+  const paths = change.writes.map((w) => w.path)
+  for (const [i, path] of paths.entries()) {
+    for (const other of paths.slice(i + 1)) {
+      if (path === other || other.startsWith(`${path}/`) || path.startsWith(`${other}/`)) {
+        throw new StudioError('bad_request', `a change must not write ${path} and ${other} together`, path)
+      }
+    }
+  }
+}
+
 /** An in-memory store. Directories are implicit and symlinks are not modelled. */
 export function createMemoryStore(initial: Record<string, string>, options: MemoryStoreOptions = {}): MemoryStore {
   const files = new Map<string, string>(Object.entries(initial))
@@ -103,6 +115,7 @@ export function createMemoryStore(initial: Record<string, string>, options: Memo
     },
 
     async applyChange(change): Promise<ChangeResult> {
+      checkDistinctPaths(change)
       for (const write of change.writes) await checkWrite(write)
       const etags = await Promise.all(change.writes.map((w) => etagOf(w.text)))
       for (const write of change.writes) files.set(write.path, write.text)

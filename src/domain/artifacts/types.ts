@@ -83,6 +83,14 @@ export interface LoadError {
   column?: number
 }
 
+export interface ArtifactWarning {
+  /** `id_mismatch`: the file's `id` differs from its manifest row's. */
+  code: string
+  message: string
+  /** JSON pointer to the value the warning concerns. */
+  pointer?: string
+}
+
 export interface Artifact {
   ref: ArtifactRef
   /** Workspace-relative, e.g. `npqs/npqs_visual_sample_draw/workflow.json`. */
@@ -93,6 +101,6 @@ export interface Artifact {
   model: ArtifactModel | null
   loadError: LoadError | null
   /** Problems that don't stop the file loading, e.g. an `id` that differs from the manifest row's. */
-  warnings: string[]
+  warnings: ArtifactWarning[]
   source: { text: string; etag: string } | null
 }

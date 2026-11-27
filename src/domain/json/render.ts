@@ -2,8 +2,24 @@ import { jsonEqual, type JsonValue, type SourceHint } from '@/domain/json/parse'
 
 /** Largest old × new gap for the longest-common-subsequence step. */
 const MAX_LCS_CELLS = 1e6
-/** Largest old × new gap for the similarity step. */
-const MAX_SIMILARITY_CELLS = 1e5
+/**
+ * Largest old × new gap for the similarity step. Each cell compares two items member by member, which costs more than
+ * an equality check, so the limit is lower than the one above. A larger gap pairs its items in order instead, which
+ * keeps an edit of a very large array (a static data file) linear in its size.
+ */
+export const MAX_SIMILARITY_CELLS = 1e5
+
+/** `JSON.stringify` with object members in key order, so equal values give equal text whatever their member order. */
+function canonicalJson(v: JsonValue): string {
+  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(',')}]`
+  if (isObject(v)) {
+    return `{${Object.keys(v)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonicalJson(v[k])}`)
+      .join(',')}}`
+  }
+  return JSON.stringify(v)
+}
 
 function isObject(v: JsonValue): v is { [k: string]: JsonValue } {
   return v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -11,7 +27,10 @@ function isObject(v: JsonValue): v is { [k: string]: JsonValue } {
 
 /** Equal members plus shared keys / 1000 for objects, equal items for arrays; 0 for anything else. */
 function similarity(a: JsonValue, b: JsonValue): number {
-  if (Array.isArray(a) && Array.isArray(b)) return b.filter((x) => a.some((y) => jsonEqual(x, y))).length
+  if (Array.isArray(a) && Array.isArray(b)) {
+    const inA = new Set(a.map(canonicalJson))
+    return b.filter((x) => inA.has(canonicalJson(x))).length
+  }
   if (isObject(a) && isObject(b)) {
     const shared = Object.keys(b).filter((k) => Object.hasOwn(a, k))
     return shared.filter((k) => jsonEqual(a[k], b[k])).length + shared.length / 1000
@@ -108,13 +127,22 @@ export function alignItems(old: readonly JsonValue[], next: readonly JsonValue[]
   }
   anchors.push([oldEnd, newEnd])
 
-  for (let k = 0; k < m; k++) {
-    if (match[k] >= 0) continue
+  // Equal items anywhere: the unused old items by canonical text, in index order, so each new item takes the first.
+  const unusedOld = new Map<string, { indices: number[]; next: number }>()
+  if (match.includes(-1)) {
     for (let o = 0; o < n; o++) {
-      if (!used[o] && jsonEqual(old[o], next[k])) {
-        pair(o, k)
-        break
-      }
+      if (used[o]) continue
+      const key = canonicalJson(old[o])
+      const entry = unusedOld.get(key)
+      if (entry) entry.indices.push(o)
+      else unusedOld.set(key, { indices: [o], next: 0 })
+    }
+  }
+  if (unusedOld.size > 0) {
+    for (let k = 0; k < m; k++) {
+      if (match[k] >= 0) continue
+      const entry = unusedOld.get(canonicalJson(next[k]))
+      if (entry && entry.next < entry.indices.length) pair(entry.indices[entry.next++], k)
     }
   }
 

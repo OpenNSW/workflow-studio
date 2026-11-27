@@ -1,3 +1,4 @@
+import { rulesFor, type KindRules } from '@/domain/artifacts/kinds'
 import { parseJson, type JsonParseError, type JsonValue } from '@/domain/json/parse'
 import type {
   ArtifactModel,
@@ -7,14 +8,6 @@ import type {
   TaskTemplate,
   WorkflowDefinition,
 } from '@/domain/artifacts/types'
-
-const JSON_KINDS: ReadonlySet<string> = new Set([
-  'workflow',
-  'task_template',
-  'subtask_template',
-  'generic_template',
-  'static_data',
-])
 
 type JsonObject = { [k: string]: JsonValue }
 
@@ -42,22 +35,115 @@ export function detectGenericShape(value: unknown): GenericShape {
   return 'unknown'
 }
 
-function invalid(path: string, what: string): { error: LoadError } {
-  return { error: { code: 'invalid_artifact', message: `${path}: ${what}` } }
+interface Problem {
+  /** JSON pointer to the offending value; empty for the whole file. */
+  pointer: string
+  what: string
 }
 
-function hasId(value: JsonObject): boolean {
-  return typeof value.id === 'string' && value.id !== ''
+function problem(pointer: string, what: string): Problem {
+  return { pointer, what }
 }
 
-/** Parses a file's text as the model of an artifact kind, applying TNSW's load-time shape rules. */
+/** The members a model type declares. Members not listed are kept and not checked. */
+interface Declared {
+  strings?: readonly string[]
+  objects?: readonly string[]
+}
+
+/**
+ * Checks the declared members the way Go's `json.Unmarshal` into core's structs types them: a present member has the
+ * declared JSON type. `null` is refused so the model's `string | undefined` and `object | undefined` stay honest.
+ */
+function checkMembers(value: JsonObject, pointer: string, declared: Declared): Problem | null {
+  for (const key of declared.strings ?? []) {
+    if (Object.hasOwn(value, key) && typeof value[key] !== 'string') {
+      return problem(`${pointer}/${key}`, 'must be a string')
+    }
+  }
+  for (const key of declared.objects ?? []) {
+    if (Object.hasOwn(value, key) && !isJsonObject(value[key])) {
+      return problem(`${pointer}/${key}`, 'must be an object')
+    }
+  }
+  return null
+}
+
+function checkRequiredStrings(value: JsonObject, pointer: string, keys: readonly string[]): Problem | null {
+  for (const key of keys) {
+    if (typeof value[key] !== 'string') return problem(`${pointer}/${key}`, 'must be a string')
+  }
+  return null
+}
+
+/** The `id` rule of the kind: a non-empty string when TNSW requires one. */
+function checkId(rules: KindRules | undefined, value: JsonObject): Problem | null {
+  if (!rules?.requiresId) return null
+  return typeof value.id === 'string' && value.id !== '' ? null : problem('/id', 'must be a non-empty string')
+}
+
+function checkItems(
+  value: JsonObject,
+  key: string,
+  item: (entry: JsonObject, pointer: string) => Problem | null,
+): Problem | null {
+  const list = value[key]
+  if (!Array.isArray(list)) return problem(`/${key}`, 'must be an array')
+  for (let i = 0; i < list.length; i++) {
+    const entry = list[i]
+    const pointer = `/${key}/${i}`
+    if (!isJsonObject(entry)) return problem(pointer, 'must be an object')
+    const found = item(entry, pointer)
+    if (found) return found
+  }
+  return null
+}
+
+function checkWorkflow(value: JsonObject): Problem | null {
+  return (
+    checkMembers(value, '', { strings: ['name'] }) ??
+    checkItems(
+      value,
+      'nodes',
+      (node, pointer) =>
+        checkRequiredStrings(node, pointer, ['id', 'type']) ??
+        checkMembers(node, pointer, { strings: ['task_template_id'] }),
+    ) ??
+    checkItems(
+      value,
+      'edges',
+      (edge, pointer) =>
+        checkRequiredStrings(edge, pointer, ['id', 'source_id', 'target_id']) ??
+        checkMembers(edge, pointer, { strings: ['condition'] }),
+    )
+  )
+}
+
+function checkTaskTemplate(value: JsonObject): Problem | null {
+  return checkMembers(value, '', { strings: ['type', 'workflow_id', 'render_config_id'] })
+}
+
+function checkStepTemplate(value: JsonObject): Problem | null {
+  return checkMembers(value, '', { strings: ['task_type', 'output_namespace'], objects: ['plugin_properties'] })
+}
+
+function invalid(path: string, found: Problem): { error: LoadError } {
+  const where = found.pointer === '' ? '' : `${found.pointer} `
+  return { error: { code: 'invalid_artifact', message: `${path}: ${where}${found.what}` } }
+}
+
+/**
+ * Parses a file's text as the model of an artifact kind, applying TNSW's load-time shape rules and checking that each
+ * member the model types declares has that JSON type. An error's message names the file and the JSON pointer.
+ */
 export function parseArtifact(
   kind: string,
   path: string,
   text: string,
 ): { model: ArtifactModel } | { error: LoadError } {
-  if (kind === 'html_template') return { model: { kind: 'html_template', text } }
-  if (!JSON_KINDS.has(kind) && !path.endsWith('.json')) return { model: { kind: 'opaque_text', text } }
+  const rules = rulesFor(kind)
+  if (rules?.format === 'text') return { model: { kind: 'html_template', text } }
+  if (rules === undefined && !path.endsWith('.json')) return { model: { kind: 'opaque_text', text } }
 
   const parsed = parseJson(text)
   if (!parsed.ok) return { error: loadErrorFromParse(path, parsed.error) }
@@ -65,25 +151,26 @@ export function parseArtifact(
 
   switch (kind) {
     case 'workflow': {
-      if (!isJsonObject(value)) return invalid(path, 'a workflow must be an object')
-      if (!hasId(value)) return invalid(path, 'id must be a non-empty string')
-      if (!Array.isArray(value.nodes)) return invalid(path, 'nodes must be an array')
-      if (!Array.isArray(value.edges)) return invalid(path, 'edges must be an array')
-      return { model: { kind, value: value as unknown as WorkflowDefinition } }
+      if (!isJsonObject(value)) return invalid(path, problem('', 'a workflow must be an object'))
+      const found = checkId(rules, value) ?? checkWorkflow(value)
+      // The members the model types are checked above; the rest stay untyped.
+      return found ? invalid(path, found) : { model: { kind, value: value as unknown as WorkflowDefinition } }
     }
-    case 'task_template':
+    case 'task_template': {
+      if (!isJsonObject(value)) return invalid(path, problem('', 'a task_template must be an object'))
+      const found = checkId(rules, value) ?? checkTaskTemplate(value)
+      return found ? invalid(path, found) : { model: { kind, value: value as TaskTemplate } }
+    }
     case 'subtask_template': {
-      if (!isJsonObject(value)) return invalid(path, `a ${kind} must be an object`)
-      if (!hasId(value)) return invalid(path, 'id must be a non-empty string')
-      return kind === 'task_template'
-        ? { model: { kind, value: value as TaskTemplate } }
-        : { model: { kind, value: value as StepTemplate } }
+      if (!isJsonObject(value)) return invalid(path, problem('', 'a subtask_template must be an object'))
+      const found = checkId(rules, value) ?? checkStepTemplate(value)
+      return found ? invalid(path, found) : { model: { kind, value: value as StepTemplate } }
     }
     case 'generic_template':
       return { model: { kind, shape: detectGenericShape(value), value } }
     case 'static_data': {
-      if (!isJsonObject(value)) return invalid(path, 'static data must be an object')
-      if (!Object.hasOwn(value, 'data')) return invalid(path, 'data must be present')
+      if (!isJsonObject(value)) return invalid(path, problem('', 'static data must be an object'))
+      if (!Object.hasOwn(value, 'data')) return invalid(path, problem('/data', 'must be present'))
       return { model: { kind, value: value as { data: JsonValue; [extra: string]: JsonValue } } }
     }
     default:

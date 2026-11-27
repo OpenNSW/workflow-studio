@@ -138,14 +138,16 @@ describe('serializeEditorMeta', () => {
     expect(store.files()[LAYOUT]).toBe(serializeEditorMeta(m, ['a', 'b']))
   })
 
-  it('writes a layout with a null node entry in the workflow without throwing', async () => {
+  it('refuses a workflow that did not load, such as one with a null node', async () => {
     const files = {
       ...BASE,
-      'b/flow/workflow.json': JSON.stringify({ id: 'flow', nodes: [null, { id: 'a' }], edges: [] }),
+      'b/flow/workflow.json': JSON.stringify({ id: 'flow', nodes: [null, { id: 'a', type: 'TASK' }], edges: [] }),
     }
     const { store, workflow } = await setup(files)
-    const result = await saveEditorMeta(store, workflow, meta([['a', { x: 1, y: 1 }]]), null)
-    expect(result.written).toBe(true)
+    expect(workflow.loadError).toMatchObject({ code: 'invalid_artifact' })
+    await expect(saveEditorMeta(store, workflow, meta([['a', { x: 1, y: 1 }]]), null)).rejects.toMatchObject({
+      code: 'artifact_has_load_error',
+    })
   })
 
   it('keeps unknown members of the previous file when they are in the meta', async () => {
@@ -385,16 +387,6 @@ describe('saveEditorMeta', () => {
     expect(store.files()[LAYOUT]).toBe(serializeEditorMeta(m, ['a', 'b']))
   })
 
-  it('writes a layout with a null node entry in the workflow without throwing', async () => {
-    const files = {
-      ...BASE,
-      'b/flow/workflow.json': JSON.stringify({ id: 'flow', nodes: [null, { id: 'a' }], edges: [] }),
-    }
-    const { store, workflow } = await setup(files)
-    const result = await saveEditorMeta(store, workflow, meta([['a', { x: 1, y: 1 }]]), null)
-    expect(result.written).toBe(true)
-  })
-
   it('keeps unknown members of the previous file when they are in the meta', async () => {
     const text = JSON.stringify({
       schema: 'workflow-studio/layout@1',
@@ -434,14 +426,28 @@ describe('loadLevelPins', () => {
     })
   })
 
-  it('skips workflows with no layout file or no pin, and layout files that do not parse', async () => {
+  it('skips workflows with no layout file or no pin', async () => {
     const unpinned = serializeEditorMeta(meta([]), [])
     const a = await setup({ ...BASE, [LAYOUT]: unpinned })
     expect((await loadLevelPins(a.store, a.ws)).pins.size).toBe(0)
     const b = await setup()
     expect((await loadLevelPins(b.store, b.ws)).pins.size).toBe(0)
-    const c = await setup({ ...BASE, [LAYOUT]: 'junk' })
-    expect(await loadLevelPins(c.store, c.ws)).toEqual({ pins: new Map(), errors: new Map() })
+  })
+
+  it('reports a layout file that reads but does not parse, with its path in the message', async () => {
+    const { store, ws } = await setup({ ...BASE, [LAYOUT]: 'junk' })
+    const result = await loadLevelPins(store, ws)
+    expect(result.pins.size).toBe(0)
+    expect([...result.errors.keys()]).toEqual(['b/flow/workflow.json'])
+    expect(result.errors.get('b/flow/workflow.json')).toMatchObject({ code: 'invalid_json' })
+    expect(result.errors.get('b/flow/workflow.json')?.message).toContain(LAYOUT)
+  })
+
+  it('reports a JSON value that is not a layout as invalid_layout', async () => {
+    const { store, ws } = await setup({ ...BASE, [LAYOUT]: '[]' })
+    expect((await loadLevelPins(store, ws)).errors.get('b/flow/workflow.json')).toMatchObject({
+      code: 'invalid_layout',
+    })
   })
 
   it('is empty for a workspace with no workflow', async () => {

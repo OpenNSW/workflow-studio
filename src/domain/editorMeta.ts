@@ -39,7 +39,7 @@ export interface SaveEditorMetaOptions {
 export interface LevelPins {
   /** The pinned level, by workflow path. */
   pins: Map<string, 'macro' | 'task'>
-  /** Why a workflow's layout file couldn't be read, by workflow path. */
+  /** Why a workflow's layout file couldn't be read or isn't a layout, by workflow path. */
   errors: Map<string, LoadError>
 }
 
@@ -201,9 +201,7 @@ export async function saveEditorMeta(
       )
     }
   }
-  const nodeIds = (model.value.nodes as unknown[]).flatMap((n) =>
-    isJsonObject(n) && typeof n.id === 'string' ? [n.id] : [],
-  )
+  const nodeIds = model.value.nodes.map((n) => n.id)
   const text = serializeEditorMeta(meta, nodeIds)
   if (previous !== null && previous.text === text) return { source: previous, written: false }
   const result = await store.applyChange({
@@ -215,7 +213,7 @@ export async function saveEditorMeta(
   return { source: { text, etag: file.etag }, written: true }
 }
 
-/** The pinned level of every workflow whose layout file pins one, and the workflows whose layout file couldn't be read. */
+/** The pinned level of every workflow whose layout file pins one, and the workflows whose layout file couldn't be read or isn't a layout. */
 export async function loadLevelPins(store: WorkspaceStore, ws: Workspace): Promise<LevelPins> {
   const workflows = ws.bundles.flatMap((b) => b.artifacts).filter((a) => a.model?.kind === 'workflow')
   const paths = new Map<string, string>()
@@ -232,8 +230,12 @@ export async function loadLevelPins(store: WorkspaceStore, ws: Workspace): Promi
       if (result.code !== 'not_found') out.errors.set(workflowPath, { code: result.code, message: result.message })
       continue
     }
-    const level = parseEditorMeta(result.text)?.level
-    if (level !== undefined) out.pins.set(workflowPath, level)
+    const read = readEditorMeta(result.text)
+    if ('error' in read) {
+      out.errors.set(workflowPath, { ...read.error, message: `${result.path}: ${read.error.message}` })
+      continue
+    }
+    if (read.meta.level !== undefined) out.pins.set(workflowPath, read.meta.level)
   }
   return out
 }

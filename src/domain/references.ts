@@ -44,7 +44,7 @@ function workflowReferences(artifact: Artifact): RawReference[] {
   if (artifact.model?.kind !== 'workflow') return []
   const out: RawReference[] = []
   artifact.model.value.nodes.forEach((node, i) => {
-    if (!isJsonObject(node) || typeof node.task_template_id !== 'string' || typeof node.id !== 'string') return
+    if (node.task_template_id === undefined) return
     const pointer = `/nodes/${i}/task_template_id`
     if (node.type === 'TASK') {
       out.push({

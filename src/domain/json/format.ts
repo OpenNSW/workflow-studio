@@ -3,6 +3,7 @@ import type { LoadError } from '@/domain/artifacts/types'
 import { parseJson, type JsonValue } from '@/domain/json/parse'
 import { renderJson } from '@/domain/json/render'
 import { StudioError } from '@/domain/storage'
+import { PRETTIERRC } from '@/shared/paths'
 
 export interface JsonFormatOptions {
   printWidth: number
@@ -23,7 +24,7 @@ export const DEFAULT_FORMAT_OPTIONS: JsonFormatOptions = {
 
 export interface WorkspaceFormat {
   options: JsonFormatOptions
-  from: '.prettierrc' | 'default'
+  from: typeof PRETTIERRC | 'default'
   error: LoadError | null
 }
 
@@ -37,8 +38,8 @@ const QUOTE_PROPS = ['as-needed', 'consistent', 'preserve']
 function unusable(reason: string, position?: { line: number; column: number }): WorkspaceFormat {
   return {
     options: DEFAULT_FORMAT_OPTIONS,
-    from: '.prettierrc',
-    error: { code: 'format_config_invalid', message: `.prettierrc ${reason}`, ...position },
+    from: PRETTIERRC,
+    error: { code: 'format_config_invalid', message: `${PRETTIERRC} ${reason}`, ...position },
   }
 }
 
@@ -95,7 +96,7 @@ export function parseFormatConfig(text: string | null): WorkspaceFormat {
   if (quoteProps instanceof Error) return unusable(quoteProps.message)
   if (quoteProps !== undefined) options.quoteProps = quoteProps as JsonFormatOptions['quoteProps']
 
-  return { options, from: '.prettierrc', error: null }
+  return { options, from: PRETTIERRC, error: null }
 }
 
 /** The line ending of the first line break in `text`, or `lf` when it has none. */

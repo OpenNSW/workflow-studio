@@ -1,3 +1,4 @@
+import { rulesFor } from '@/domain/artifacts/kinds'
 import { isJsonObject, parseArtifact } from '@/domain/artifacts/parse'
 import type { Artifact, ArtifactKind, ArtifactRef, LoadError } from '@/domain/artifacts/types'
 import { checkBeforeSave, idMismatchWarning } from '@/domain/checkBeforeSave'
@@ -5,7 +6,7 @@ import { formatJson, parseFormatConfig, type WorkspaceFormat } from '@/domain/js
 import { jsonEqual, parseJson, setMember, toJsonValue, type JsonValue } from '@/domain/json/parse'
 import { parseManifest, type ManifestRow } from '@/domain/manifest'
 import { StudioError, type WorkspaceStore } from '@/domain/storage'
-import { BUNDLE_NAME_PATTERN, checkPathShape, checkWritablePath } from '@/shared/paths'
+import { BUNDLE_NAME_PATTERN, PRETTIERRC, checkPathShape, checkWritablePath } from '@/shared/paths'
 import type { ReadResult } from '@/shared/wire'
 
 export interface Bundle {
@@ -33,16 +34,6 @@ export interface NewArtifact {
   value: unknown
 }
 
-const PRETTIERRC = '.prettierrc'
-const JSON_KINDS: readonly ArtifactKind[] = [
-  'workflow',
-  'task_template',
-  'subtask_template',
-  'generic_template',
-  'static_data',
-]
-const CREATABLE_KINDS: readonly ArtifactKind[] = [...JSON_KINDS.filter((k) => k !== 'static_data'), 'html_template']
-
 function readFailure(result: Extract<ReadResult, { ok: false }>): LoadError {
   return { code: result.code, message: result.message }
 }
@@ -53,7 +44,7 @@ function readFormat(result: ReadResult | undefined): WorkspaceFormat {
     return {
       ...parseFormatConfig(null),
       from: PRETTIERRC,
-      error: { code: 'format_config_invalid', message: `.prettierrc can't be read: ${result.message}` },
+      error: { code: 'format_config_invalid', message: `${PRETTIERRC} can't be read: ${result.message}` },
     }
   }
   return parseFormatConfig(result.text)
@@ -278,10 +269,11 @@ export async function createArtifact(store: WorkspaceStore, ws: Workspace, input
     )
   }
   requireFormat(ws)
-  if (input.kind === 'static_data')
-    throw new StudioError('unsupported_kind', 'static data has versioned rows and is not created here')
-  if (!CREATABLE_KINDS.includes(input.kind))
-    throw new StudioError('unsupported_kind', `unsupported kind: ${String(input.kind)}`)
+  const rules = rulesFor(input.kind)
+  if (rules === undefined) throw new StudioError('unsupported_kind', `unsupported kind: ${String(input.kind)}`)
+  if (!rules.creatable) {
+    throw new StudioError('unsupported_kind', `${input.kind} files are not created here`)
+  }
 
   const existing = bundle.artifacts.find((a) => a.ref.kind === input.kind && a.ref.id === input.id)
   if (existing) {
@@ -297,18 +289,16 @@ export async function createArtifact(store: WorkspaceStore, ws: Workspace, input
     throw new StudioError('exists', `${path} is already listed as ${listed.ref.kind} "${listed.ref.id}"`, path)
   const rule = checkWritablePath(path)
   if (!rule.ok) throw new StudioError('invalid_path', rule.message, path)
-  const wantsHtml = input.kind === 'html_template'
-  const extensionOk = wantsHtml ? /\.(gohtml|html)$/.test(path) : path.endsWith('.json')
-  if (!extensionOk) {
+  if (!rules.extensions.some((ext) => path.endsWith(ext))) {
     throw new StudioError(
       'invalid_path',
-      `${input.kind} files must end in ${wantsHtml ? '.gohtml or .html' : '.json'}: ${path}`,
+      `${input.kind} files must end in ${rules.extensions.join(' or ')}: ${path}`,
       path,
     )
   }
 
   let text: string
-  if (wantsHtml) {
+  if (rules.format === 'text') {
     if (typeof input.value !== 'string')
       throw new StudioError('invalid_value', `Can't create ${path}: the content must be text`, path)
     text = input.value
