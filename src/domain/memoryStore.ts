@@ -1,0 +1,126 @@
+import { BUNDLE_NAME_PATTERN, checkReadablePath, checkWritablePath, workflowPathForLayout } from '@/shared/paths'
+import type { ReadResult } from '@/shared/wire'
+import { StudioError, type Change, type ChangeResult, type StoreErrorCode, type WorkspaceStore } from '@/domain/storage'
+
+export interface MemoryStore extends WorkspaceStore {
+  /** A snapshot of every file, by workspace-relative path. */
+  files(): Record<string, string>
+  /** Simulates a change made outside the studio: no checks, not logged. A null text deletes the file. */
+  setFile(path: string, text: string | null): void
+  /** Every change applied through applyChange, in order. */
+  changes(): readonly Change[]
+}
+
+export interface MemoryStoreOptions {
+  /** Paths that read as the given error. */
+  readErrors?: Record<string, { code: StoreErrorCode; message: string }>
+}
+
+/** `"sha256:" + hex` of the UTF-8 text. */
+export async function etagOf(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
+  return `"sha256:${hex}"`
+}
+
+/** An in-memory store. Directories are implicit and symlinks are not modelled. */
+export function createMemoryStore(initial: Record<string, string>, options: MemoryStoreOptions = {}): MemoryStore {
+  const files = new Map<string, string>(Object.entries(initial))
+  const log: Change[] = []
+
+  const hasManifest = (bundle: string): boolean => files.has(`${bundle}/manifest.json`)
+
+  const existsUnder = (dir: string): boolean => {
+    const prefix = `${dir}/`
+    for (const key of files.keys()) if (key.startsWith(prefix)) return true
+    return false
+  }
+
+  /** The first write of a change that breaks a rule throws; no write has been applied by then. */
+  async function checkWrite(write: Change['writes'][number]): Promise<void> {
+    const { path, ifMatch } = write
+    const rule = checkWritablePath(path)
+    if (!rule.ok) throw new StudioError(rule.code, rule.message, path)
+    const segments = rule.segments
+    const bundle = segments[0]
+
+    const startsBundle =
+      ifMatch === null && path === `${bundle}/manifest.json` && BUNDLE_NAME_PATTERN.test(bundle) && !existsUnder(bundle)
+    if (!hasManifest(bundle) && !startsBundle) {
+      throw new StudioError('path_not_allowed', `not inside a bundle: ${path}`, path)
+    }
+
+    const workflow = workflowPathForLayout(path)
+    if (workflow !== null && !files.has(workflow)) {
+      throw new StudioError('path_not_allowed', `a layout file needs its workflow: ${workflow}`, path)
+    }
+
+    for (let i = 1; i < segments.length; i++) {
+      const prefix = segments.slice(0, i).join('/')
+      if (files.has(prefix)) throw new StudioError('not_a_directory', `not a directory: ${prefix}`, path)
+    }
+    if (existsUnder(path)) throw new StudioError('exists', `a directory exists at ${path}`, path)
+
+    const current = files.get(path)
+    if (ifMatch === null) {
+      if (current !== undefined) throw new StudioError('exists', `file already exists: ${path}`, path)
+    } else if (current === undefined || (await etagOf(current)) !== ifMatch) {
+      throw new StudioError('conflict', `${path} changed on disk; reload it`, path)
+    }
+  }
+
+  return {
+    listBundles() {
+      const bundles = new Set<string>()
+      for (const key of files.keys()) {
+        const segments = key.split('/')
+        if (segments.length === 2 && segments[1] === 'manifest.json') bundles.add(segments[0])
+      }
+      return Promise.resolve([...bundles].sort())
+    },
+
+    async read(paths) {
+      const out: ReadResult[] = []
+      for (const path of paths) {
+        const rule = checkReadablePath(path)
+        if (!rule.ok) {
+          out.push({ path, ok: false, code: rule.code, message: rule.message })
+          continue
+        }
+        const injected = options.readErrors?.[path]
+        if (injected) {
+          out.push({ path, ok: false, code: injected.code, message: injected.message })
+          continue
+        }
+        const text = files.get(path)
+        if (text === undefined) {
+          out.push({ path, ok: false, code: 'not_found', message: `file not found: ${path}` })
+          continue
+        }
+        out.push({ path, ok: true, text, etag: await etagOf(text) })
+      }
+      return out
+    },
+
+    async applyChange(change): Promise<ChangeResult> {
+      for (const write of change.writes) await checkWrite(write)
+      const etags = await Promise.all(change.writes.map((w) => etagOf(w.text)))
+      for (const write of change.writes) files.set(write.path, write.text)
+      log.push(change)
+      return { files: change.writes.map((w, i) => ({ path: w.path, etag: etags[i] })), revision: null }
+    },
+
+    files() {
+      return Object.fromEntries(files)
+    },
+
+    setFile(path, text) {
+      if (text === null) files.delete(path)
+      else files.set(path, text)
+    },
+
+    changes() {
+      return log
+    },
+  }
+}

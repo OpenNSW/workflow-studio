@@ -1,0 +1,95 @@
+import type { JsonValue } from '@/domain/json/parse'
+import type { StoreErrorCode } from '@/shared/wire'
+
+export type ArtifactKind =
+  'workflow' | 'task_template' | 'subtask_template' | 'generic_template' | 'static_data' | 'html_template'
+
+export interface ArtifactRef {
+  bundle: string
+  kind: string
+  id: string
+  version: string
+}
+
+export interface WorkflowNode {
+  id: string
+  type: string
+  task_template_id?: string
+  [extra: string]: unknown
+}
+
+export interface WorkflowEdge {
+  id: string
+  source_id: string
+  target_id: string
+  condition?: string
+  [extra: string]: unknown
+}
+
+export interface WorkflowDefinition {
+  id: string
+  name?: string
+  nodes: WorkflowNode[]
+  edges: WorkflowEdge[]
+  [extra: string]: unknown
+}
+
+export interface TaskTemplate {
+  id: string
+  type?: string
+  workflow_id?: string
+  render_config_id?: string
+  [extra: string]: unknown
+}
+
+export interface StepTemplate {
+  id: string
+  task_type?: string
+  output_namespace?: string
+  plugin_properties?: Record<string, unknown>
+  [extra: string]: unknown
+}
+
+export interface RenderConfig {
+  id?: string
+  sections: Record<string, { templateId?: string; [extra: string]: unknown }>
+  [extra: string]: unknown
+}
+
+export type GenericShape = 'render_config' | 'form' | 'markdown' | 'notification' | 'unknown'
+
+export type ArtifactModel =
+  | { kind: 'workflow'; value: WorkflowDefinition }
+  | { kind: 'task_template'; value: TaskTemplate }
+  | { kind: 'subtask_template'; value: StepTemplate }
+  | { kind: 'generic_template'; shape: GenericShape; value: JsonValue }
+  | { kind: 'static_data'; value: { data: JsonValue; [extra: string]: JsonValue } }
+  | { kind: 'html_template'; text: string }
+  | { kind: 'opaque_json'; value: JsonValue }
+  | { kind: 'opaque_text'; text: string }
+
+export interface LoadError {
+  code:
+    | StoreErrorCode
+    | 'invalid_json'
+    | 'duplicate_key'
+    | 'invalid_artifact'
+    | 'invalid_row'
+    | 'duplicate_row'
+    | 'format_config_invalid'
+  message: string
+  line?: number
+  column?: number
+}
+
+export interface Artifact {
+  ref: ArtifactRef
+  /** Workspace-relative, e.g. `npqs/npqs_visual_sample_draw/workflow.json`. */
+  path: string
+  /** As written in the manifest row. */
+  rowPath: string
+  /** Null exactly when there is a load error. */
+  model: ArtifactModel | null
+  loadError: LoadError | null
+  source: { text: string; etag: string } | null
+}

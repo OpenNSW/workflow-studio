@@ -1,0 +1,108 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest'
+import {
+  checkPathShape,
+  checkReadablePath,
+  checkWritablePath,
+  isArtifactFileName,
+  layoutPathFor,
+  workflowPathForLayout,
+} from './paths'
+
+describe('checkPathShape', () => {
+  it('accepts a relative POSIX path and returns its segments', () => {
+    expect(checkPathShape('npqs/a/workflow.json')).toEqual({ ok: true, segments: ['npqs', 'a', 'workflow.json'] })
+  })
+
+  it.each([
+    ['backslash', 'npqs\\a.json'],
+    ['NUL', 'npqs/a\0.json'],
+    ['empty', ''],
+    ['empty segment', 'npqs//a.json'],
+    ['trailing slash', 'npqs/a/'],
+    ['dot segment', 'npqs/./a.json'],
+    ['dotdot segment', 'npqs/../a.json'],
+    ['absolute', '/etc/passwd'],
+  ])('refuses %s as outside the workspace', (_name, path) => {
+    const result = checkPathShape(path)
+    expect(result).toMatchObject({ ok: false, code: 'outside_workspace' })
+  })
+})
+
+describe('isArtifactFileName', () => {
+  it('matches the four artifact extensions on the last segment', () => {
+    for (const n of ['a.json', 'x/a.gohtml', 'x/a.html', 'x/a.md']) expect(isArtifactFileName(n)).toBe(true)
+  })
+
+  it('is case sensitive and refuses other extensions', () => {
+    for (const n of ['a.JSON', 'a.py', 'a.sh', 'dir.json/a', 'a']) expect(isArtifactFileName(n)).toBe(false)
+  })
+})
+
+describe('layout paths', () => {
+  it('maps a workflow path to its layout path and back', () => {
+    const layout = layoutPathFor('npqs/flow/workflow.json')
+    expect(layout).toBe('npqs/flow/.layout/workflow.layout')
+    expect(workflowPathForLayout(layout as string)).toBe('npqs/flow/workflow.json')
+  })
+
+  it('has no layout for a path that is not a .json file in a directory', () => {
+    expect(layoutPathFor('npqs/flow/page.gohtml')).toBeNull()
+    expect(layoutPathFor('workflow.json')).toBeNull()
+    expect(layoutPathFor('npqs/.json')).toBeNull()
+    expect(layoutPathFor('../x/workflow.json')).toBeNull()
+  })
+
+  it('requires .layout to be exactly the second-to-last segment and the name not to start with a dot', () => {
+    expect(workflowPathForLayout('npqs/.layout/a.layout')).toBe('npqs/a.json')
+    expect(workflowPathForLayout('npqs/.layout/x/a.layout')).toBeNull()
+    expect(workflowPathForLayout('npqs/layout/a.layout')).toBeNull()
+    expect(workflowPathForLayout('npqs/.layout/.a.layout')).toBeNull()
+    expect(workflowPathForLayout('npqs/.layout/a.json')).toBeNull()
+    expect(workflowPathForLayout('.layout/a.layout')).toBeNull()
+    expect(workflowPathForLayout('npqs/.layout/.layout')).toBeNull()
+  })
+})
+
+describe('checkWritablePath', () => {
+  it('accepts artifact files inside a bundle and well-formed layout paths', () => {
+    expect(checkWritablePath('npqs/a/workflow.json').ok).toBe(true)
+    expect(checkWritablePath('npqs/a/page.gohtml').ok).toBe(true)
+    expect(checkWritablePath('npqs/a/.layout/workflow.layout').ok).toBe(true)
+  })
+
+  it('refuses other file types', () => {
+    for (const p of ['npqs/boto3/__init__.py', 'npqs/x.sh', 'npqs/a.JSON']) {
+      expect(checkWritablePath(p)).toMatchObject({ ok: false, code: 'path_not_allowed' })
+    }
+  })
+
+  it('refuses a path outside any bundle', () => {
+    expect(checkWritablePath('manifest.json')).toMatchObject({ ok: false, code: 'path_not_allowed' })
+  })
+
+  it('refuses a dot segment except in a layout path', () => {
+    expect(checkWritablePath('npqs/.hidden/a.json')).toMatchObject({ ok: false, code: 'path_not_allowed' })
+    expect(checkWritablePath('.git/config.json')).toMatchObject({ ok: false, code: 'path_not_allowed' })
+    expect(checkWritablePath('npqs/.a/.layout/w.layout')).toMatchObject({ ok: false, code: 'path_not_allowed' })
+    expect(checkWritablePath('npqs/.layout/.w.layout')).toMatchObject({ ok: false, code: 'path_not_allowed' })
+    expect(checkWritablePath('npqs/a/.layout/x/w.layout')).toMatchObject({ ok: false, code: 'path_not_allowed' })
+  })
+
+  it('passes a shape failure through', () => {
+    expect(checkWritablePath('../x/a.json')).toMatchObject({ ok: false, code: 'outside_workspace' })
+  })
+})
+
+describe('checkReadablePath', () => {
+  it('reads .prettierrc but never writes it', () => {
+    expect(checkReadablePath('.prettierrc').ok).toBe(true)
+    expect(checkWritablePath('.prettierrc').ok).toBe(false)
+  })
+
+  it('applies the writable rules to every other path', () => {
+    expect(checkReadablePath('npqs/a.json').ok).toBe(true)
+    expect(checkReadablePath('npqs/.prettierrc').ok).toBe(false)
+    expect(checkReadablePath('.prettierrc.json').ok).toBe(false)
+  })
+})
