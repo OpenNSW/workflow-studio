@@ -529,3 +529,39 @@ describe('id differing from the manifest row', () => {
     ])
   })
 })
+
+describe('members that are null in the file', () => {
+  const FILES: Record<string, { kind: string; text: string }> = {
+    'w.json': {
+      kind: 'workflow',
+      text: '{\n  "id": "w",\n  "name": null,\n  "nodes": [\n    { "id": "a", "type": "TASK", "task_template_id": null }\n  ],\n  "edges": [\n    { "id": "e", "source_id": "a", "target_id": "a", "condition": null }\n  ]\n}\n',
+    },
+    't.json': {
+      kind: 'task_template',
+      text: '{"id": "t", "type": null, "workflow_id": null, "render_config_id": null}\n',
+    },
+    's.json': {
+      kind: 'subtask_template',
+      text: '{"id": "s", "task_type": null, "output_namespace": null, "plugin_properties": null}\n',
+    },
+    's2.json': { kind: 'subtask_template', text: '{"id": "s2", "plugin_properties": [1, "x"]}\n' },
+  }
+
+  it.each(Object.entries(FILES))('loads %s and a no-op save leaves the file byte-identical', async (path, file) => {
+    const id = (JSON.parse(file.text) as { id: string }).id
+    const store = createMemoryStore({
+      'b/manifest.json': JSON.stringify({ artifacts: [{ id, kind: file.kind, path }] }),
+      [`b/${path}`]: file.text,
+    })
+    const ws = await openWorkspace(store)
+    const ref = { bundle: 'b', kind: file.kind, id, version: '' }
+    const artifact = findArtifact(ws, ref)
+    expect(artifact?.loadError).toBeNull()
+    if (!artifact?.model || !('value' in artifact.model)) throw new Error('model expected')
+
+    const saved = await saveArtifact(store, ws, ref, artifact.model.value)
+    expect(saved).toBe(ws)
+    const [read] = await store.read([`b/${path}`])
+    expect(read).toMatchObject({ text: file.text })
+  })
+})

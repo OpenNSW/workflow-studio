@@ -74,6 +74,16 @@ describe('buildReferenceIndex', () => {
     expect(idx.outgoing(ref('workflow', 'macro'))[0].target).toBeNull()
   })
 
+  it('treats a null task_template_id, workflow_id and render_config_id as no reference', async () => {
+    const { idx } = await index([ROWS[0], ROWS[1]], {
+      'macro.json': { id: 'macro', nodes: [{ id: 'n1', type: 'TASK', task_template_id: null }], edges: [] },
+      'tt.json': { id: 'tt', workflow_id: null, render_config_id: null },
+    })
+    expect(idx.outgoing(ref('workflow', 'macro'))).toEqual([])
+    expect(idx.outgoing(ref('task_template', 'tt'))).toEqual([])
+    expect(idx.dangling).toEqual([])
+  })
+
   it('resolves only within the bundle of the link', async () => {
     const store = createMemoryStore({
       'a/manifest.json': JSON.stringify({ artifacts: [{ id: 'w', kind: 'workflow', path: 'w.json' }] }),

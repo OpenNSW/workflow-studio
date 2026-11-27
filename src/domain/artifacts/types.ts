@@ -14,7 +14,7 @@ export interface ArtifactRef {
 export interface WorkflowNode {
   id: string
   type: string
-  task_template_id?: string
+  task_template_id?: string | null
   [extra: string]: unknown
 }
 
@@ -22,13 +22,13 @@ export interface WorkflowEdge {
   id: string
   source_id: string
   target_id: string
-  condition?: string
+  condition?: string | null
   [extra: string]: unknown
 }
 
 export interface WorkflowDefinition {
   id: string
-  name?: string
+  name?: string | null
   nodes: WorkflowNode[]
   edges: WorkflowEdge[]
   [extra: string]: unknown
@@ -36,17 +36,17 @@ export interface WorkflowDefinition {
 
 export interface TaskTemplate {
   id: string
-  type?: string
-  workflow_id?: string
-  render_config_id?: string
+  type?: string | null
+  workflow_id?: string | null
+  render_config_id?: string | null
   [extra: string]: unknown
 }
 
 export interface StepTemplate {
   id: string
-  task_type?: string
-  output_namespace?: string
-  plugin_properties?: Record<string, unknown>
+  task_type?: string | null
+  output_namespace?: string | null
+  plugin_properties?: JsonValue
   [extra: string]: unknown
 }
 

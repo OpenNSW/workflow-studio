@@ -128,12 +128,7 @@ describe('parseArtifact member types', () => {
           { id: 'b', type: 'TASK', task_template_id: 3 },
         ],
       }),
-      '/nodes/1/task_template_id must be a string',
-    ],
-    [
-      'a null task_template_id',
-      wf({ nodes: [{ id: 'a', type: 'TASK', task_template_id: null }] }),
-      '/nodes/0/task_template_id must be a string',
+      '/nodes/1/task_template_id must be a string or null',
     ],
     ['an edge that is null', wf({ edges: [null] }), '/edges/0 must be an object'],
     ['an edge without an id', wf({ edges: [{ source_id: 'a', target_id: 'b' }] }), '/edges/0/id must be a string'],
@@ -150,9 +145,9 @@ describe('parseArtifact member types', () => {
     [
       'an edge with a boolean condition',
       wf({ edges: [{ id: 'e', source_id: 'a', target_id: 'b', condition: true }] }),
-      '/edges/0/condition must be a string',
+      '/edges/0/condition must be a string or null',
     ],
-    ['a numeric name', wf({ name: 7 }), '/name must be a string'],
+    ['a numeric name', wf({ name: 7 }), '/name must be a string or null'],
   ])('refuses a workflow with %s, naming the JSON pointer', (_name, text, expected) => {
     expect(message('workflow', text)).toContain(`b/f.json: ${expected}`)
   })
@@ -162,17 +157,19 @@ describe('parseArtifact member types', () => {
     ['workflow_id', ['x']],
     ['render_config_id', {}],
   ])('refuses a task template whose %s is not a string', (key, value) => {
-    expect(message('task_template', JSON.stringify({ id: 't', [key]: value }))).toContain(`/${key} must be a string`)
+    expect(message('task_template', JSON.stringify({ id: 't', [key]: value }))).toContain(
+      `/${key} must be a string or null`,
+    )
   })
 
   it.each([
-    ['task_type', 1, 'must be a string'],
-    ['output_namespace', false, 'must be a string'],
-    ['plugin_properties', [], 'must be an object'],
-    ['plugin_properties', 'x', 'must be an object'],
-    ['plugin_properties', null, 'must be an object'],
-  ])('refuses a subtask template whose %s is wrong', (key, value, what) => {
-    expect(message('subtask_template', JSON.stringify({ id: 's', [key]: value }))).toContain(`/${key} ${what}`)
+    ['task_type', 1],
+    ['output_namespace', false],
+    ['task_type', {}],
+  ])('refuses a subtask template whose %s is not a string or null', (key, value) => {
+    expect(message('subtask_template', JSON.stringify({ id: 's', [key]: value }))).toContain(
+      `/${key} must be a string or null`,
+    )
   })
 
   it('names the pointer of the first problem, nodes before edges', () => {
@@ -221,5 +218,51 @@ describe('checkBeforeSave', () => {
   it('returns the load error for text that would not load', () => {
     expect(checkBeforeSave('workflow', 'b/w.json', '{"id": "w"}')).toMatchObject({ code: 'invalid_artifact' })
     expect(checkBeforeSave('workflow', 'b/w.json', '{')).toMatchObject({ code: 'invalid_json' })
+  })
+})
+
+describe('parseArtifact null and free-form members', () => {
+  it('loads a workflow whose optional string members are null, as TNSW does', () => {
+    const text = wf({
+      name: null,
+      nodes: [{ id: 'a', type: 'TASK', task_template_id: null }],
+      edges: [{ id: 'e', source_id: 'a', target_id: 'a', condition: null }],
+    })
+    expect(parseArtifact('workflow', 'b/w.json', text)).toMatchObject({
+      model: {
+        kind: 'workflow',
+        value: { name: null, nodes: [{ task_template_id: null }], edges: [{ condition: null }] },
+      },
+    })
+  })
+
+  it('loads a task template whose type, workflow_id and render_config_id are null', () => {
+    const text = '{"id": "t", "type": null, "workflow_id": null, "render_config_id": null}'
+    expect(parseArtifact('task_template', 'b/t.json', text)).toMatchObject({ model: { kind: 'task_template' } })
+  })
+
+  it('loads a subtask template whose task_type and output_namespace are null', () => {
+    const text = '{"id": "s", "task_type": null, "output_namespace": null}'
+    expect(parseArtifact('subtask_template', 'b/s.json', text)).toMatchObject({ model: { kind: 'subtask_template' } })
+  })
+
+  it.each([
+    ['null', null],
+    ['an array', []],
+    ['a string', 'x'],
+    ['a number', 3],
+    ['an object', { a: 1 }],
+  ])('loads a subtask template whose plugin_properties is %s, as json.RawMessage allows', (_name, value) => {
+    const text = JSON.stringify({ id: 's', plugin_properties: value })
+    expect(parseArtifact('subtask_template', 'b/s.json', text)).toMatchObject({
+      model: { kind: 'subtask_template', value: { plugin_properties: value } },
+    })
+  })
+
+  it('still refuses a node or edge without the members it needs to run', () => {
+    expect(message('workflow', wf({ nodes: [{ id: 'a', type: null }] }))).toContain('/nodes/0/type must be a string')
+    expect(message('workflow', wf({ edges: [{ id: 'e', source_id: null, target_id: 'a' }] }))).toContain(
+      '/edges/0/source_id must be a string',
+    )
   })
 })

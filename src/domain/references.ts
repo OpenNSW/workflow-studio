@@ -44,13 +44,14 @@ function workflowReferences(artifact: Artifact): RawReference[] {
   if (artifact.model?.kind !== 'workflow') return []
   const out: RawReference[] = []
   artifact.model.value.nodes.forEach((node, i) => {
-    if (node.task_template_id === undefined) return
+    const templateId = node.task_template_id
+    if (typeof templateId !== 'string') return
     const pointer = `/nodes/${i}/task_template_id`
     if (node.type === 'TASK') {
       out.push({
         pointer,
         nodeId: node.id,
-        targetId: node.task_template_id,
+        targetId: templateId,
         targetKinds: ['task_template', 'subtask_template'],
       })
     } else if (
@@ -58,7 +59,7 @@ function workflowReferences(artifact: Artifact): RawReference[] {
       isJsonObject(node.split_task) &&
       node.split_task.mode === 'SAME_TEMPLATE'
     ) {
-      out.push({ pointer, nodeId: node.id, targetId: node.task_template_id, targetKinds: ['workflow'] })
+      out.push({ pointer, nodeId: node.id, targetId: templateId, targetKinds: ['workflow'] })
     }
   })
   return out

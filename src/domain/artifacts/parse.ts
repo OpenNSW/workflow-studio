@@ -47,28 +47,27 @@ function problem(pointer: string, what: string): Problem {
 
 /** The members a model type declares. Members not listed are kept and not checked. */
 interface Declared {
+  /** Optional members core decodes into a Go `string`: a string, or `null`, which `json.Unmarshal` leaves as "". */
   strings?: readonly string[]
-  objects?: readonly string[]
 }
 
 /**
- * Checks the declared members the way Go's `json.Unmarshal` into core's structs types them: a present member has the
- * declared JSON type. `null` is refused so the model's `string | undefined` and `object | undefined` stay honest.
+ * Checks the declared members the way Go's `json.Unmarshal` into core's structs types them: a present member is a
+ * string or `null`. `null` is accepted because TNSW loads it; the model types it as `string | null`.
  */
 function checkMembers(value: JsonObject, pointer: string, declared: Declared): Problem | null {
   for (const key of declared.strings ?? []) {
-    if (Object.hasOwn(value, key) && typeof value[key] !== 'string') {
-      return problem(`${pointer}/${key}`, 'must be a string')
-    }
-  }
-  for (const key of declared.objects ?? []) {
-    if (Object.hasOwn(value, key) && !isJsonObject(value[key])) {
-      return problem(`${pointer}/${key}`, 'must be an object')
+    if (Object.hasOwn(value, key) && value[key] !== null && typeof value[key] !== 'string') {
+      return problem(`${pointer}/${key}`, 'must be a string or null')
     }
   }
   return null
 }
 
+/**
+ * Requires each key to be a string. TNSW loads a node or edge without these (Go zero-fills the member), so this asks for
+ * more than TNSW does: a node with no `id` or `type`, or an edge with no `id`, `source_id` or `target_id`, can't run.
+ */
 function checkRequiredStrings(value: JsonObject, pointer: string, keys: readonly string[]): Problem | null {
   for (const key of keys) {
     if (typeof value[key] !== 'string') return problem(`${pointer}/${key}`, 'must be a string')
@@ -124,7 +123,7 @@ function checkTaskTemplate(value: JsonObject): Problem | null {
 }
 
 function checkStepTemplate(value: JsonObject): Problem | null {
-  return checkMembers(value, '', { strings: ['task_type', 'output_namespace'], objects: ['plugin_properties'] })
+  return checkMembers(value, '', { strings: ['task_type', 'output_namespace'] })
 }
 
 function invalid(path: string, found: Problem): { error: LoadError } {
@@ -153,7 +152,6 @@ export function parseArtifact(
     case 'workflow': {
       if (!isJsonObject(value)) return invalid(path, problem('', 'a workflow must be an object'))
       const found = checkId(rules, value) ?? checkWorkflow(value)
-      // The members the model types are checked above; the rest stay untyped.
       return found ? invalid(path, found) : { model: { kind, value: value as unknown as WorkflowDefinition } }
     }
     case 'task_template': {
