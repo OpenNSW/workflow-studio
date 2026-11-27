@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryStore } from '@/domain/memoryStore'
-import { layoutPathFor } from '@/shared/paths'
 import { StudioError } from '@/domain/storage'
 import { openWorkspace } from '@/domain/workspace'
 import type { OpenedWorkspace, StudioClient } from '@/client/studioClient'
@@ -276,7 +275,7 @@ describe('WorkspaceScreen', () => {
   it('groups a workflow by its pinned level once the layout files are read', async () => {
     const files = {
       ...FILES,
-      [layoutPathFor('demo/w.json')]: JSON.stringify({ schema: 'workflow-studio/layout@1', level: 'macro', nodes: [] }),
+      'demo/.layout/w.layout': JSON.stringify({ schema: 'workflow-studio/layout@1', level: 'macro', nodes: [] }),
     }
     render(<WorkspaceScreen client={fakeClient()} opened={await opened(files)} />)
     expect(await screen.findByRole('heading', { level: 4, name: /Macro workflows/ })).toBeInTheDocument()
