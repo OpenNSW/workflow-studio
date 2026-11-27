@@ -37,8 +37,10 @@ export interface WorkflowCanvasProps {
   layout: WorkflowLayout
   selection: CanvasSelection
   onSelect: (s: CanvasSelection) => void
-  /** Called for Enter on the element that is already selected. */
+  /** Called for Enter on the element that is already selected, and for a double-click on a node. */
   onActivate?: (s: Chosen) => void
+  /** Moves focus to the focusable node, or to the canvas, when it first shows. */
+  autoFocus?: boolean
 }
 
 const NODE_TYPES = { workflow: WorkflowNodeView }
@@ -62,7 +64,7 @@ function minimapColor(node: WorkflowFlowNode): string {
   return `var(--${color}-${solid ? 9 : 7})`
 }
 
-function Canvas({ graph, layout, selection, onSelect, onActivate }: WorkflowCanvasProps) {
+function Canvas({ graph, layout, selection, onSelect, onActivate, autoFocus }: WorkflowCanvasProps) {
   const { zoomIn, zoomOut, setViewport } = useReactFlow()
   const width = useStore((s) => s.width)
   const height = useStore((s) => s.height)
@@ -70,12 +72,21 @@ function Canvas({ graph, layout, selection, onSelect, onActivate }: WorkflowCanv
   const pageDark = usePageDark()
   const section = useRef<HTMLElement>(null)
   const opened = useRef(false)
-  const [rawFocus, setRawFocus] = useState<CanvasSelection>(null)
+  const [rawFocus, setRawFocus] = useState<CanvasSelection>(selection)
   const order = useMemo(() => focusOrder(graph), [graph])
   const current = reconcileSelection(graph, selection)
   const focus = reconcileSelection(graph, rawFocus) ?? order[0] ?? null
   const nodes = useMemo(() => toFlowNodes(graph, layout, current, focus, NO_PAN), [graph, layout, current, focus])
   const edges = useMemo(() => toFlowEdges(graph, layout, current, focus, NO_PAN), [graph, layout, current, focus])
+
+  // Runs again once React Flow has taken the nodes, so focus moves from the canvas to the node that holds the roving
+  // focus.
+  const taken = useStore((s) => s.nodeLookup.size)
+  useEffect(() => {
+    if (!autoFocus) return
+    const root = section.current
+    ;(root?.querySelector<HTMLElement>('[data-id][tabindex="0"]') ?? root)?.focus()
+  }, [autoFocus, taken])
 
   useEffect(() => {
     if (opened.current) return
@@ -139,6 +150,7 @@ function Canvas({ graph, layout, selection, onSelect, onActivate }: WorkflowCanv
     <section
       ref={section}
       aria-label="Workflow canvas"
+      tabIndex={-1}
       className="h-full w-full"
       onKeyDown={onKeyDown}
       onFocus={(event) => {
@@ -163,6 +175,11 @@ function Canvas({ graph, layout, selection, onSelect, onActivate }: WorkflowCanv
         onError={onError}
         onNodeClick={(_, node) => onSelect(selectionOfKey(graph, node.id))}
         onEdgeClick={(_, edge) => onSelect(selectionOfKey(graph, edge.id))}
+        onNodeDoubleClick={(_, node) => {
+          const chosen = selectionOfKey(graph, node.id)
+          onSelect(chosen)
+          if (chosen !== null) onActivate?.(chosen)
+        }}
         onPaneClick={() => onSelect(null)}
       >
         <Background variant={BackgroundVariant.Dots} gap={24} size={1.5} color="var(--gray-6)" />

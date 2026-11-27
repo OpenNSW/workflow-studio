@@ -2,22 +2,33 @@ import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { Callout, Code, Text } from '@radix-ui/themes'
 import { ExclamationTriangleIcon, InfoCircledIcon } from '@radix-ui/react-icons'
 import type { Artifact } from '@/domain/artifacts/types'
+import { nodeDrill, type OpenTarget } from '@/domain/drilldown'
 import { editorMetaPath, loadEditorMeta, type LoadedEditorMeta } from '@/domain/editorMeta'
 import { buildReferenceIndex } from '@/domain/references'
 import type { WorkspaceStore } from '@/domain/storage'
 import type { Workspace } from '@/domain/workspace'
 import { layoutWorkflow } from '@/canvas/graph/layout'
-import { reconcileSelection, type CanvasSelection } from '@/canvas/graph/selection'
+import { reconcileSelection, type CanvasSelection, type Chosen } from '@/canvas/graph/selection'
 import { buildWorkflowGraph } from '@/canvas/graph/workflowGraph'
 import { CanvasErrorBoundary } from '@/canvas/CanvasErrorBoundary'
 import { Inspector } from '@/canvas/Inspector'
-import { WorkflowCanvas, type WorkflowCanvasProps } from '@/canvas/WorkflowCanvas'
+import { WorkflowCanvas } from '@/canvas/WorkflowCanvas'
+import type { ViewOrigin } from '@/workspace/viewStack'
 
 export interface WorkflowViewProps {
   workspace: Workspace
   store: WorkspaceStore
   artifact: Artifact
-  onActivate?: WorkflowCanvasProps['onActivate']
+  /** With `onSelectionChange`, the view shows this selection instead of keeping its own. */
+  selection?: CanvasSelection
+  onSelectionChange?: (s: CanvasSelection) => void
+  /**
+   * Called when a node that leads somewhere is opened, with the node as the origin. Without it the nodes can't be
+   * opened and the inspector offers no open actions.
+   */
+  onOpen?: (t: OpenTarget, from: ViewOrigin | null) => void
+  /** Moves focus into the canvas when it first shows. */
+  autoFocus?: boolean
 }
 
 /** What reading the layout file gave: its content, or why the read failed. */
@@ -59,10 +70,21 @@ function LoadFailure({ artifact }: { artifact: Artifact }) {
   )
 }
 
-function LoadedWorkflow({ workspace, store, artifact, onActivate }: WorkflowViewProps) {
+function LoadedWorkflow({
+  workspace,
+  store,
+  artifact,
+  selection: given,
+  onSelectionChange,
+  onOpen,
+  autoFocus,
+}: WorkflowViewProps) {
   const definition = artifact.model?.kind === 'workflow' ? artifact.model.value : null
   const [read, setRead] = useState<LayoutRead | null>(null)
-  const [raw, setRaw] = useState<CanvasSelection>(null)
+  const [own, setOwn] = useState<CanvasSelection>(null)
+  const controlled = onSelectionChange !== undefined
+  const raw = controlled ? (given ?? null) : own
+  const setRaw = controlled ? onSelectionChange : setOwn
   const path = artifact.path
   const etag = artifact.source?.etag ?? ''
 
@@ -117,6 +139,15 @@ function LoadedWorkflow({ workspace, store, artifact, onActivate }: WorkflowView
     )
   }
   const selection = reconcileSelection(graph, raw)
+  const activate = onOpen
+    ? (chosen: Chosen) => {
+        if (chosen.element !== 'node') return
+        const drill = nodeDrill(workspace, index, artifact, chosen.index)
+        if ((drill.kind === 'task' || drill.kind === 'workflow') && drill.open !== null) {
+          onOpen(drill.open, { workflow: artifact.ref, nodeId: chosen.id })
+        }
+      }
+    : undefined
   return (
     <div className="flex h-full min-h-0 flex-col">
       {(notice !== null || artifact.warnings.length > 0) && (
@@ -141,17 +172,20 @@ function LoadedWorkflow({ workspace, store, artifact, onActivate }: WorkflowView
               layout={layout}
               selection={selection}
               onSelect={setRaw}
-              onActivate={onActivate}
+              onActivate={activate}
+              autoFocus={autoFocus}
             />
           </CanvasErrorBoundary>
         </div>
         <Inspector
+          workspace={workspace}
           artifact={artifact}
           definition={definition}
           graph={graph}
           index={index}
           selection={selection}
           onSelect={setRaw}
+          onOpen={onOpen}
         />
       </div>
     </div>

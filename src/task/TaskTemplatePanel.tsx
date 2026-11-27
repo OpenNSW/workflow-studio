@@ -1,0 +1,91 @@
+import { Code, Heading, Text } from '@radix-ui/themes'
+import { isJsonObject } from '@/domain/artifacts/parse'
+import type { Artifact } from '@/domain/artifacts/types'
+import { referenceAt } from '@/domain/drilldown'
+import type { ReferenceIndex } from '@/domain/references'
+import type { Workspace } from '@/domain/workspace'
+import { otherFields, plainValue } from '@/canvas/fieldValues'
+import { FieldList, OtherFields } from '@/canvas/inspectorParts'
+import { ReferenceLink } from '@/task/ReferenceLink'
+
+export interface TaskTemplatePanelProps {
+  workspace: Workspace
+  index: ReferenceIndex
+  /** A task template that loaded. */
+  template: Artifact
+}
+
+const MODELLED = ['id', 'type', 'claimable', 'read', 'workflow_id', 'render_config_id']
+
+function Value({ value }: { value: unknown }) {
+  return (
+    <Code variant="ghost" className="break-all">
+      {plainValue(value)}
+    </Code>
+  )
+}
+
+function Roles({ roles }: { roles: unknown }) {
+  if (!Array.isArray(roles)) return <Value value={roles} />
+  if (roles.length === 0) return <Text color="gray">none</Text>
+  return (
+    <ul className="m-0 flex list-none flex-col gap-1 p-0">
+      {roles.map((role: unknown, i) => (
+        <li key={`${i}\0${plainValue(role)}`}>
+          <Value value={role} />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** A task template's own fields: its type, who may read it, its workflow and render config links. */
+export function TaskTemplatePanel({ workspace, index, template }: TaskTemplatePanelProps) {
+  const value = template.model?.kind === 'task_template' ? template.model.value : null
+  if (value === null) return null
+  const read = isJsonObject(value.read) ? value.read : null
+  const link = (pointer: string, member: unknown) => (
+    <ReferenceLink workspace={workspace} reference={referenceAt(index, template.ref, pointer)} value={member} />
+  )
+  const readRest = read === null ? [] : otherFields(read, ['roles']).map((f) => ({ ...f, key: `read.${f.key}` }))
+  const rest = [
+    ...otherFields(value, MODELLED),
+    ...readRest,
+    ...(value.read !== undefined && read === null ? [{ key: 'read', json: plainValue(value.read) }] : []),
+  ]
+  return (
+    <section aria-label="Task template" className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <Text size="1" color="gray" weight="medium">
+          Task template
+        </Text>
+        <Heading as="h2" size="4" className="break-all">
+          {template.ref.id}
+        </Heading>
+        <Text size="1" color="gray" className="break-all">
+          {template.path}
+        </Text>
+      </div>
+      <FieldList
+        rows={[
+          { label: 'id', value: <Value value={template.ref.id} /> },
+          {
+            label: 'type',
+            value: value.type === undefined ? <Text color="gray">not set</Text> : <Value value={value.type} />,
+          },
+          {
+            label: 'claimable',
+            value:
+              value.claimable === undefined ? <Text color="gray">not set</Text> : <Value value={value.claimable} />,
+          },
+          ...(read === null || read.roles === undefined
+            ? []
+            : [{ label: 'roles', value: <Roles roles={read.roles} /> }]),
+          { label: 'workflow_id', value: link('/workflow_id', value.workflow_id) },
+          { label: 'render_config_id', value: link('/render_config_id', value.render_config_id) },
+        ]}
+      />
+      <OtherFields fields={rest} />
+    </section>
+  )
+}

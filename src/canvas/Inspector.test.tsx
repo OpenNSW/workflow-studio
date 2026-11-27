@@ -43,6 +43,7 @@ async function setup(selection: CanvasSelection) {
   render(
     <Theme>
       <Inspector
+        workspace={workspace}
         artifact={artifact}
         definition={artifact.model.value}
         graph={buildWorkflowGraph(artifact.model.value)}
@@ -64,7 +65,9 @@ describe('Inspector', () => {
 
   it('shows a node whose template is missing as not found, and keeps empty and unmodelled members visible', async () => {
     const { panel } = await setup({ element: 'node', index: 2, id: 'a' })
-    expect(within(panel).getByText('not found')).toBeInTheDocument()
+    expect(
+      within(panel).getByText('not found: task template or step template missing-template in bundle bundle'),
+    ).toBeInTheDocument()
     expect(within(panel).queryByRole('table')).not.toBeInTheDocument()
     const text = panel.textContent ?? ''
     expect(text).toContain('input_mapping{}')

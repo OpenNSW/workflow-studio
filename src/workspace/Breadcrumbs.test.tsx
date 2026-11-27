@@ -38,4 +38,15 @@ describe('Breadcrumbs', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
     expect(screen.getByText('only')).toHaveAttribute('aria-current', 'page')
   })
+
+  it('renders a crumb without an action as text, not a button', () => {
+    render(
+      <Theme>
+        <Breadcrumbs crumbs={[{ label: 'a', onActivate: () => undefined }, { label: 'label' }, { label: 'last' }]} />
+      </Theme>,
+    )
+    const nav = screen.getByRole('navigation', { name: 'Breadcrumb' })
+    expect(within(nav).getAllByRole('button')).toHaveLength(1)
+    expect(within(nav).getByText('label')).not.toHaveAttribute('aria-current')
+  })
 })
