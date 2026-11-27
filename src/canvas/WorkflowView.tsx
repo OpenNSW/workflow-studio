@@ -84,10 +84,24 @@ function LoadedWorkflow({ workspace, store, artifact, onActivate }: WorkflowView
 
   const ready = read?.path === path ? read : null
   const meta = ready && 'loaded' in ready && ready.loaded.error === null ? ready.loaded.meta : null
-  const notice = ready ? layoutNotice(ready) : null
   const graph = useMemo(() => (definition ? buildWorkflowGraph(definition) : null), [definition])
   const nodes = meta?.nodes
-  const layout = useMemo(() => (graph && ready ? layoutWorkflow(graph, nodes) : null), [graph, ready, nodes])
+  const placed = useMemo(() => {
+    if (!graph || !ready) return null
+    try {
+      return { layout: layoutWorkflow(graph, nodes), failure: null }
+    } catch (error) {
+      // A stored layout the router can't handle must not take the screen down.
+      return { layout: layoutWorkflow(graph), failure: error instanceof Error ? error.message : String(error) }
+    }
+  }, [graph, ready, nodes])
+  const layout = placed?.layout ?? null
+  const readNotice = ready ? layoutNotice(ready) : null
+  const notice =
+    readNotice ??
+    (placed?.failure
+      ? `Couldn’t place the nodes from the layout file: ${placed.failure}. Showing the automatic layout.`
+      : null)
   const pin = meta?.level
   const index = useMemo(
     () => buildReferenceIndex(workspace, new Map<string, 'macro' | 'task'>(pin ? [[path, pin]] : [])),

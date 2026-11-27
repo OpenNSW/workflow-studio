@@ -45,7 +45,10 @@ export function App({ client, initialPath }: { client?: StudioClient; initialPat
         <ScreenErrorBoundary
           attempt={attempt}
           onRetry={() => setAttempt((n) => n + 1)}
-          onBack={() => setStack((s) => backTo(s, 0))}
+          onBack={() => {
+            setAttempt((n) => n + 1)
+            setStack((s) => backTo(s, 0))
+          }}
         >
           <Suspense
             fallback={

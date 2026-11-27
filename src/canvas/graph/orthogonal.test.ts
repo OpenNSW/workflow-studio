@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NodeBox, Point } from '@/canvas/graph/layout'
-import { isClear, routeAround, searchRoute } from '@/canvas/graph/orthogonal'
+import { isClear, routeAround, searchRoute, simplify } from '@/canvas/graph/orthogonal'
 
 const box = (index: number, x: number, y: number, width = 100, height = 60): NodeBox => ({
   index,
@@ -127,5 +127,13 @@ describe('routeAround', () => {
         ).toBe(true)
       }
     }
+  })
+
+  it('keeps two points when the ends coincide', () => {
+    const p = { x: 5, y: 7 }
+    expect(routeAround(p, p, [])).toEqual([p, p])
+    expect(simplify([p, p, p])).toEqual([p, p])
+    expect(simplify([])).toEqual([])
+    expect(simplify([p])).toEqual([p, p])
   })
 })

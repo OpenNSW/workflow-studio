@@ -161,8 +161,9 @@ function labelReach(condition: string | null, order: number | null): number | nu
   return pill / 2 + (order === null ? 0 : 28)
 }
 
-/** The middle segment of a three-segment route, else the longest segment. */
+/** The middle segment of a three-segment route, else the longest segment; the point itself for a route of one. */
 function labelPoint(points: Point[]): Point {
+  if (points.length < 2) return points[0] ?? { x: 0, y: 0 }
   let best = 0
   if (points.length === 4) best = 1
   else {
@@ -213,8 +214,10 @@ function routeEdges(graph: WorkflowGraph, placement: Placement, byIndex: Map<num
         // them; when a neighbour is too close for a stub, search between the handles themselves.
         const viaStubs = searchRoute(fixed[1], fixed[4], placement.boxes, false)
         const stubbed = viaStubs === null ? null : simplify([sR, ...viaStubs, tL])
-        const direct = searchRoute(sR, tL, placement.boxes)
-        const detour = [stubbed, direct].find((candidate) => candidate !== null && isClear(candidate, placement.boxes))
+        const detour =
+          stubbed !== null && isClear(stubbed, placement.boxes)
+            ? stubbed
+            : [searchRoute(sR, tL, placement.boxes)].find((c) => c !== null && isClear(c, placement.boxes))
         if (detour) {
           points = detour
           label = labelPoint(detour)

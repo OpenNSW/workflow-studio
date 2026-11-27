@@ -33,7 +33,10 @@ function clear(points: Point[], obstacles: Rect[]): boolean {
   return true
 }
 
-/** The points with repeated ones and the middle point of any straight run removed. */
+/**
+ * The points with repeated ones and the middle point of any straight run removed. A route always keeps its two ends,
+ * so one whose ends coincide stays two points.
+ */
 export function simplify(points: Point[]): Point[] {
   const out: Point[] = []
   for (const p of points) {
@@ -46,6 +49,7 @@ export function simplify(points: Point[]): Point[] {
     }
     out.push(p)
   }
+  if (out.length < 2 && points.length > 0) return [points[0], points[points.length - 1]]
   return out
 }
 

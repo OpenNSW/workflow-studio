@@ -203,6 +203,44 @@ describe('loops in stored layouts', () => {
     }
   })
 
+  it('routes two touching nodes at the same height, whose handles coincide, as a two-point route', () => {
+    const { layout } = loop(
+      [
+        ['a', 0, 0],
+        ['b', 240, 0],
+      ],
+      [['a', 'b']],
+    )
+    const route = layout.routes.get(0)
+    expect(route?.points).toHaveLength(2)
+    expect(route?.points[0]).toEqual(route?.points[1])
+    expect(Number.isFinite(route?.label.x)).toBe(true)
+  })
+
+  it('never throws, and gives every edge a finite route of two or more points, for random stored layouts with touching and overlapping boxes', () => {
+    for (let seed = 1; seed <= 150; seed++) {
+      let state = seed * 104729
+      const next = () => {
+        state = (state * 1664525 + 1013904223) % 4294967296
+        return state / 4294967296
+      }
+      const stored: [string, number, number][] = []
+      const count = 2 + Math.floor(next() * 7)
+      for (let i = 0; i < count; i++) stored.push([`n${i}`, Math.floor(next() * 7) * 120, Math.floor(next() * 4) * 36])
+      const edges: [string, string][] = []
+      for (let i = 0; i < 10; i++) edges.push([`n${Math.floor(next() * count)}`, `n${Math.floor(next() * count)}`])
+      const { graph, layout } = loop(stored, edges)
+      for (const e of graph.edges) {
+        const route = layout.routes.get(e.index)
+        expect(route, `seed ${seed}`).toBeDefined()
+        expect(route?.points.length, `seed ${seed}`).toBeGreaterThanOrEqual(2)
+        for (const p of [...(route?.points ?? []), route?.label ?? { x: Number.NaN, y: 0 }]) {
+          expect(Number.isFinite(p.x) && Number.isFinite(p.y), `seed ${seed}`).toBe(true)
+        }
+      }
+    }
+  })
+
   it('counts loops and labels in the bounds', () => {
     const { layout } = loop(
       [
