@@ -45,6 +45,7 @@ export function toFlowNodes(
   layout: WorkflowLayout,
   selection: CanvasSelection,
   focus: CanvasSelection,
+  className?: string,
 ): WorkflowFlowNode[] {
   const nodes: WorkflowFlowNode[] = []
   for (const n of graph.nodes) {
@@ -59,7 +60,7 @@ export function toFlowNodes(
     nodes.push({
       id: key,
       type: 'workflow',
-      className: 'nopan',
+      className,
       position: { x: box.x - box.width / 2, y: box.y - box.height / 2 },
       width: box.width,
       height: box.height,
@@ -82,6 +83,7 @@ export function toFlowEdges(
   layout: WorkflowLayout,
   selection: CanvasSelection,
   focus: CanvasSelection,
+  className?: string,
 ): WorkflowFlowEdge[] {
   const edges: WorkflowFlowEdge[] = []
   for (const e of graph.edges) {
@@ -100,7 +102,7 @@ export function toFlowEdges(
       source: selectionKey({ element: 'node', index: e.source, id: source.id }),
       target: selectionKey({ element: 'node', index: e.target, id: target.id }),
       type: 'workflow',
-      className: 'nopan',
+      className,
       ariaLabel: edgeAccessibleName(e),
       selected: selection?.element === 'edge' && selection.index === e.index,
       markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18, color: EDGE_COLOR },
@@ -114,4 +116,9 @@ export function toFlowEdges(
     })
   }
   return edges
+}
+
+/** The React Flow colour mode for a Radix appearance; `inherit` follows a `dark` class on the page root. */
+export function canvasColorMode(appearance: 'light' | 'dark' | 'inherit', rootIsDark: boolean): 'light' | 'dark' {
+  return appearance === 'dark' || (appearance === 'inherit' && rootIsDark) ? 'dark' : 'light'
 }

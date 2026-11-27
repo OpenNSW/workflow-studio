@@ -33,3 +33,35 @@ export const NODE_KIND_STYLE: Record<NodeKind, NodeKindStyle> = {
   SIGNALING: { color: 'orange', shape: 'rounded', solid: false, caption: 'Signaling', icon: BellIcon },
   unknown: { color: 'gray', shape: 'dashed', solid: false, caption: 'Unknown', icon: QuestionMarkCircledIcon },
 }
+
+export interface NodePalette {
+  fill: string
+  stroke: string
+  accent: string
+  text: string
+  muted: string
+}
+
+/**
+ * The colours of a node kind. A solid gray node is filled with the scale's darkest-in-light, lightest-in-dark step, so
+ * its text takes the opposite end of the scale; the other solid colours keep one fixed fill with white text.
+ */
+export function nodePalette(style: NodeKindStyle): NodePalette {
+  const c = style.color
+  if (style.solid && c === 'gray') {
+    return {
+      fill: 'var(--gray-12)',
+      stroke: 'var(--gray-11)',
+      accent: 'var(--gray-9)',
+      text: 'var(--gray-1)',
+      muted: 'var(--gray-4)',
+    }
+  }
+  return {
+    fill: style.solid ? `var(--${c}-9)` : `var(--${c}-3)`,
+    stroke: `var(--${c}-${style.solid ? 11 : 8})`,
+    accent: `var(--${c}-9)`,
+    text: style.solid ? 'white' : `var(--${c}-12)`,
+    muted: style.solid ? 'rgb(255 255 255 / 0.8)' : `var(--${c}-11)`,
+  }
+}

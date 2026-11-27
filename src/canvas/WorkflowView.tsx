@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { Callout, Code, Text } from '@radix-ui/themes'
 import { ExclamationTriangleIcon, InfoCircledIcon } from '@radix-ui/react-icons'
 import type { Artifact } from '@/domain/artifacts/types'
-import { editorMetaPath, loadEditorMeta, type WorkflowEditorMeta } from '@/domain/editorMeta'
+import { editorMetaPath, loadEditorMeta, type LoadedEditorMeta } from '@/domain/editorMeta'
 import { buildReferenceIndex } from '@/domain/references'
 import type { WorkspaceStore } from '@/domain/storage'
 import type { Workspace } from '@/domain/workspace'
@@ -20,11 +20,15 @@ export interface WorkflowViewProps {
   onActivate?: WorkflowCanvasProps['onActivate']
 }
 
-interface LoadedLayout {
-  path: string
-  meta: WorkflowEditorMeta | null
-  /** Why the layout file wasn't used, when it wasn't. */
-  notice: string | null
+/** What reading the layout file gave: its content, or why the read failed. */
+type LayoutRead = { path: string; loaded: LoadedEditorMeta } | { path: string; readFailed: string }
+
+/** Why the layout file's content wasn't used, when it wasn't. */
+function layoutNotice(read: LayoutRead): string | null {
+  if ('readFailed' in read) {
+    return `${editorMetaPath(read.path) ?? read.path}: ${read.readFailed}. Showing the automatic layout.`
+  }
+  return read.loaded.error === null ? null : `${read.loaded.error.message}. Showing the automatic layout.`
 }
 
 function Notice({ color, icon, children }: { color: 'amber' | 'red'; icon: 'info' | 'warning'; children: string }) {
@@ -57,41 +61,37 @@ function LoadFailure({ artifact }: { artifact: Artifact }) {
 
 function LoadedWorkflow({ workspace, store, artifact, onActivate }: WorkflowViewProps) {
   const definition = artifact.model?.kind === 'workflow' ? artifact.model.value : null
-  const [loaded, setLoaded] = useState<LoadedLayout | null>(null)
+  const [read, setRead] = useState<LayoutRead | null>(null)
   const [raw, setRaw] = useState<CanvasSelection>(null)
+  const path = artifact.path
+  const etag = artifact.source?.etag ?? ''
 
+  const readLayout = useEffectEvent(() => loadEditorMeta(store, artifact))
   useEffect(() => {
     let cancelled = false
-    const path = artifact.path
-    const layoutPath = editorMetaPath(path) ?? path
-    loadEditorMeta(store, artifact).then(
-      (result) => {
-        if (cancelled) return
-        setLoaded({
-          path,
-          meta: result.error === null ? result.meta : null,
-          notice: result.error === null ? null : `${result.error.message}. Showing the automatic layout.`,
-        })
+    readLayout().then(
+      (loaded) => {
+        if (!cancelled) setRead({ path, loaded })
       },
       (error: unknown) => {
-        if (cancelled) return
-        const reason = error instanceof Error ? error.message : String(error)
-        setLoaded({ path, meta: null, notice: `${layoutPath}: ${reason}. Showing the automatic layout.` })
+        if (!cancelled) setRead({ path, readFailed: error instanceof Error ? error.message : String(error) })
       },
     )
     return () => {
       cancelled = true
     }
-  }, [store, artifact])
+  }, [store, path, etag])
 
-  const ready = loaded?.path === artifact.path ? loaded : null
+  const ready = read?.path === path ? read : null
+  const meta = ready && 'loaded' in ready && ready.loaded.error === null ? ready.loaded.meta : null
+  const notice = ready ? layoutNotice(ready) : null
   const graph = useMemo(() => (definition ? buildWorkflowGraph(definition) : null), [definition])
-  const nodes = ready?.meta?.nodes
+  const nodes = meta?.nodes
   const layout = useMemo(() => (graph && ready ? layoutWorkflow(graph, nodes) : null), [graph, ready, nodes])
-  const pin = ready?.meta?.level
+  const pin = meta?.level
   const index = useMemo(
-    () => buildReferenceIndex(workspace, new Map<string, 'macro' | 'task'>(pin ? [[artifact.path, pin]] : [])),
-    [workspace, pin, artifact.path],
+    () => buildReferenceIndex(workspace, new Map<string, 'macro' | 'task'>(pin ? [[path, pin]] : [])),
+    [workspace, pin, path],
   )
 
   if (!definition || !graph) return <LoadFailure artifact={artifact} />
@@ -105,11 +105,11 @@ function LoadedWorkflow({ workspace, store, artifact, onActivate }: WorkflowView
   const selection = reconcileSelection(graph, raw)
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {(ready.notice !== null || artifact.warnings.length > 0) && (
+      {(notice !== null || artifact.warnings.length > 0) && (
         <div className="flex flex-col gap-2 border-b border-(--gray-a4) px-4 py-2">
-          {ready.notice !== null && (
+          {notice !== null && (
             <Notice color="amber" icon="info">
-              {ready.notice}
+              {notice}
             </Notice>
           )}
           {artifact.warnings.map((w) => (
@@ -121,7 +121,7 @@ function LoadedWorkflow({ workspace, store, artifact, onActivate }: WorkflowView
       )}
       <div className="flex min-h-0 flex-1">
         <div className="min-w-0 flex-1">
-          <CanvasErrorBoundary>
+          <CanvasErrorBoundary resetKey={graph}>
             <WorkflowCanvas
               graph={graph}
               layout={layout}

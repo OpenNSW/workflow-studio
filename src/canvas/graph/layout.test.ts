@@ -3,6 +3,7 @@ import type { WorkflowDefinition } from '@/domain/artifacts/types'
 import type { NodePosition } from '@/domain/editorMeta'
 import { buildWorkflowGraph, type WorkflowGraph } from '@/canvas/graph/workflowGraph'
 import {
+  fitViewport,
   fitZoom,
   layoutWorkflow,
   nodeSize,
@@ -21,12 +22,12 @@ function crossesInterior(p: { x: number; y: number }, q: { x: number; y: number 
   )
 }
 
+/** Every edge whose route passes through a node box, its own end boxes included. */
 function crossings(graph: WorkflowGraph, layout: WorkflowLayout): string[] {
   const found: string[] = []
   for (const e of graph.edges) {
     const points = layout.routes.get(e.index)?.points ?? []
     for (const box of layout.boxes) {
-      if (box.index === e.source || box.index === e.target) continue
       for (let i = 0; i + 1 < points.length; i++) {
         if (crossesInterior(points[i], points[i + 1], box)) {
           found.push(`${e.id} crosses ${box.id}`)
@@ -72,6 +73,98 @@ describe('routes cross no node box other than their own ends', () => {
     expect(route?.points.length).toBeGreaterThan(4)
     expect(route?.points[0]).toEqual({ x: 120, y: 0 })
     expect(route?.points[route.points.length - 1]).toEqual({ x: 680, y: 0 })
+  })
+})
+
+describe('loops in stored layouts', () => {
+  const task = (id: string) => ({ id, type: 'TASK', task_template_id: 't' })
+  const loop = (stored: [string, number, number][], edges: [string, string][]) => {
+    const graph = buildWorkflowGraph({
+      id: 'w',
+      nodes: [...new Set(stored.map(([id]) => id))].map(task),
+      edges: edges.map(([source, target], i) => ({ id: `e${i}`, source_id: source, target_id: target })),
+    })
+    const layout = layoutWorkflow(graph, new Map(stored.map(([id, x, y]) => [id, { x, y }])))
+    return { graph, layout }
+  }
+
+  it('detours a loop whose source-side leg would pass through a box below and to the right', () => {
+    const { graph, layout } = loop(
+      [
+        ['a', 0, 0],
+        ['b', 400, 0],
+        ['c', 430, 150],
+      ],
+      [
+        ['a', 'b'],
+        ['b', 'a'],
+      ],
+    )
+    expect(layout.routes.get(1)?.kind).toBe('back')
+    expect(crossings(graph, layout)).toEqual([])
+  })
+
+  it('detours a loop whose target-side leg would pass through a box', () => {
+    const { graph, layout } = loop(
+      [
+        ['a', 400, 0],
+        ['b', 800, 0],
+        ['c', 230, 150],
+      ],
+      [['b', 'a']],
+    )
+    expect(layout.routes.get(0)?.kind).toBe('back')
+    expect(crossings(graph, layout)).toEqual([])
+  })
+
+  it('keeps the plain loop shape when nothing is in its way', () => {
+    const { layout } = loop(
+      [
+        ['a', 0, 0],
+        ['b', 400, 0],
+      ],
+      [['b', 'a']],
+    )
+    expect(layout.routes.get(0)?.points).toHaveLength(6)
+  })
+
+  it('keeps every route clear of every box for random stored layouts with loops', () => {
+    for (let seed = 1; seed <= 80; seed++) {
+      let state = seed
+      const next = () => {
+        state = (state * 1664525 + 1013904223) % 4294967296
+        return state / 4294967296
+      }
+      const stored: [string, number, number][] = []
+      for (let row = 0; row < 3; row++) {
+        for (let col = 0; col < 4; col++) {
+          if (next() < 0.3) continue
+          stored.push([`n${stored.length}`, col * 400 + next() * 120, row * 240 + next() * 100])
+        }
+      }
+      if (stored.length < 3) continue
+      const edges: [string, string][] = []
+      for (let i = 0; i < 8; i++)
+        edges.push([stored[Math.floor(next() * stored.length)][0], stored[Math.floor(next() * stored.length)][0]])
+      const { graph, layout } = loop(
+        stored.map(([id, x, y]) => [id, Math.round(x), Math.round(y)]),
+        edges,
+      )
+      expect(crossings(graph, layout), `seed ${seed}`).toEqual([])
+    }
+  })
+
+  it('counts loops and labels in the bounds', () => {
+    const { layout } = loop(
+      [
+        ['a', 0, 0],
+        ['b', 400, 0],
+      ],
+      [['b', 'a']],
+    )
+    const lowest = Math.max(...(layout.routes.get(0)?.points ?? []).map((p) => p.y))
+    expect(lowest).toBeGreaterThan(36)
+    expect(layout.bounds.maxY).toBeGreaterThanOrEqual(lowest)
   })
 })
 
@@ -133,6 +226,33 @@ describe('layoutWorkflow', () => {
     expect(nodeSize('TASK')).toEqual({ width: 240, height: 72 })
     expect(nodeSize('GATEWAY')).toEqual({ width: 200, height: 64 })
     expect(nodeSize('unknown')).toEqual(nodeSize('TASK'))
+  })
+})
+
+describe('fitViewport', () => {
+  it('centres the whole layout at no more than 100 percent and no less than the minimum zoom', () => {
+    const graph = buildWorkflowGraph({ id: 'w', nodes: [{ id: 'a', type: 'START' }], edges: [] })
+    const layout = layoutWorkflow(graph, new Map([['a', { x: 0, y: 0 }]]))
+    const view = fitViewport(layout, { width: 1000, height: 600 })
+    expect(view?.zoom).toBe(1)
+    expect(view?.x).toBeCloseTo(500, 5)
+    expect(view?.y).toBeCloseTo(300, 5)
+    expect(fitViewport(layout, { width: 0, height: 600 })).toBeNull()
+    const wide = layoutWorkflow(
+      buildWorkflowGraph({
+        id: 'w',
+        nodes: [
+          { id: 'a', type: 'START' },
+          { id: 'b', type: 'END' },
+        ],
+        edges: [],
+      }),
+      new Map([
+        ['a', { x: 0, y: 0 }],
+        ['b', { x: 1_000_000, y: 0 }],
+      ]),
+    )
+    expect(fitViewport(wide, { width: 1000, height: 600 })?.zoom).toBe(0.02)
   })
 })
 

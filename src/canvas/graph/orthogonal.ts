@@ -33,7 +33,8 @@ function clear(points: Point[], obstacles: Rect[]): boolean {
   return true
 }
 
-function simplify(points: Point[]): Point[] {
+/** The points with repeated ones and the middle point of any straight run removed. */
+export function simplify(points: Point[]): Point[] {
   const out: Point[] = []
   for (const p of points) {
     const last = out[out.length - 1]
@@ -94,7 +95,7 @@ class Heap<T> {
 const unique = (values: number[]): number[] => [...new Set(values)].sort((a, b) => a - b)
 
 /** The cheapest axis-aligned path over the grid of box edges; null when the grid holds none. */
-function search(from: Point, to: Point, obstacles: Rect[]): Point[] | null {
+function search(from: Point, to: Point, obstacles: Rect[], endEast: boolean): Point[] | null {
   const xs = unique([from.x, to.x, ...obstacles.flatMap((r) => [r.left - MARGIN, r.right + MARGIN])])
   const ys = unique([from.y, to.y, ...obstacles.flatMap((r) => [r.top - MARGIN, r.bottom + MARGIN])])
   const xi = new Map(xs.map((x, i) => [x, i]))
@@ -119,7 +120,7 @@ function search(from: Point, to: Point, obstacles: Rect[]): Point[] | null {
     if (cur === undefined) break
     const here = key(cur.x, cur.y, cur.d)
     if (cur.g > (cost.get(here) ?? Infinity)) continue
-    if (cur.x === goal.x && cur.y === goal.y && cur.d === 0) {
+    if (cur.x === goal.x && cur.y === goal.y && (!endEast || cur.d === 0)) {
       const path: Point[] = []
       for (let k: number | undefined = here; k !== undefined; k = previous.get(k)) {
         const d = k % 4
@@ -146,30 +147,43 @@ function search(from: Point, to: Point, obstacles: Rect[]): Point[] | null {
   return null
 }
 
+/** Whether no segment of `points` passes through the interior of any of `boxes`. */
+export function isClear(points: Point[], boxes: NodeBox[]): boolean {
+  return clear(points, boxes.map(rectOf))
+}
+
 /**
- * An orthogonal route from `from` (a source's right handle) to `to` (a target's left handle) that crosses none of
- * `others`. It prefers one vertical segment in the gap between the two; otherwise it searches the grid of box edges
- * for the route with the fewest bends. Widens the search until one is found; falls back to the gap route only when no clear route exists on the grid.
+ * The cheapest axis-aligned route from `from` to `to` that avoids every box, found on the grid of box edges. The search
+ * window widens until a route clear of every box turns up; the last window holds them all. Null when none exists.
+ * The route arrives heading east unless `endEast` is false.
  */
-export function routeAround(from: Point, to: Point, others: NodeBox[]): Point[] {
-  const obstacles = others.map(rectOf)
-  const mid = (from.x + to.x) / 2
-  const gap = [mid, ...obstacles.flatMap((r) => [r.left - MARGIN, r.right + MARGIN])]
-    .filter((x) => x >= from.x && x <= to.x)
-    .sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid))
-  for (const x of unique(gap).length === 0 ? [] : gap) {
-    const points = simplify([from, { x, y: from.y }, { x, y: to.y }, to])
-    if (clear(points, obstacles)) return points
-  }
-  // Widen the search window until a route clear of every box turns up; the last window holds them all.
+export function searchRoute(from: Point, to: Point, boxes: NodeBox[], endEast = true): Point[] | null {
+  const obstacles = boxes.map(rectOf)
   for (let reach = WINDOW; ; reach *= 4) {
     const everything = reach >= extent(obstacles, from, to)
     const near = everything ? obstacles : obstacles.filter((r) => inWindow(r, from, to, reach))
-    const found = search(from, to, near)
+    const found = search(from, to, near, endEast)
     if (found !== null && clear(found, obstacles)) return found
-    if (everything) break
+    if (everything) return null
   }
-  return simplify([from, { x: mid, y: from.y }, { x: mid, y: to.y }, to])
+}
+
+/**
+ * An orthogonal route from `from` (a source's right handle) to `to` (a target's left handle) that crosses none of
+ * `boxes`, the two end boxes included. It prefers one vertical segment in the gap between the two; otherwise it
+ * searches for the route with the fewest bends. Falls back to the gap route only when no clear route exists.
+ */
+export function routeAround(from: Point, to: Point, boxes: NodeBox[]): Point[] {
+  const obstacles = boxes.map(rectOf)
+  const mid = (from.x + to.x) / 2
+  const gap = unique(
+    [mid, ...obstacles.flatMap((r) => [r.left - MARGIN, r.right + MARGIN])].filter((x) => x >= from.x && x <= to.x),
+  ).sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid))
+  for (const x of gap) {
+    const points = simplify([from, { x, y: from.y }, { x, y: to.y }, to])
+    if (clear(points, obstacles)) return points
+  }
+  return searchRoute(from, to, boxes) ?? simplify([from, { x: mid, y: from.y }, { x: mid, y: to.y }, to])
 }
 
 function inWindow(r: Rect, from: Point, to: Point, reach: number): boolean {

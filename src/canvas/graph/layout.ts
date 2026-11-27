@@ -1,6 +1,7 @@
 import { Graph, layout as dagreLayout, type EdgeLabel, type GraphLabel, type NodeLabel } from '@dagrejs/dagre'
 import type { NodePosition } from '@/domain/editorMeta'
-import { routeAround } from '@/canvas/graph/orthogonal'
+import { CONDITION_DISPLAY_MAX } from '@/canvas/graph/format'
+import { isClear, routeAround, searchRoute, simplify } from '@/canvas/graph/orthogonal'
 import type { NodeKind, WorkflowGraph } from '@/canvas/graph/workflowGraph'
 
 /** The lowest zoom React Flow allows; the largest real workflow fits at about 0.05. */
@@ -37,6 +38,7 @@ export interface WorkflowLayout {
   byIndex: ReadonlyMap<number, NodeBox>
   /** By edge index. */
   routes: ReadonlyMap<number, EdgeRoute>
+  /** Everything drawn: the boxes, the routes and the edge labels. */
   bounds: { minX: number; minY: number; maxX: number; maxY: number }
 }
 
@@ -64,7 +66,6 @@ const LOOP_CLEARANCE = 24
 const LOOP_DROP = 32
 const LOOP_LANE = 20
 const LABEL_CHAR_WIDTH = 7
-const LABEL_MAX_CHARS = 64
 const LABEL_HEIGHT = 20
 
 export function nodeSize(kind: NodeKind): Size {
@@ -87,7 +88,7 @@ function runDagre(graph: WorkflowGraph): Map<number, Point> | null {
     for (const n of graph.nodes) g.setNode(`n${n.index}`, { ...nodeSize(n.kind) })
     for (const e of graph.edges) {
       if (e.source === e.target) continue
-      const chars = e.condition === null ? 0 : Math.min(LABEL_MAX_CHARS, Array.from(e.condition).length)
+      const chars = e.condition === null ? 0 : Math.min(CONDITION_DISPLAY_MAX, Array.from(e.condition).length)
       g.setEdge(
         `n${e.source}`,
         `n${e.target}`,
@@ -152,6 +153,14 @@ interface Span {
 
 const spansOverlap = (a: Span, b: Span): boolean => a.from <= b.to && b.from <= a.to
 
+/** Half the width of an edge's label (its condition pill and order badge); null when it has neither. */
+function labelReach(condition: string | null, order: number | null): number | null {
+  if (condition === null && order === null) return null
+  const pill =
+    condition === null ? 0 : Math.min(CONDITION_DISPLAY_MAX, Array.from(condition).length) * LABEL_CHAR_WIDTH + 14
+  return pill / 2 + (order === null ? 0 : 28)
+}
+
 /** The middle segment of a three-segment route, else the longest segment. */
 function labelPoint(points: Point[]): Point {
   let best = 0
@@ -189,23 +198,30 @@ function routeEdges(graph: WorkflowGraph, placement: Placement, byIndex: Map<num
           .map((b) => b.y + b.height / 2),
       )
       const y0 = bottom + LOOP_DROP + LOOP_LANE * lane
-      routes.set(e.index, {
-        kind: 'back',
-        points: [
-          sR,
-          { x: sR.x + LOOP_CLEARANCE, y: sR.y },
-          { x: sR.x + LOOP_CLEARANCE, y: y0 },
-          { x: tL.x - LOOP_CLEARANCE, y: y0 },
-          { x: tL.x - LOOP_CLEARANCE, y: tL.y },
-          tL,
-        ],
-        label: { x: (sR.x + LOOP_CLEARANCE + tL.x - LOOP_CLEARANCE) / 2, y: y0 },
-      })
+      const fixed = [
+        sR,
+        { x: sR.x + LOOP_CLEARANCE, y: sR.y },
+        { x: sR.x + LOOP_CLEARANCE, y: y0 },
+        { x: tL.x - LOOP_CLEARANCE, y: y0 },
+        { x: tL.x - LOOP_CLEARANCE, y: tL.y },
+        tL,
+      ]
+      let points = fixed
+      let label: Point = { x: (sR.x + tL.x) / 2, y: y0 }
+      if (!isClear(fixed, placement.boxes)) {
+        // A box stands in the loop's legs: leave the source and enter the target by their stubs, and search between.
+        const via = searchRoute(fixed[1], fixed[4], placement.boxes, false)
+        const detour = via === null ? null : simplify([sR, ...via, tL])
+        if (detour !== null && isClear(detour, placement.boxes)) {
+          points = detour
+          label = labelPoint(detour)
+        }
+      }
+      routes.set(e.index, { kind: 'back', points, label })
       continue
     }
 
-    const others = placement.boxes.filter((b) => b.index !== e.source && b.index !== e.target)
-    const points = routeAround(sR, tL, others)
+    const points = routeAround(sR, tL, placement.boxes)
     routes.set(e.index, { kind: 'direct', points, label: labelPoint(points) })
   }
   return routes
@@ -224,6 +240,19 @@ export function layoutWorkflow(
   const routes = routeEdges(graph, placement, byIndex)
   const xs = placement.boxes.flatMap((b) => [b.x - b.width / 2, b.x + b.width / 2])
   const ys = placement.boxes.flatMap((b) => [b.y - b.height / 2, b.y + b.height / 2])
+  for (const e of graph.edges) {
+    const route = routes.get(e.index)
+    if (!route) continue
+    for (const p of route.points) {
+      xs.push(p.x)
+      ys.push(p.y)
+    }
+    const reach = labelReach(e.condition, e.order)
+    if (reach !== null) {
+      xs.push(route.label.x - reach, route.label.x + reach)
+      ys.push(route.label.y - LABEL_HEIGHT / 2, route.label.y + LABEL_HEIGHT / 2)
+    }
+  }
   const bounds =
     xs.length === 0
       ? { minX: 0, minY: 0, maxX: 0, maxY: 0 }
@@ -240,9 +269,17 @@ export function fitZoom(layout: WorkflowLayout, viewport: Size, padding = 0.05):
   return Math.min(viewport.width / (width * scale), viewport.height / (height * scale))
 }
 
-/** The zoom the canvas opens at, at most. */
-const OPENING_MAX_ZOOM = 1
+/** The highest zoom a fit or the opening view uses. */
+const FIT_MAX_ZOOM = 1
 const OPENING_MARGIN = 40
+
+/** The viewport that shows the whole layout, centred, at the fit zoom limited to the zoom range. Null for a container with no area. */
+export function fitViewport(layout: WorkflowLayout, size: Size): { x: number; y: number; zoom: number } | null {
+  if (size.width <= 0 || size.height <= 0) return null
+  const { minX, minY, maxX, maxY } = layout.bounds
+  const zoom = Math.min(Math.max(fitZoom(layout, size), CANVAS_MIN_ZOOM), FIT_MAX_ZOOM)
+  return { x: (size.width - (minX + maxX) * zoom) / 2, y: (size.height - (minY + maxY) * zoom) / 2, zoom }
+}
 
 /**
  * Where the canvas opens in a container of `size`: the whole flow when that is readable, else `LOW_DETAIL_ZOOM` with
@@ -254,12 +291,7 @@ export function openingViewport(
   size: Size,
 ): { x: number; y: number; zoom: number } | null {
   if (size.width <= 0 || size.height <= 0) return null
-  const { minX, minY, maxX, maxY } = layout.bounds
-  const fitted = fitZoom(layout, size)
-  if (fitted >= LOW_DETAIL_ZOOM) {
-    const zoom = Math.min(fitted, OPENING_MAX_ZOOM)
-    return { x: (size.width - (minX + maxX) * zoom) / 2, y: (size.height - (minY + maxY) * zoom) / 2, zoom }
-  }
+  if (fitZoom(layout, size) >= LOW_DETAIL_ZOOM) return fitViewport(layout, size)
   const start = graph.nodes.find((n) => n.type === 'START') ?? graph.nodes[0]
   const box = start ? layout.byIndex.get(start.index) : undefined
   const zoom = LOW_DETAIL_ZOOM

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { WorkflowDefinition } from '@/domain/artifacts/types'
 import { buildWorkflowGraph } from '@/canvas/graph/workflowGraph'
 import { layoutWorkflow } from '@/canvas/graph/layout'
-import { toFlowEdges, toFlowNodes } from '@/canvas/canvasModel'
+import { canvasColorMode, toFlowEdges, toFlowNodes } from '@/canvas/canvasModel'
 
 const definition: WorkflowDefinition = {
   id: 'w',
@@ -76,5 +76,20 @@ describe('toFlowEdges', () => {
 
   it('leaves every edge out of the tab order when nothing has focus', () => {
     expect(edges.map((e) => e.domAttributes?.tabIndex)).toEqual([-1, -1, -1])
+  })
+})
+
+describe('class names and colour mode', () => {
+  it('puts the given class on every node and edge, and none by default', () => {
+    expect(toFlowNodes(graph, layout, null, null, 'nopan').every((n) => n.className === 'nopan')).toBe(true)
+    expect(toFlowEdges(graph, layout, null, null, 'nopan').every((e) => e.className === 'nopan')).toBe(true)
+    expect(toFlowNodes(graph, layout, null, null).every((n) => n.className === undefined)).toBe(true)
+  })
+
+  it('maps a Radix appearance to a React Flow colour mode', () => {
+    expect(canvasColorMode('dark', false)).toBe('dark')
+    expect(canvasColorMode('light', true)).toBe('light')
+    expect(canvasColorMode('inherit', true)).toBe('dark')
+    expect(canvasColorMode('inherit', false)).toBe('light')
   })
 })

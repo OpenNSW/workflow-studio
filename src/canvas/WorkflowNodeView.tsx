@@ -1,26 +1,15 @@
 import { Handle, Position, useStore, type NodeProps } from '@xyflow/react'
 import { LOW_DETAIL_ZOOM } from '@/canvas/graph/layout'
 import type { WorkflowFlowNode } from '@/canvas/canvasModel'
-import { NODE_KIND_STYLE, type NodeKindStyle } from '@/canvas/nodeStyle'
+import { NODE_KIND_STYLE, nodePalette } from '@/canvas/nodeStyle'
 
 const HEXAGON = '0,50 7,0 93,0 100,50 93,100 7,100'
-
-function palette(style: NodeKindStyle) {
-  const c = style.color
-  return {
-    fill: style.solid ? `var(--${c}-${c === 'gray' ? 12 : 9})` : `var(--${c}-3)`,
-    stroke: `var(--${c}-${style.solid ? 11 : 8})`,
-    accent: `var(--${c}-9)`,
-    text: style.solid ? 'white' : `var(--${c}-12)`,
-    muted: style.solid ? 'rgb(255 255 255 / 0.8)' : `var(--${c}-11)`,
-  }
-}
 
 /** One node: its shape and colour come from its kind, and its text is left out when the canvas is zoomed far out. */
 export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowFlowNode>) {
   const lowDetail = useStore((s) => s.transform[2] < LOW_DETAIL_ZOOM)
   const style = NODE_KIND_STYLE[data.kind]
-  const colors = palette(style)
+  const colors = nodePalette(style)
   const Icon = style.icon
   const ring = selected ? 'outline-2 outline-offset-2 outline-(--accent-9)' : ''
   const text = lowDetail ? null : (

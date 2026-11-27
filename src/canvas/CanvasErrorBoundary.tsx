@@ -6,12 +6,19 @@ interface State {
   error: Error | null
 }
 
-/** Shows what went wrong in place of a canvas that threw while rendering, so the rest of the screen keeps working. */
-export class CanvasErrorBoundary extends Component<{ children: ReactNode }, State> {
+/**
+ * Shows what went wrong in place of a canvas that threw while rendering, so the rest of the screen keeps working. It
+ * tries the canvas again when `resetKey` changes.
+ */
+export class CanvasErrorBoundary extends Component<{ children: ReactNode; resetKey?: unknown }, State> {
   state: State = { error: null }
 
   static getDerivedStateFromError(error: Error): State {
     return { error }
+  }
+
+  componentDidUpdate(previous: { resetKey?: unknown }): void {
+    if (this.state.error !== null && previous.resetKey !== this.props.resetKey) this.setState({ error: null })
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {

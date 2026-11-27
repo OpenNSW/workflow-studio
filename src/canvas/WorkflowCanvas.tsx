@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import {
   Background,
   BackgroundVariant,
+  ControlButton,
   Controls,
   MiniMap,
   ReactFlow,
@@ -11,7 +12,9 @@ import {
   type OnError,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { CANVAS_MIN_ZOOM, openingViewport, type WorkflowLayout } from '@/canvas/graph/layout'
+import { EnterFullScreenIcon } from '@radix-ui/react-icons'
+import { useThemeContext } from '@radix-ui/themes'
+import { CANVAS_MIN_ZOOM, fitViewport, openingViewport, type WorkflowLayout } from '@/canvas/graph/layout'
 import {
   canvasKeyAction,
   focusOrder,
@@ -23,7 +26,7 @@ import {
   type Chosen,
 } from '@/canvas/graph/selection'
 import type { WorkflowGraph } from '@/canvas/graph/workflowGraph'
-import { toFlowEdges, toFlowNodes, type WorkflowFlowNode } from '@/canvas/canvasModel'
+import { canvasColorMode, toFlowEdges, toFlowNodes, type WorkflowFlowNode } from '@/canvas/canvasModel'
 import { NODE_KIND_STYLE } from '@/canvas/nodeStyle'
 import { WorkflowEdgeView } from '@/canvas/WorkflowEdgeView'
 import { WorkflowNodeView } from '@/canvas/WorkflowNodeView'
@@ -39,8 +42,11 @@ export interface WorkflowCanvasProps {
 
 const NODE_TYPES = { workflow: WorkflowNodeView }
 const EDGE_TYPES = { workflow: WorkflowEdgeView }
-const FIT_OPTIONS = { padding: 0.05, minZoom: CANVAS_MIN_ZOOM, maxZoom: 1 }
 const ELEMENT = '.react-flow__node[data-id], .react-flow__edge[data-id]'
+
+// React Flow's pan handler needs a browser event view that jsdom's user events don't carry, so tests keep it from
+// starting on a node or edge. In the browser nothing carries the class and a drag anywhere pans.
+const NO_PAN = import.meta.env.MODE === 'test' ? 'nopan' : undefined
 
 // React Flow reports a container with no height (code 004) in the browser; jsdom has no layout, so tests drop it.
 const onError: OnError | undefined =
@@ -56,17 +62,18 @@ function minimapColor(node: WorkflowFlowNode): string {
 }
 
 function Canvas({ graph, layout, selection, onSelect, onActivate }: WorkflowCanvasProps) {
-  const { fitView, zoomIn, zoomOut, setViewport } = useReactFlow()
+  const { zoomIn, zoomOut, setViewport } = useReactFlow()
   const width = useStore((s) => s.width)
   const height = useStore((s) => s.height)
+  const { appearance } = useThemeContext()
   const section = useRef<HTMLElement>(null)
   const opened = useRef(false)
   const [rawFocus, setRawFocus] = useState<CanvasSelection>(null)
   const order = useMemo(() => focusOrder(graph), [graph])
   const current = reconcileSelection(graph, selection)
   const focus = reconcileSelection(graph, rawFocus) ?? order[0] ?? null
-  const nodes = useMemo(() => toFlowNodes(graph, layout, current, focus), [graph, layout, current, focus])
-  const edges = useMemo(() => toFlowEdges(graph, layout, current, focus), [graph, layout, current, focus])
+  const nodes = useMemo(() => toFlowNodes(graph, layout, current, focus, NO_PAN), [graph, layout, current, focus])
+  const edges = useMemo(() => toFlowEdges(graph, layout, current, focus, NO_PAN), [graph, layout, current, focus])
 
   useEffect(() => {
     if (opened.current) return
@@ -75,6 +82,11 @@ function Canvas({ graph, layout, selection, onSelect, onActivate }: WorkflowCanv
     opened.current = true
     void setViewport(view)
   }, [graph, layout, width, height, setViewport])
+
+  function fitWhole() {
+    const view = fitViewport(layout, { width, height })
+    if (view !== null) void setViewport(view, { duration: 200 })
+  }
 
   function elementOf(target: EventTarget): Chosen | null {
     const found = target instanceof Element ? target.closest(ELEMENT) : null
@@ -116,7 +128,7 @@ function Canvas({ graph, layout, selection, onSelect, onActivate }: WorkflowCanv
         void zoomOut()
         return
       case 'fit':
-        void fitView(FIT_OPTIONS)
+        fitWhole()
         return
     }
   }
@@ -144,6 +156,7 @@ function Canvas({ graph, layout, selection, onSelect, onActivate }: WorkflowCanv
         deleteKeyCode={null}
         zoomOnDoubleClick={false}
         onlyRenderVisibleElements={false}
+        colorMode={canvasColorMode(appearance, document.documentElement.classList.contains('dark'))}
         attributionPosition="bottom-center"
         onError={onError}
         onNodeClick={(_, node) => onSelect(selectionOfKey(graph, node.id))}
@@ -160,7 +173,11 @@ function Canvas({ graph, layout, selection, onSelect, onActivate }: WorkflowCanv
           maskColor="rgb(0 0 0 / 0.06)"
           style={{ width: 180, height: 110, borderRadius: 'var(--radius-3)', border: '1px solid var(--gray-a5)' }}
         />
-        <Controls showInteractive={false} fitViewOptions={FIT_OPTIONS} position="bottom-left" />
+        <Controls showInteractive={false} showFitView={false} position="bottom-left">
+          <ControlButton onClick={fitWhole} title="Fit view" aria-label="fit view">
+            <EnterFullScreenIcon />
+          </ControlButton>
+        </Controls>
       </ReactFlow>
     </section>
   )

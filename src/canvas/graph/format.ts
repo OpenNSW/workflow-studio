@@ -1,5 +1,8 @@
 import type { Point } from '@/canvas/graph/layout'
 
+/** How many characters of a condition are drawn, and how many the layout reserves room for. */
+export const CONDITION_DISPLAY_MAX = 64
+
 export function nodeAccessibleName(n: { type: string; id: string }): string {
   return `${n.type || '(no type)'} ${n.id || '(no id)'}`
 }
@@ -9,7 +12,7 @@ export function edgeAccessibleName(e: { id: string }): string {
 }
 
 /** The condition cut to `max` characters, ending in an ellipsis when it was cut. */
-export function shortenCondition(condition: string, max = 64): string {
+export function shortenCondition(condition: string, max = CONDITION_DISPLAY_MAX): string {
   const chars = Array.from(condition)
   return chars.length <= max ? condition : `${chars.slice(0, Math.max(0, max - 1)).join('')}…`
 }

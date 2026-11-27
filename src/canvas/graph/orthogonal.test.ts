@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NodeBox, Point } from '@/canvas/graph/layout'
-import { routeAround } from '@/canvas/graph/orthogonal'
+import { isClear, routeAround, searchRoute } from '@/canvas/graph/orthogonal'
 
 const box = (index: number, x: number, y: number, width = 100, height = 60): NodeBox => ({
   index,
@@ -74,6 +74,22 @@ describe('routeAround', () => {
     expect(route[route.length - 1]).toEqual({ x: 400, y: 0 })
   })
 
+  it('goes around its own end boxes when the target’s handle lies left of the source’s', () => {
+    const s = box(1, 0, 0, 100, 60)
+    const t = box(2, 60, 150, 100, 60)
+    const from = { x: 50, y: 0 }
+    const to = { x: 10, y: 150 }
+    const route = routeAround(from, to, [s, t])
+    expect(isClear(route, [s, t])).toBe(true)
+    expect(route[0]).toEqual(from)
+    expect(route[route.length - 1]).toEqual(to)
+  })
+
+  it('reports no route from searchRoute when the boxes wall the start in', () => {
+    const wall = [box(1, 0, 0, 20000, 20000)]
+    expect(searchRoute({ x: 0, y: 0 }, { x: 400, y: 0 }, wall)).toBeNull()
+  })
+
   it('falls back to the gap route when no clear route exists', () => {
     const wall = [box(1, 200, 0, 20, 100000), box(2, 100, 0, 100000, 20)]
     const route = routeAround({ x: 0, y: 0 }, { x: 400, y: 100 }, wall)
@@ -100,7 +116,7 @@ describe('routeAround', () => {
         if (t.x <= s.x + 140) continue
         const from = { x: s.x + s.width / 2, y: s.y }
         const to = { x: t.x - t.width / 2, y: t.y }
-        const others = boxes.filter((b) => b !== s && b !== t)
+        const others = boxes
         const route = routeAround(from, to, others)
         expect(route[0], `seed ${seed}`).toEqual(from)
         expect(route[route.length - 1], `seed ${seed}`).toEqual(to)
