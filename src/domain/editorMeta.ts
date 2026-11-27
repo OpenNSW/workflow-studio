@@ -8,7 +8,9 @@ import { layoutPathFor } from '@/shared/paths'
 const LAYOUT_SCHEMA = 'workflow-studio/layout@1'
 
 export interface NodePosition {
+  /** The node's centre, in canvas pixels. */
   x: number
+  /** The node's centre, in canvas pixels. */
   y: number
   /** Members of the entry the studio doesn't know, kept as they were. */
   extra?: Record<string, JsonValue>

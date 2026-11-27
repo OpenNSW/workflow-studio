@@ -1219,7 +1219,7 @@ A TNSW-only minimal task, for comparison: `artifacts/tnsw/trade/1-cha_selection/
   manifest and TNSW doesn't read it, so the released artifacts don't change. It is JSON, written
   with two-space indentation and a trailing newline, with this content: `schema`
   (`"workflow-studio/layout@1"`), an optional `level` (`macro` or `task`), `nodes` (one
-  `{ "id", "x", "y" }` per positioned node, sorted by `id`, whole numbers), and any member Studio
+  `{ "id", "x", "y" }` per positioned node, sorted by `id`; `x` and `y` are the node's centre in canvas pixels, whole numbers), and any member Studio
   doesn't know, which it keeps. A node that no longer exists in the workflow is dropped when the
   layout is saved, and a layout that would not change is not written.
 - **Q3. Plugin descriptors.** None exist (§6.4). Who writes them, where they live (core, host,

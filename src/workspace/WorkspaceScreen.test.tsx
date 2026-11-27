@@ -149,4 +149,30 @@ describe('WorkspaceScreen', () => {
     await waitFor(() => expect(screen.queryByText('/slow')).not.toBeInTheDocument())
     expect(screen.getByText('/fast')).toBeInTheDocument()
   })
+
+  it('reports the opened workspace to its parent and shows the one the parent holds', async () => {
+    const result = await opened(FILES, '/home/me/ws', 'demo')
+    const onOpenedChange = vi.fn()
+    const user = userEvent.setup()
+    const client = fakeClient({ open: vi.fn(() => Promise.resolve(result)) })
+    const { rerender } = render(
+      <WorkspaceScreen client={client} initialPath="/x" opened={null} onOpenedChange={onOpenedChange} />,
+    )
+    await user.click(screen.getByRole('button', { name: 'Open workspace' }))
+    await waitFor(() => expect(onOpenedChange).toHaveBeenCalledWith(result))
+    expect(screen.queryByText('/home/me/ws')).not.toBeInTheDocument()
+
+    rerender(<WorkspaceScreen client={client} opened={result} onOpenedChange={onOpenedChange} />)
+    expect(screen.getByText('/home/me/ws')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Switch workspace' }))
+    expect(onOpenedChange).toHaveBeenLastCalledWith(null)
+  })
+
+  it('passes onSelect to the bundle list', async () => {
+    const result = await opened(FILES, '/ws', 'demo')
+    const onSelect = vi.fn()
+    render(<WorkspaceScreen client={fakeClient()} opened={result} onSelect={onSelect} />)
+    await userEvent.setup().click(screen.getByRole('button', { name: 'wf-1' }))
+    expect(onSelect).toHaveBeenCalledOnce()
+  })
 })

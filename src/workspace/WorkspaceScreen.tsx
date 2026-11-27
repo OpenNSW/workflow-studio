@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Button, Callout, Code, Flex, Heading, Tabs, Text, TextField } from '@radix-ui/themes'
 import { ExclamationTriangleIcon, InfoCircledIcon } from '@radix-ui/react-icons'
+import type { Artifact } from '@/domain/artifacts/types'
 import type { OpenedWorkspace, StudioClient } from '@/client/studioClient'
 import { BundleList } from '@/workspace/BundleList'
 
@@ -37,7 +38,15 @@ function Field({ id, label, hint, children }: { id: string; label: string; hint?
   )
 }
 
-function WorkspaceView({ opened, onClose }: { opened: OpenedWorkspace; onClose: () => void }) {
+function WorkspaceView({
+  opened,
+  onClose,
+  onSelect,
+}: {
+  opened: OpenedWorkspace
+  onClose: () => void
+  onSelect?: (artifact: Artifact) => void
+}) {
   const { workspace } = opened
   return (
     <Flex direction="column" gap="4">
@@ -62,20 +71,41 @@ function WorkspaceView({ opened, onClose }: { opened: OpenedWorkspace; onClose: 
           <Callout.Text>Saving is off: {workspace.format.error.message}</Callout.Text>
         </Callout.Root>
       )}
-      <BundleList workspace={workspace} selectedBundle={opened.selectedBundle} />
+      <BundleList workspace={workspace} selectedBundle={opened.selectedBundle} onSelect={onSelect} />
     </Flex>
   )
 }
 
+export interface WorkspaceScreenProps {
+  client: StudioClient
+  initialPath?: string
+  /** The opened workspace, when the parent holds it. Leave out to keep it here. */
+  opened?: OpenedWorkspace | null
+  onOpenedChange?: (opened: OpenedWorkspace | null) => void
+  /** Called with the workflow a user picks from the bundle list. */
+  onSelect?: (artifact: Artifact) => void
+}
+
 /** Opens or creates a workspace through the client, then lists its bundles and artifacts. */
-export function WorkspaceScreen({ client, initialPath }: { client: StudioClient; initialPath?: string }) {
+export function WorkspaceScreen({
+  client,
+  initialPath,
+  opened: controlled,
+  onOpenedChange,
+  onSelect,
+}: WorkspaceScreenProps) {
   const [mode, setMode] = useState<Mode>('open')
   const [openPath, setOpenPath] = useState(initialPath ?? '')
   const [createPath, setCreatePath] = useState('')
   const [bundleName, setBundleName] = useState('main')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [opened, setOpened] = useState<OpenedWorkspace | null>(null)
+  const [own, setOwn] = useState<OpenedWorkspace | null>(null)
+  const opened = controlled === undefined ? own : controlled
+  const setOpened = (next: OpenedWorkspace | null) => {
+    if (controlled === undefined) setOwn(next)
+    onOpenedChange?.(next)
+  }
   const latest = useRef(0)
 
   async function run(action: () => Promise<OpenedWorkspace>) {
@@ -102,7 +132,7 @@ export function WorkspaceScreen({ client, initialPath }: { client: StudioClient;
     void run(() => client.create(createPath.trim(), bundleName.trim()))
   }
 
-  if (opened) return <WorkspaceView opened={opened} onClose={() => setOpened(null)} />
+  if (opened) return <WorkspaceView opened={opened} onClose={() => setOpened(null)} onSelect={onSelect} />
 
   return (
     <Tabs.Root
