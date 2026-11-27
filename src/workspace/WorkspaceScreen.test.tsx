@@ -1,0 +1,152 @@
+import { describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryStore } from '@/domain/memoryStore'
+import { StudioError } from '@/domain/storage'
+import { openWorkspace } from '@/domain/workspace'
+import type { OpenedWorkspace, StudioClient } from '@/client/studioClient'
+import { WorkspaceScreen } from '@/workspace/WorkspaceScreen'
+
+async function opened(files: Record<string, string>, root = '/ws', selectedBundle: string | null = null) {
+  const store = createMemoryStore(files)
+  return { root, selectedBundle, store, workspace: await openWorkspace(store) } satisfies OpenedWorkspace
+}
+
+const FILES = {
+  'demo/manifest.json': JSON.stringify({
+    artifacts: [{ id: 'wf-1', kind: 'workflow', version: '', path: 'w.json' }],
+  }),
+  'demo/w.json': JSON.stringify({ id: 'wf-1', nodes: [], edges: [] }),
+}
+
+function fakeClient(overrides: Partial<StudioClient> = {}): StudioClient {
+  return {
+    open: vi.fn(() => Promise.reject(new Error('open was not expected'))),
+    create: vi.fn(() => Promise.reject(new Error('create was not expected'))),
+    ...overrides,
+  }
+}
+
+describe('WorkspaceScreen', () => {
+  it('pre-fills the path from initialPath and does not open it by itself', () => {
+    const client = fakeClient()
+    render(<WorkspaceScreen client={client} initialPath="/Users/me/artifacts" />)
+    expect(screen.getByLabelText('Directory')).toHaveValue('/Users/me/artifacts')
+    expect(client.open).not.toHaveBeenCalled()
+  })
+
+  it('keeps Open disabled while the path is blank', () => {
+    render(<WorkspaceScreen client={fakeClient()} />)
+    expect(screen.getByRole('button', { name: 'Open workspace' })).toBeDisabled()
+  })
+
+  it('opens the typed path (trimmed) and shows the workspace root and bundles', async () => {
+    const client = fakeClient({ open: vi.fn(async () => opened(FILES, '/home/me/ws', 'demo')) })
+    const user = userEvent.setup()
+    render(<WorkspaceScreen client={client} />)
+    await user.type(screen.getByLabelText('Directory'), '  /home/me/ws/demo ')
+    await user.click(screen.getByRole('button', { name: 'Open workspace' }))
+    expect(client.open).toHaveBeenCalledWith('/home/me/ws/demo')
+    expect(await screen.findByText('/home/me/ws')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'demo' })).toBeInTheDocument()
+    expect(screen.getByText('wf-1')).toBeInTheDocument()
+  })
+
+  it('shows the error from a failed open and keeps the form', async () => {
+    const client = fakeClient({
+      open: vi.fn(() => Promise.reject(new StudioError('no_bundles', 'No bundles at the top of /x'))),
+    })
+    const user = userEvent.setup()
+    render(<WorkspaceScreen client={client} initialPath="/x" />)
+    await user.click(screen.getByRole('button', { name: 'Open workspace' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('No bundles at the top of /x')
+    expect(screen.getByLabelText('Directory')).toHaveValue('/x')
+    expect(screen.getByRole('button', { name: 'Open workspace' })).toBeEnabled()
+  })
+
+  it('shows a non-Error failure as text', async () => {
+    const client = fakeClient({
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- a rejection that is not an Error
+      open: vi.fn(() => Promise.reject('boom')),
+    })
+    const user = userEvent.setup()
+    render(<WorkspaceScreen client={client} initialPath="/x" />)
+    await user.click(screen.getByRole('button', { name: 'Open workspace' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('boom')
+  })
+
+  it('creates a workspace with the first bundle name, defaulting to main', async () => {
+    const client = fakeClient({ create: vi.fn(async () => opened(FILES, '/new', 'demo')) })
+    const user = userEvent.setup()
+    render(<WorkspaceScreen client={client} />)
+    await user.click(screen.getByRole('tab', { name: /New workspace/ }))
+    expect(screen.getByLabelText('First bundle')).toHaveValue('main')
+    await user.type(screen.getByLabelText('Directory'), '/new')
+    await user.click(screen.getByRole('button', { name: 'Create workspace' }))
+    expect(client.create).toHaveBeenCalledWith('/new', 'main')
+    expect(await screen.findByText('/new')).toBeInTheDocument()
+  })
+
+  it('shows a create error such as a non-empty directory, and clears it when switching tabs', async () => {
+    const client = fakeClient({
+      create: vi.fn(() => Promise.reject(new StudioError('not_empty', '/new is not empty'))),
+    })
+    const user = userEvent.setup()
+    render(<WorkspaceScreen client={client} />)
+    await user.click(screen.getByRole('tab', { name: /New workspace/ }))
+    await user.type(screen.getByLabelText('Directory'), '/new')
+    await user.click(screen.getByRole('button', { name: 'Create workspace' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('/new is not empty')
+    await user.click(screen.getByRole('tab', { name: /Existing workspace/ }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('keeps Create disabled until a directory and a bundle name are given', async () => {
+    const user = userEvent.setup()
+    render(<WorkspaceScreen client={fakeClient()} />)
+    await user.click(screen.getByRole('tab', { name: /New workspace/ }))
+    const button = screen.getByRole('button', { name: 'Create workspace' })
+    expect(button).toBeDisabled()
+    await user.type(screen.getByLabelText('Directory'), '/new')
+    expect(button).toBeEnabled()
+    await user.clear(screen.getByLabelText('First bundle'))
+    expect(button).toBeDisabled()
+  })
+
+  it('shows a banner when .prettierrc turns saving off', async () => {
+    const result = await opened({ ...FILES, '.prettierrc': '{ nope' })
+    const client = fakeClient({ open: vi.fn(() => Promise.resolve(result)) })
+    const user = userEvent.setup()
+    render(<WorkspaceScreen client={client} initialPath="/ws" />)
+    await user.click(screen.getByRole('button', { name: 'Open workspace' }))
+    expect(await screen.findByText(/^Saving is off:/)).toBeInTheDocument()
+  })
+
+  it('goes back to the form with Switch workspace', async () => {
+    const result = await opened(FILES)
+    const client = fakeClient({ open: vi.fn(() => Promise.resolve(result)) })
+    const user = userEvent.setup()
+    render(<WorkspaceScreen client={client} initialPath="/ws" />)
+    await user.click(screen.getByRole('button', { name: 'Open workspace' }))
+    await user.click(await screen.findByRole('button', { name: 'Switch workspace' }))
+    expect(screen.getByRole('button', { name: 'Open workspace' })).toBeInTheDocument()
+  })
+
+  it('ignores a result that arrives after a newer request', async () => {
+    let finishFirst: (o: OpenedWorkspace) => void = () => undefined
+    const slow = new Promise<OpenedWorkspace>((resolve) => {
+      finishFirst = resolve
+    })
+    const fast = await opened(FILES, '/fast')
+    const open = vi.fn().mockReturnValueOnce(slow).mockReturnValueOnce(Promise.resolve(fast))
+    const client = fakeClient({ open })
+    const user = userEvent.setup()
+    render(<WorkspaceScreen client={client} initialPath="/x" />)
+    await user.click(screen.getByRole('button', { name: 'Open workspace' }))
+    await user.click(screen.getByRole('button', { name: 'Open workspace' }))
+    expect(await screen.findByText('/fast')).toBeInTheDocument()
+    finishFirst(await opened(FILES, '/slow'))
+    await waitFor(() => expect(screen.queryByText('/slow')).not.toBeInTheDocument())
+    expect(screen.getByText('/fast')).toBeInTheDocument()
+  })
+})
