@@ -154,6 +154,55 @@ describe('loops in stored layouts', () => {
     }
   })
 
+  it('detours a loop whose source has a neighbour closer than the loop stub', () => {
+    const { graph, layout } = loop(
+      [
+        ['t', -400, 0],
+        ['a', 0, 0],
+        ['x', 260, 0],
+      ],
+      [['a', 't']],
+    )
+    expect(layout.routes.get(0)?.kind).toBe('back')
+    expect(crossings(graph, layout)).toEqual([])
+  })
+
+  it('detours a loop whose target has a neighbour closer than the loop stub', () => {
+    const { graph, layout } = loop(
+      [
+        ['t', 0, 0],
+        ['n', -260, 0],
+        ['a', 400, 0],
+      ],
+      [['a', 't']],
+    )
+    expect(crossings(graph, layout)).toEqual([])
+  })
+
+  it('keeps every route clear of every box when neighbours are 12 to 23 px apart', () => {
+    for (let seed = 1; seed <= 80; seed++) {
+      let state = seed * 7919
+      const next = () => {
+        state = (state * 1664525 + 1013904223) % 4294967296
+        return state / 4294967296
+      }
+      const gap = 12 + Math.floor(next() * 12)
+      const stored: [string, number, number][] = []
+      for (let row = 0; row < 4; row++) {
+        for (let col = 0; col < 5; col++) {
+          if (next() < 0.2) continue
+          stored.push([`n${stored.length}`, col * (240 + gap), row * (72 + gap)])
+        }
+      }
+      if (stored.length < 3) continue
+      const pick = () => stored[Math.floor(next() * stored.length)][0]
+      const edges: [string, string][] = []
+      for (let i = 0; i < 12; i++) edges.push([pick(), pick()])
+      const { graph, layout } = loop(stored, edges)
+      expect(crossings(graph, layout), `seed ${seed}, gap ${gap}`).toEqual([])
+    }
+  })
+
   it('counts loops and labels in the bounds', () => {
     const { layout } = loop(
       [

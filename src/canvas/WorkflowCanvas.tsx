@@ -27,6 +27,7 @@ import {
 } from '@/canvas/graph/selection'
 import type { WorkflowGraph } from '@/canvas/graph/workflowGraph'
 import { canvasColorMode, toFlowEdges, toFlowNodes, type WorkflowFlowNode } from '@/canvas/canvasModel'
+import { usePageDark } from '@/canvas/usePageDark'
 import { NODE_KIND_STYLE } from '@/canvas/nodeStyle'
 import { WorkflowEdgeView } from '@/canvas/WorkflowEdgeView'
 import { WorkflowNodeView } from '@/canvas/WorkflowNodeView'
@@ -66,6 +67,7 @@ function Canvas({ graph, layout, selection, onSelect, onActivate }: WorkflowCanv
   const width = useStore((s) => s.width)
   const height = useStore((s) => s.height)
   const { appearance } = useThemeContext()
+  const pageDark = usePageDark()
   const section = useRef<HTMLElement>(null)
   const opened = useRef(false)
   const [rawFocus, setRawFocus] = useState<CanvasSelection>(null)
@@ -156,7 +158,7 @@ function Canvas({ graph, layout, selection, onSelect, onActivate }: WorkflowCanv
         deleteKeyCode={null}
         zoomOnDoubleClick={false}
         onlyRenderVisibleElements={false}
-        colorMode={canvasColorMode(appearance, document.documentElement.classList.contains('dark'))}
+        colorMode={canvasColorMode(appearance, pageDark)}
         attributionPosition="bottom-center"
         onError={onError}
         onNodeClick={(_, node) => onSelect(selectionOfKey(graph, node.id))}

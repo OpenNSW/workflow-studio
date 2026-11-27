@@ -5,16 +5,14 @@ import { WorkflowView } from '@/canvas/WorkflowView'
 import { Breadcrumbs } from '@/workspace/Breadcrumbs'
 import type { StudioView } from '@/workspace/viewStack'
 
-/** A workflow with its breadcrumb under the studio header; `onBack` returns to the workspace screen. */
-export function WorkflowScreen({
-  opened,
-  view,
-  onBack,
-}: {
+export interface WorkflowScreenProps {
   opened: OpenedWorkspace
   view: Extract<StudioView, { screen: 'workflow' }>
   onBack: () => void
-}) {
+}
+
+/** A workflow with its breadcrumb under the studio header; `onBack` returns to the workspace screen. */
+export function WorkflowScreen({ opened, view, onBack }: WorkflowScreenProps) {
   const artifact = findArtifact(opened.workspace, view.ref)
   return (
     <div className="flex h-screen flex-col">

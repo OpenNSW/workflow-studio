@@ -209,10 +209,13 @@ function routeEdges(graph: WorkflowGraph, placement: Placement, byIndex: Map<num
       let points = fixed
       let label: Point = { x: (sR.x + tL.x) / 2, y: y0 }
       if (!isClear(fixed, placement.boxes)) {
-        // A box stands in the loop's legs: leave the source and enter the target by their stubs, and search between.
-        const via = searchRoute(fixed[1], fixed[4], placement.boxes, false)
-        const detour = via === null ? null : simplify([sR, ...via, tL])
-        if (detour !== null && isClear(detour, placement.boxes)) {
+        // A box stands in the loop's legs. Leave the source and enter the target by their stubs and search between
+        // them; when a neighbour is too close for a stub, search between the handles themselves.
+        const viaStubs = searchRoute(fixed[1], fixed[4], placement.boxes, false)
+        const stubbed = viaStubs === null ? null : simplify([sR, ...viaStubs, tL])
+        const direct = searchRoute(sR, tL, placement.boxes)
+        const detour = [stubbed, direct].find((candidate) => candidate !== null && isClear(candidate, placement.boxes))
+        if (detour) {
           points = detour
           label = labelPoint(detour)
         }
