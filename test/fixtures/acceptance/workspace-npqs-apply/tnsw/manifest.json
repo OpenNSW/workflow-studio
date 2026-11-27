@@ -1,0 +1,58 @@
+{
+  "artifacts": [
+    {
+      "id": "npqs-apply-phyto-cert:render",
+      "kind": "generic_template",
+      "version": "",
+      "path": "npqs/1-apply/render.json"
+    },
+    {
+      "id": "npqs-apply-phyto-cert--external-review",
+      "kind": "subtask_template",
+      "version": "",
+      "path": "npqs/1-apply/reviewerinput.json"
+    },
+    {
+      "id": "npqs-apply-phyto-cert--user-input",
+      "kind": "subtask_template",
+      "version": "",
+      "path": "npqs/1-apply/userinput.json"
+    },
+    {
+      "id": "npqs-apply-phyto-cert--user-form",
+      "kind": "generic_template",
+      "version": "",
+      "path": "npqs/1-apply/userinput_jsonform.json"
+    },
+    {
+      "id": "npqs-apply-phyto-cert",
+      "kind": "workflow",
+      "version": "",
+      "path": "npqs/1-apply/workflow.json"
+    },
+    {
+      "id": "npqs-apply-phyto-cert",
+      "kind": "task_template",
+      "version": "",
+      "path": "npqs/1-apply/task_template.json"
+    },
+    {
+      "id": "npqs-apply-phyto-cert--status",
+      "kind": "generic_template",
+      "version": "",
+      "path": "npqs/1-apply/status_markdown.json"
+    },
+    {
+      "id": "npqs-apply-phyto-cert--status-awaiting",
+      "kind": "generic_template",
+      "version": "",
+      "path": "npqs/1-apply/status_awaiting_jsonform.json"
+    },
+    {
+      "id": "npqs-apply-phyto-cert--previous-feedback",
+      "kind": "generic_template",
+      "version": "",
+      "path": "npqs/1-apply/previous_feedback_jsonform.json"
+    }
+  ]
+}
