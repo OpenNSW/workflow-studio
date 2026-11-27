@@ -1,0 +1,11 @@
+# Fixture sources
+
+Byte-identical copies from `OpenNSW/one-trade-artifacts` at commit `8ac83a47` (`/Users/nayana/Work/one-trade-artifacts`).
+
+| Fixture | Source path | Why |
+| --- | --- | --- |
+| `npqs--npqs_docs_review--userinput_jsonform.json` | `npqs/npqs_docs_review/userinput_jsonform.json` | Prettier-clean, with inline objects |
+| `tnsw--slpa--5-container_consolidation--done_message_jsonform.json` | `tnsw/slpa/5-container_consolidation/done_message_jsonform.json` | `\u` escapes |
+| `tnsw--sltb--1-application--traderinput_jsonform.json` | `tnsw/sltb/1-application/traderinput_jsonform.json` | integer-like keys |
+| `npqs--npqs_application_review--officer_review_jsonform.json` | `npqs/npqs_application_review/officer_review_jsonform.json` | a `1.0` number |
+| `tnsw--trade--1-cha_selection--notification_email.json` | `tnsw/trade/1-cha_selection/notification_email.json` | a `generic_template` without `id` |

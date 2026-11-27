@@ -1,0 +1,3570 @@
+{
+  "id": "sltb-submit-blendsheet--user-form",
+  "title": "SLTB Blend Sheet Submission",
+  "schema": {
+    "type": "object",
+    "required": ["blendsheet_data", "cusdec_draft"],
+    "properties": {
+      "blendsheet_data": {
+        "type": "array",
+        "title": "Blend Sheets",
+        "description": "Add one entry per blend sheet. Each entry mirrors one printed SLTB Blend Sheet.",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "import_blend_sheet": {
+              "type": "object",
+              "title": "Import Blend Sheet XML",
+              "description": "Upload the blend sheet XML to fill this blend sheet automatically. Values can be corrected afterwards.",
+              "x-xml": {
+                "accept": ".xml,text/xml,application/xml",
+                "maxSize": 5242880,
+                "arrayPaths": ["BLEND_SHEET.Particulars_of_sale", "BLEND_SHEET.Particulars_of_import", "BLEND_SHEET.Particulars_of_balance"],
+                "persistDocument": false,
+                "writeBase": "parent",
+                "writeTo": [
+                  { "from": "BLEND_SHEET.Country", "to": "private_treaty_to_be_exported", "as": "string" },
+                  { "from": "BLEND_SHEET.Exporter.registration_number", "to": "exporter_registration_no", "as": "string" },
+                  { "from": "BLEND_SHEET.Exporter.TIN_number", "to": "exporter_tin", "as": "string" },
+                  { "from": "BLEND_SHEET.Blend.Blend_number", "to": "blend_no", "as": "string" },
+                  { "from": "BLEND_SHEET.Blend.Quantity_export", "to": "quantity_to_be_exported", "as": "number" },
+                  { "from": "BLEND_SHEET.Blend.Average_rate", "to": "avg_rate_per_kg", "as": "number" },
+                  { "from": "BLEND_SHEET.Blend.Blend_grade", "to": "grade_or_standard", "as": "string" },
+                  { "from": "BLEND_SHEET.Blend.Average_FOB", "to": "fob_avg", "as": "number" },
+                  { "from": "BLEND_SHEET.Blend.Blend_date", "to": "date_of_blend", "as": "date", "format": "M/d/yy" },
+                  {
+                    "from": "BLEND_SHEET.Blend.Lion_logo",
+                    "to": "lion_logo_requested",
+                    "map": { "1": "yes", "0": "no" },
+                    "default": "no"
+                  },
+                  { "from": "BLEND_SHEET.Particulars_of_sale", "to": "sales.sheet" },
+                  {
+                    "from": "BLEND_SHEET.Particulars_of_import",
+                    "to": "imported_tea.sheet",
+                    "writeTo": [
+                      { "from": "Import_number", "to": "permit_no", "as": "string" },
+                      { "from": "Import_date", "to": "date", "as": "string" },
+                      { "from": "ID_mark", "to": "identification_mark", "as": "string" },
+                      { "from": "Import_grade", "to": "grade", "as": "string" },
+                      { "from": "CIF_price", "to": "cif_price" },
+                      { "from": "Import_quantity", "to": "import_quantity" },
+                      { "from": "Import_value", "to": "value" }
+                    ]
+                  },
+                  {
+                    "from": "BLEND_SHEET.Particulars_of_balance",
+                    "to": "blend_balances.sheet",
+                    "writeTo": [
+                      { "from": "Previous_date", "to": "date", "as": "string" },
+                      { "from": "Previous_number", "to": "blend_no", "as": "string" },
+                      { "from": "Previous_balance", "to": "blend_balance" },
+                      { "from": "Blend_gain", "to": "blend_gain" },
+                      { "from": "Previous_Average", "to": "blend_avg_per_kg" }
+                    ]
+                  },
+                  { "from": "BLEND_SHEET.Sample.Remarks", "to": "remarks", "as": "string", "default": "" },
+                  { "from": "BLEND_SHEET.Sample.Sample_date", "to": "sample_rediness_date", "as": "date", "format": "M/d/yy" },
+                  { "from": "BLEND_SHEET.Sample.Sample_Warehouse", "to": "warehouse_address", "as": "string" },
+                  { "from": "BLEND_SHEET.Total.Blend_gain", "to": "blend_gain_determined", "as": "number" },
+                  { "from": "BLEND_SHEET.Total.Flavor", "to": "flavors", "as": "number" },
+                  { "from": "BLEND_SHEET.Total.Average_value", "to": "avg_value_per_kg", "as": "number" },
+                  { "from": "BLEND_SHEET.Total.Ship_import", "to": "quantity_to_be_shipped_imported", "as": "number" },
+                  { "from": "BLEND_SHEET.Total.Ship_local", "to": "quantity_to_be_shipped_local", "as": "number" }
+                ]
+              }
+            },
+            "export_blend_sheet": {
+              "type": "object",
+              "title": "Download Blend Sheet XML",
+              "description": "Download this blend sheet as XML, to import it again later.",
+              "x-xml-export": {
+                "rootElement": "BLEND_SHEET",
+                "declaration": {
+                  "standalone": "no"
+                },
+                "fileName": "{blend_no}.xml",
+                "writeBase": "parent",
+                "writeTo": [
+                  {
+                    "from": "blendsheet_no",
+                    "to": "@_id",
+                    "default": 0
+                  },
+                  {
+                    "to": "Blend_type",
+                    "formula": "\"\""
+                  },
+                  {
+                    "from": "private_treaty_to_be_exported",
+                    "to": "Country",
+                    "default": null
+                  },
+                  {
+                    "from": "exporter_registration_no",
+                    "to": "Exporter.registration_number",
+                    "default": null
+                  },
+                  {
+                    "from": "exporter_tin",
+                    "to": "Exporter.TIN_number",
+                    "default": null
+                  },
+                  {
+                    "to": "Exporter.Details.null",
+                    "formula": "\"\""
+                  },
+                  {
+                    "to": "CUSDEC_info.CUSDEC_office",
+                    "inputs": {
+                      "cusdec_ref": "cusdec_number"
+                    },
+                    "formula": "LEFT(cusdec_ref,FIND(\" \",cusdec_ref)-1)",
+                    "default": null
+                  },
+                  {
+                    "to": "CUSDEC_info.CUSDEC_serial",
+                    "inputs": {
+                      "cusdec_ref": "cusdec_number"
+                    },
+                    "formula": "MID(cusdec_ref,FIND(\"|\",SUBSTITUTE(cusdec_ref,\" \",\"|\",2))+1,FIND(\"|\",SUBSTITUTE(cusdec_ref,\" \",\"|\",3))-FIND(\"|\",SUBSTITUTE(cusdec_ref,\" \",\"|\",2))-1)",
+                    "default": null
+                  },
+                  {
+                    "to": "CUSDEC_info.CUSDEC_number",
+                    "inputs": {
+                      "cusdec_ref": "cusdec_number"
+                    },
+                    "formula": "MID(cusdec_ref,FIND(\"|\",SUBSTITUTE(cusdec_ref,\" \",\"|\",3))+1,LEN(cusdec_ref))",
+                    "default": null
+                  },
+                  {
+                    "to": "CUSDEC_info.CUSDEC_date",
+                    "formula": "\"\""
+                  },
+                  {
+                    "to": "CUSDEC_info.CUSDEC_year",
+                    "inputs": {
+                      "cusdec_ref": "cusdec_number"
+                    },
+                    "formula": "MID(cusdec_ref,FIND(\" \",cusdec_ref)+1,FIND(\"|\",SUBSTITUTE(cusdec_ref,\" \",\"|\",2))-FIND(\" \",cusdec_ref)-1)",
+                    "default": null
+                  },
+                  {
+                    "from": "blend_no",
+                    "to": "Blend.Blend_number",
+                    "default": null
+                  },
+                  {
+                    "from": "avg_rate_per_kg",
+                    "to": "Blend.Average_rate",
+                    "default": null
+                  },
+                  {
+                    "from": "fob_avg",
+                    "to": "Blend.Average_FOB",
+                    "default": null
+                  },
+                  {
+                    "from": "lion_logo_requested",
+                    "to": "Blend.Lion_logo",
+                    "map": {
+                      "yes": "1",
+                      "no": "0"
+                    },
+                    "default": "0"
+                  },
+                  {
+                    "from": "quantity_to_be_exported",
+                    "to": "Blend.Quantity_export",
+                    "default": null
+                  },
+                  {
+                    "from": "grade_or_standard",
+                    "to": "Blend.Blend_grade",
+                    "default": null
+                  },
+                  {
+                    "from": "date_of_blend",
+                    "to": "Blend.Blend_date",
+                    "as": "date",
+                    "format": "M/d/yy",
+                    "default": null
+                  },
+                  {
+                    "from": "sales.sheet",
+                    "to": "Particulars_of_sale",
+                    "writeTo": [
+                      {
+                        "from": "Sale_date",
+                        "to": "Sale_date"
+                      },
+                      {
+                        "from": "Sale_code",
+                        "to": "Sale_code"
+                      },
+                      {
+                        "from": "BR_code",
+                        "to": "BR_code"
+                      },
+                      {
+                        "from": "LOT_number",
+                        "to": "LOT_number"
+                      },
+                      {
+                        "from": "Invoice_number",
+                        "to": "Invoice_number"
+                      },
+                      {
+                        "inputs": {
+                          "garden_mark": "Garden_mark"
+                        },
+                        "formula": "TRIM(garden_mark)",
+                        "to": "Garden_mark"
+                      },
+                      {
+                        "from": "Sale_grade",
+                        "to": "Sale_grade"
+                      },
+                      {
+                        "from": "Sale_rate",
+                        "to": "Sale_rate"
+                      },
+                      {
+                        "from": "Sale_quantity",
+                        "to": "Sale_quantity"
+                      },
+                      {
+                        "from": "Sale_value",
+                        "to": "Sale_value"
+                      }
+                    ]
+                  },
+                  {
+                    "inputs": {
+                      "sales_value": "sales.derivations.total_sales_value.value",
+                      "sales_quantity": "sales.derivations.total_sales_quantity.value"
+                    },
+                    "formula": "sales_value / sales_quantity",
+                    "to": "Sale_Sum.Sale_total.SaleTotal_average",
+                    "default": {
+                      "null": null
+                    }
+                  },
+                  {
+                    "from": "sales.derivations.total_sales_quantity.value",
+                    "to": "Sale_Sum.Sale_total.SaleTotal_quantity",
+                    "default": {
+                      "null": null
+                    }
+                  },
+                  {
+                    "from": "sales.derivations.total_sales_value.value",
+                    "to": "Sale_Sum.Sale_total.SaleTotal_value",
+                    "default": {
+                      "null": null
+                    }
+                  },
+                  {
+                    "from": "imported_tea.sheet",
+                    "to": "Particulars_of_import",
+                    "writeTo": [
+                      {
+                        "from": "permit_no",
+                        "to": "Import_number"
+                      },
+                      {
+                        "from": "date",
+                        "to": "Import_date"
+                      },
+                      {
+                        "from": "identification_mark",
+                        "to": "ID_mark"
+                      },
+                      {
+                        "from": "grade",
+                        "to": "Import_grade"
+                      },
+                      {
+                        "from": "cif_price",
+                        "to": "CIF_price"
+                      },
+                      {
+                        "from": "import_quantity",
+                        "to": "Import_quantity"
+                      },
+                      {
+                        "from": "value",
+                        "to": "Import_value"
+                      }
+                    ]
+                  },
+                  {
+                    "to": "Import_total",
+                    "formula": "\"\""
+                  },
+                  {
+                    "from": "blend_balances.sheet",
+                    "to": "Particulars_of_balance",
+                    "writeTo": [
+                      {
+                        "from": "date",
+                        "to": "Previous_date"
+                      },
+                      {
+                        "from": "blend_no",
+                        "to": "Previous_number"
+                      },
+                      {
+                        "from": "blend_balance",
+                        "to": "Previous_balance"
+                      },
+                      {
+                        "from": "blend_gain",
+                        "to": "Blend_gain"
+                      },
+                      {
+                        "from": "blend_avg_per_kg",
+                        "to": "Previous_Average"
+                      }
+                    ]
+                  },
+                  {
+                    "from": "total_blend_balances_and_gain",
+                    "to": "balance_total.Previous_total",
+                    "default": {
+                      "null": null
+                    }
+                  },
+                  {
+                    "from": "sample_rediness_date",
+                    "to": "Sample.Sample_date",
+                    "as": "date",
+                    "format": "M/d/yy",
+                    "default": null
+                  },
+                  {
+                    "from": "warehouse_address",
+                    "to": "Sample.Sample_Warehouse",
+                    "default": null
+                  },
+                  {
+                    "from": "remarks",
+                    "to": "Sample.Remarks",
+                    "default": {
+                      "null": null
+                    }
+                  },
+                  {
+                    "from": "blend_gain_determined",
+                    "to": "Total.Blend_gain",
+                    "default": {
+                      "null": null
+                    }
+                  },
+                  {
+                    "from": "flavors",
+                    "to": "Total.Flavor",
+                    "default": {
+                      "null": null
+                    }
+                  },
+                  {
+                    "from": "total",
+                    "to": "Total.Total",
+                    "default": null
+                  },
+                  {
+                    "from": "avg_value_per_kg",
+                    "to": "Total.Average_value",
+                    "default": null
+                  },
+                  {
+                    "from": "quantity_to_be_shipped_imported",
+                    "to": "Total.Ship_import",
+                    "default": {
+                      "null": null
+                    }
+                  },
+                  {
+                    "from": "quantity_to_be_shipped_local",
+                    "to": "Total.Ship_local",
+                    "default": {
+                      "null": null
+                    }
+                  },
+                  {
+                    "from": "blend_balance",
+                    "to": "Total.Blend_balance",
+                    "default": null
+                  }
+                ]
+              }
+            },
+            "form": {
+              "type": "string",
+              "title": "Form",
+              "description": "Printed top-right of the blend sheet. Not carried by the XML — select manually.",
+              "oneOf": [
+                { "const": "100_local", "title": "100% LOCAL" },
+                { "const": "local_and_imported", "title": "LOCAL+IMPORTED" },
+                { "const": "imported", "title": "IMPORTED" }
+              ]
+            },
+            "blendsheet_no": {
+              "type": "string",
+              "title": "Blend Sheet No.",
+              "description": "Assigned when the application is submitted.",
+              "readOnly": true,
+              "example": "2026/00001"
+            },
+            "exporter_registration_no": {
+              "type": "string",
+              "title": "Exporter Reg. No.",
+              "description": "SLTB exporter registration number as printed on the blend sheet.",
+              "example": "R/473"
+            },
+            "exporter_tin": {
+              "type": "string",
+              "title": "Exporter TIN No.",
+              "description": "Should be automatically fetched",
+              "example": "900000000004"
+            },
+            "private_treaty_to_be_exported": {
+              "type": "string",
+              "title": "To Be Exported To",
+              "description": "Destination country named in the blend sheet declaration.",
+              "example": "Jordan"
+            },
+            "cusdec_number": {
+              "type": "string",
+              "title": "CUSDEC Reg No.",
+              "description": "Filled in by TNSW when you submit: the consignment's CusDec, as office, year, serial and registration number.",
+              "readOnly": true,
+              "example": "TNSW 2026 E 90000001"
+            },
+            "blend_no": {
+              "type": "string",
+              "title": "Blend No.",
+              "example": "26/1386"
+            },
+            "quantity_to_be_exported": {
+              "type": "number",
+              "title": "Quantity to be Exported (KGs)",
+              "exclusiveMinimum": 0,
+              "example": 16128
+            },
+            "avg_rate_per_kg": {
+              "type": "number",
+              "title": "Avg Rate Per KG",
+              "example": 1054.56
+            },
+            "grade_or_standard": {
+              "type": "string",
+              "title": "Grade/Standard",
+              "description": "Blend grade as declared, e.g. BOPF, BOP, PF1, FGS1, PF.",
+              "example": "BOPF"
+            },
+            "fob_avg": {
+              "type": "number",
+              "title": "FOB Avg",
+              "example": 2359
+            },
+            "date_of_blend": {
+              "type": "string",
+              "format": "date",
+              "title": "Date of Blend",
+              "example": "2026-07-23"
+            },
+            "lion_logo_requested": {
+              "type": "string",
+              "title": "Logo Lion",
+              "description": "Select 'Yes' if this blend sheet requires SLTB Lion Logo certification.",
+              "oneOf": [
+                { "const": "no", "title": "No — Lion Logo not required" },
+                { "const": "yes", "title": "Yes — Apply for Lion Logo (USED)" }
+              ]
+            },
+            "sales": {
+              "type": "object",
+              "title": "PARTICULAR OF SALE",
+              "description": "Please upload the official sale sheet containing the detailed blend analysis (.xlsx, .xls, .csv)",
+              "x-spreadsheet": {
+                "accept": ".xlsx,.xls,.csv",
+                "maxSize": 10485760,
+                "persistSheet": true,
+                "columnHeader": true,
+                "columns": [
+                  { "id": "Sale_date", "label": "DATE OF SALE" },
+                  { "id": "Sale_code", "label": "SALE CODE" },
+                  { "id": "BR_code", "label": "BR CODE" },
+                  { "id": "LOT_number", "label": "LOT NO" },
+                  { "id": "Invoice_number", "label": "INV NO" },
+                  { "id": "Garden_mark", "label": "GARDEN MARKET" },
+                  { "id": "Sale_grade", "label": "GRADE" },
+                  { "id": "Sale_rate", "label": "RATE PER KG" },
+                  { "id": "Sale_quantity", "label": "QUANTITY IN KG" },
+                  { "id": "Sale_value", "label": "TOTAL VALUE" }
+                ]
+              },
+              "x-evaluate": [
+                {
+                  "id": "average_value_per_kg",
+                  "label": "Average Value Per KG (Total Value ÷ Total Quantity)",
+                  "expression": "=ROUND(SUM(J2:J10000)/SUM(I2:I10000), 2)"
+                },
+                { "id": "total_sales_quantity", "label": "Total Sales Quantity (KG)", "expression": "=SUM(I2:I10000)" },
+                { "id": "total_sales_value", "label": "Total Sales Value (LKR)", "expression": "=SUM(J2:J10000)" }
+              ],
+              "properties": {
+                "sheet": { "type": "array" },
+                "derivations": { "type": "object" }
+              }
+            },
+            "imported_tea": {
+              "type": "object",
+              "title": "PARTICULAR OF IMPORTED TEA",
+              "description": "Please upload the official import sheet containing the detailed import analysis (.xlsx, .xls, .csv)",
+              "x-spreadsheet": {
+                "accept": ".xlsx,.xls,.csv",
+                "maxSize": 10485760,
+                "persistSheet": true,
+                "columnHeader": true,
+                "columns": [
+                  { "id": "permit_no", "label": "PERMIT NO" },
+                  { "id": "date", "label": "DATE OF IMPORTATION" },
+                  { "id": "identification_mark", "label": "IDENTIFICATION MARK" },
+                  { "id": "grade", "label": "GRADE" },
+                  { "id": "cif_price", "label": "CIF PRICE PER KG" },
+                  { "id": "import_quantity", "label": "QUANTITY USED IN KG" },
+                  { "id": "value", "label": "VALUE" }
+
+                ]
+              },
+              "x-evaluate": [
+                { "id": "total_import_quantity", "label": "Total Import Quantity (KG)", "expression": "=SUM(F2:F10000)" },
+                { "id": "total_import_value", "label": "Total Import Value (LKR)", "expression": "=SUM(G2:G10000)" }
+              ],
+              "properties": {
+                "sheet": { "type": "array" },
+                "derivations": { "type": "object" }
+              }
+            },
+            "blend_balances": {
+              "type": "object",
+              "title": "PARTICULARS OF BLEND BALANCES USED (IF APPLICABLE)",
+              "description": "Please upload the official blend balances sheet containing the detailed blend analysis (.xlsx, .xls, .csv)",
+              "x-spreadsheet": {
+                "accept": ".xlsx,.xls,.csv",
+                "maxSize": 10485760,
+                "persistSheet": true,
+                "columnHeader": true,
+                "columns": [
+                  { "id": "date", "label": "DATE OF BLEND" },
+                  { "id": "blend_no", "label": "BLEND NO" },
+                  { "id": "blend_balance", "label": "BLEND BALANCE" },
+                  { "id": "blend_gain", "label": "BLEND GAIN" },
+                  { "id": "blend_avg_per_kg", "label": "BLEND AVG PER KG" }
+                ]
+              },
+              "x-evaluate": [
+                { "id": "total_blend_balances", "label": "Total Blend Balances (KG)", "expression": "=SUM(C2:C10000)" },
+                { "id": "total_blend_gain", "label": "Total Blend Gain (KG)", "expression": "=SUM(D2:D10000)" }
+              ],
+              "properties": {
+                "sheet": { "type": "array" },
+                "derivations": { "type": "object" }
+              }
+            },
+            "total_blend_balances_and_gain": {
+              "type": "number",
+              "title": "Total (Blend Balances & Gain) (KG)",
+              "description": "Total Blend Balances and Gain = Total Blend Balances + Total Blend Gain",
+              "x-computed": {
+                "inputs": {
+                  "blend_balances": {
+                    "path": "blend_balances.derivations.total_blend_balances.value",
+                    "default": 0
+                  },
+                  "blend_gain": {
+                    "path": "blend_balances.derivations.total_blend_gain.value",
+                    "default": 0
+                  }
+                },
+                "formula": "blend_balances + blend_gain",
+                "decimals": 4
+              }
+            },
+            "remarks": {
+              "type": "string",
+              "title": "Remarks",
+              "description": "Add your preferred pickup time here if SLTB collects the sample (e.g. Pickup 09:00 AM - 12:00 PM). Filled from the blend sheet XML when one is imported; otherwise enter manually.",
+              "example": "This is a sample remark for the blend sheet."
+            },
+            "sample_rediness_date": {
+              "type": "string",
+              "format": "date",
+              "title": "Sample Date (Suggested Pickup)",
+              "description": "The date the sample is ready, and the day you suggest for a Tea Inspector to draw it at the warehouse if SLTB collects it. Filled from the blend sheet XML when one is imported; otherwise enter manually.",
+              "example": "2026-07-24"
+            },
+            "warehouse_address": {
+              "type": "string",
+              "title": "Warehouse Address",
+              "description": "Where a Tea Inspector draws the sample if SLTB collects it from your warehouse. Filled from the blend sheet XML when one is imported; otherwise enter manually.",
+              "example": "Quick Tea (Pvt) Ltd, 119, 119/1 Attampolawatte, Mabole, Wattala"
+            },
+            "blend_gain_determined": {
+              "type": "number",
+              "title": "Blend Gain Determined (KG)",
+              "description": "Filled from the blend sheet XML when one is imported; otherwise enter manually.",
+              "example": 0
+            },
+            "flavors": {
+              "type": "number",
+              "title": "Flavors (KG)",
+              "description": "Filled from the blend sheet XML when one is imported; otherwise enter manually.",
+              "example": 0
+            },
+            "total": {
+              "type": "number",
+              "title": "Total (KG)",
+              "description": "Total Quantity = Total Sales + Total Imported + Total Blend Balances and Gain",
+              "x-computed": {
+                "inputs": {
+                  "sales_quantity": {
+                    "path": "sales.derivations.total_sales_quantity.value",
+                    "default": 0
+                  },
+                  "imported_quantity": {
+                    "path": "imported_tea.derivations.total_import_quantity.value",
+                    "default": 0
+                  },
+                  "total_blend_balances_and_gain": {
+                    "path": "total_blend_balances_and_gain",
+                    "default": 0
+                  }
+                },
+                "formula": "sales_quantity + imported_quantity + total_blend_balances_and_gain",
+                "decimals": 4
+              }
+            },
+            "avg_value_per_kg": {
+              "type": "number",
+              "title": "Avg Value Per KG",
+              "description": "Declared average value per KG as printed in the blend sheet footer. May differ from the value-weighted average derived from the sale table.",
+              "example": 1054.56
+            },
+            "quantity_to_be_shipped_imported": {
+              "type": "number",
+              "title": "Quantity to be Shipped — Imported (KG)",
+              "description": "Filled from the blend sheet XML when one is imported; otherwise enter manually.",
+              "example": 0
+            },
+            "quantity_to_be_shipped_local": {
+              "type": "number",
+              "title": "Quantity to be Shipped — Local (KG)",
+              "description": "Filled from the blend sheet XML when one is imported; otherwise enter manually.",
+              "example": 16128
+            },
+            "blend_balance": {
+              "type": "number",
+              "title": "Blend Balance C/F (KG)",
+              "description": "Blend Balance = Total Quantity - Quantity to be Exported",
+              "x-computed": {
+                "inputs": {
+                  "total_quantity": {
+                    "path": "total",
+                    "default": 0
+                  },
+                  "quantity_to_be_exported": {
+                    "path": "quantity_to_be_exported",
+                    "default": 0
+                  }
+                },
+                "formula": "total_quantity - quantity_to_be_exported",
+                "decimals": 4
+              }
+            }
+          },
+          "required": [
+            "exporter_registration_no",
+            "exporter_tin",
+            "form",
+            "blend_no",
+            "quantity_to_be_exported",
+            "avg_rate_per_kg",
+            "grade_or_standard",
+            "fob_avg",
+            "date_of_blend",
+            "lion_logo_requested",
+            "sample_rediness_date",
+            "warehouse_address",
+            "total_blend_balances_and_gain",
+            "total",
+            "blend_balance"
+          ]
+        }
+      },
+      "cusdec_draft": {
+        "type": "object",
+        "title": "CusDec",
+        "description": "The draft CusDec for this application. Import a CusDec XML to fill it in, or enter it by hand. The SLTB officer reviews it together with the blend sheets.",
+        "required": [
+          "identification",
+          "traders",
+          "generalInfo",
+          "transport",
+          "financial",
+          "valuation",
+          "packages",
+          "items"
+        ],
+        "properties": {
+          "import_cusdec_xml": {
+            "type": "object",
+            "title": "Import CusDec XML",
+            "description": "Upload the ASYCUDA CusDec XML to fill this declaration automatically, including declaration items. Also accepts a file from Download CusDec XML, which carries every field of this form except the scanned documents. From an ASYCUDA file, exporter name and address, consignee address and country, remittance, commercial description line 2 and supporting document references still need manual entry. Values can be corrected afterwards.",
+            "x-xml": {
+              "accept": ".xml,text/xml,application/xml",
+              "maxSize": 5242880,
+              "arrayPaths": [
+                "ASYCUDA.Item",
+                "ASYCUDA.Item.Tarification.Supplementary_unit",
+                "ASYCUDA.NSW.Supporting_documents.Document"
+              ],
+              "persistDocument": false,
+              "writeBase": "parent",
+              "writeTo": [
+                {
+                  "from": "ASYCUDA.Identification.Office_segment.Customs_clearance_office_code",
+                  "to": "identification.officeCode",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Identification.Type.Type_of_declaration",
+                  "to": "identification.declarationType",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Identification.Type.Declaration_gen_procedure_code",
+                  "to": "identification.generalProcedureCode",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Identification.Manifest_reference_number",
+                  "to": "identification.manifestRegNumber",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Identification.Registration.Date",
+                  "to": "identification.registrationDate",
+                  "as": "date",
+                  "format": "M/d/yy"
+                },
+                {
+                  "from": "ASYCUDA.Declarant.Declarant_code",
+                  "to": "traders.declarant.code",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.General_information.Country.Country_first_destination",
+                  "to": "generalInfo.countryOfFirstDestination",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.General_information.Country.Export.Export_country_code",
+                  "to": "generalInfo.exportCountryCode",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.General_information.Country.Destination.Destination_country_code",
+                  "to": "generalInfo.destinationCountryCode",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.General_information.CAP",
+                  "to": "containerCount",
+                  "as": "number"
+                },
+                {
+                  "from": "ASYCUDA.Transport.Means_of_transport.Departure_arrival_information.Identity",
+                  "to": "transport.vesselName",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Transport.Means_of_transport.Departure_arrival_information.Nationality",
+                  "to": "transport.transportNationality",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Transport.Means_of_transport.Border_information.Identity",
+                  "to": "transport.voyageNo",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Transport.Means_of_transport.Border_information.Nationality",
+                  "to": "transport.voyageNationality",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Transport.Means_of_transport.Border_information.Mode",
+                  "to": "transport.modeOfTransport",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Transport.Container_flag",
+                  "to": "transport.containerized",
+                  "as": "boolean"
+                },
+                {
+                  "from": "ASYCUDA.Transport.Delivery_terms.Code",
+                  "to": "transport.deliveryTermsCode",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Transport.Delivery_terms.Place",
+                  "to": "transport.deliveryTermsPlace",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Transport.Border_office.Code",
+                  "to": "transport.borderOfficeCode",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Transport.Place_of_loading.Code",
+                  "to": "transport.placeOfDischargeCode",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Transport.Location_of_goods",
+                  "to": "transport.locationOfGoods",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Warehouse.Identification",
+                  "to": "transport.warehouseCode",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Warehouse.Delay",
+                  "to": "transport.warehouseDelay",
+                  "as": "number"
+                },
+                {
+                  "from": "ASYCUDA.Financial.Deffered_payment_reference",
+                  "to": "financial.deferredPayment",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Financial.Bank.Code",
+                  "to": "financial.bankCode",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Financial.Bank.Reference",
+                  "to": "financial.bankReference",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Financial.Terms.Code",
+                  "to": "financial.paymentTermsCode",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Valuation.Gs_Invoice.Amount_foreign_currency",
+                  "to": "valuation.totalAmountInvoiced.amount",
+                  "as": "number"
+                },
+                {
+                  "from": "ASYCUDA.Valuation.Gs_Invoice.Currency_code",
+                  "to": "valuation.totalAmountInvoiced.currencyCode",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Valuation.Gs_external_freight.Amount_foreign_currency",
+                  "to": "valuation.externalFreight.amount",
+                  "as": "number"
+                },
+                {
+                  "from": "ASYCUDA.Valuation.Gs_external_freight.Currency_code",
+                  "to": "valuation.externalFreight.currencyCode",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Valuation.Gs_insurance.Amount_foreign_currency",
+                  "to": "valuation.insurance.amount",
+                  "as": "number"
+                },
+                {
+                  "from": "ASYCUDA.Valuation.Gs_insurance.Currency_code",
+                  "to": "valuation.insurance.currencyCode",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Valuation.Gs_other_cost.Amount_foreign_currency",
+                  "to": "valuation.otherCosts.amount",
+                  "as": "number"
+                },
+                {
+                  "from": "ASYCUDA.Valuation.Gs_other_cost.Currency_code",
+                  "to": "valuation.otherCosts.currencyCode",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Valuation.Gs_internal_freight.Amount_foreign_currency",
+                  "to": "valuation.internalFreight.amount",
+                  "as": "number"
+                },
+                {
+                  "from": "ASYCUDA.Valuation.Gs_internal_freight.Currency_code",
+                  "to": "valuation.internalFreight.currencyCode",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Valuation.Gs_deduction.Amount_foreign_currency",
+                  "to": "valuation.deductions.amount",
+                  "as": "number"
+                },
+                {
+                  "from": "ASYCUDA.Valuation.Gs_deduction.Currency_code",
+                  "to": "valuation.deductions.currencyCode",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Property.Nbers.Total_number_of_packages",
+                  "to": "packages.totalPackages",
+                  "as": "number"
+                },
+                {
+                  "from": "ASYCUDA.NSW.Declaration_mode",
+                  "to": "identification.declarationMode",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Traders.Exporter.Exporter_code",
+                  "to": "traders.exporter.code",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Traders.Exporter.Exporter_name",
+                  "to": "traders.exporter.name",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.NSW.Exporter.Address",
+                  "to": "traders.exporter.address",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.NSW.Exporter.Country_code",
+                  "to": "traders.exporter.countryCode",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Traders.Consignee.Consignee_name",
+                  "to": "traders.consignee.name",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.NSW.Consignee.Address",
+                  "to": "traders.consignee.address",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.NSW.Consignee.Country_code",
+                  "to": "traders.consignee.countryCode",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.NSW.Remittance.Amount",
+                  "to": "financial.remittanceAmount",
+                  "as": "number"
+                },
+                {
+                  "from": "ASYCUDA.NSW.Remittance.Currency_code",
+                  "to": "financial.remittanceCurrencyCode",
+                  "as": "string"
+                },
+                {
+                  "from": "ASYCUDA.Item",
+                  "to": "items",
+                  "writeTo": [
+                    {
+                      "from": "Packages.Number_of_packages",
+                      "to": "packages.quantity",
+                      "as": "number"
+                    },
+                    {
+                      "from": "Packages.Kind_of_packages_code",
+                      "to": "packages.kindCode",
+                      "as": "string"
+                    },
+                    {
+                      "from": "Packages.Marks1_of_packages",
+                      "to": "marksAndNumbers",
+                      "as": "string"
+                    },
+                    {
+                      "to": "marksAndNumbers",
+                      "inputs": {
+                        "marks_one": "Packages.Marks1_of_packages",
+                        "marks_two": "Packages.Marks2_of_packages"
+                      },
+                      "formula": "CONCATENATE(marks_one,\" | \",marks_two)"
+                    },
+                    {
+                      "to": "tarification.hsCode",
+                      "inputs": {
+                        "hs_code": "Tarification.HScode.Commodity_code"
+                      },
+                      "formula": "CONCATENATE(hs_code,\"00\")",
+                      "as": "string"
+                    },
+                    {
+                      "to": "tarification.hsCode",
+                      "inputs": {
+                        "hs_code": "Tarification.HScode.Commodity_code",
+                        "hs_precision": "Tarification.HScode.Precision_1"
+                      },
+                      "formula": "CONCATENATE(hs_code,hs_precision)",
+                      "as": "string"
+                    },
+                    {
+                      "from": "Tarification.Preference_code",
+                      "to": "tarification.preferenceCode",
+                      "as": "string"
+                    },
+                    {
+                      "from": "Tarification.Extended_customs_procedure",
+                      "to": "tarification.extendedProcedureCode",
+                      "as": "string"
+                    },
+                    {
+                      "from": "Tarification.National_customs_procedure",
+                      "to": "tarification.nationalProcedureCode",
+                      "as": "string"
+                    },
+                    {
+                      "from": "Tarification.Supplementary_unit.0.Suppplementary_unit_code",
+                      "to": "tarification.supplementaryUnit.code",
+                      "as": "string"
+                    },
+                    {
+                      "from": "Tarification.Supplementary_unit.0.Suppplementary_unit_quantity",
+                      "to": "tarification.supplementaryUnit.quantity",
+                      "as": "number"
+                    },
+                    {
+                      "from": "Goods_description.Country_of_origin_code",
+                      "to": "goodsDescription.originCountryCode",
+                      "as": "string"
+                    },
+                    {
+                      "from": "Goods_description.Description_of_goods",
+                      "to": "goodsDescription.description",
+                      "as": "string"
+                    },
+                    {
+                      "from": "Goods_description.Commercial_Description",
+                      "to": "goodsDescription.commercialDescription",
+                      "as": "string"
+                    },
+                    {
+                      "from": "NSW.Commercial_description_2",
+                      "to": "goodsDescription.commercialDescription1",
+                      "as": "string"
+                    },
+                    {
+                      "from": "Valuation_item.Weight_itm.Gross_weight_itm",
+                      "to": "valuation.grossWeight",
+                      "as": "number"
+                    },
+                    {
+                      "from": "Valuation_item.Weight_itm.Net_weight_itm",
+                      "to": "valuation.netWeight",
+                      "as": "number"
+                    },
+                    {
+                      "from": "Valuation_item.Item_Invoice.Amount_foreign_currency",
+                      "to": "valuation.invoiceAmount.amount",
+                      "as": "number"
+                    },
+                    {
+                      "from": "Valuation_item.Item_Invoice.Currency_code",
+                      "to": "valuation.invoiceAmount.currencyCode",
+                      "as": "string"
+                    }
+                  ]
+                },
+                {
+                  "from": "ASYCUDA.NSW.Supporting_documents.Document",
+                  "to": "supportingDocuments.metaDocuments",
+                  "writeTo": [
+                    {
+                      "from": "Item_number",
+                      "to": "itemSequence",
+                      "as": "string"
+                    },
+                    {
+                      "from": "Code",
+                      "to": "documentCode",
+                      "as": "string"
+                    },
+                    {
+                      "from": "Reference",
+                      "to": "documentId",
+                      "as": "string"
+                    },
+                    {
+                      "from": "Date",
+                      "to": "dateAsString",
+                      "as": "string"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "export_cusdec_xml": {
+            "type": "object",
+            "title": "Download CusDec XML",
+            "description": "Download this declaration as XML, including the fields entered by hand, to import it again later.",
+            "x-xml-export": {
+              "rootElement": "ASYCUDA",
+              "declaration": {
+                "standalone": "no"
+              },
+              "fileName": "cusdec-{today(yyyyMMdd)}.xml",
+              "writeTo": [
+                {
+                  "from": "items.length",
+                  "to": "Property.Nbers.Total_number_of_items",
+                  "as": "number"
+                },
+                {
+                  "from": "packages.totalPackages",
+                  "to": "Property.Nbers.Total_number_of_packages",
+                  "as": "number"
+                },
+                {
+                  "from": "identification.officeCode",
+                  "to": "Identification.Office_segment.Customs_clearance_office_code",
+                  "as": "string"
+                },
+                {
+                  "from": "identification.declarationType",
+                  "to": "Identification.Type.Type_of_declaration",
+                  "as": "string"
+                },
+                {
+                  "from": "identification.generalProcedureCode",
+                  "to": "Identification.Type.Declaration_gen_procedure_code",
+                  "as": "string"
+                },
+                {
+                  "from": "identification.manifestRegNumber",
+                  "to": "Identification.Manifest_reference_number",
+                  "as": "string"
+                },
+                {
+                  "from": "identification.registrationNumber",
+                  "to": "Identification.Registration.Number",
+                  "as": "string"
+                },
+                {
+                  "from": "identification.registrationDate",
+                  "to": "Identification.Registration.Date",
+                  "as": "date",
+                  "format": "M/d/yy"
+                },
+                {
+                  "from": "traders.exporter.code",
+                  "to": "Traders.Exporter.Exporter_code",
+                  "as": "string"
+                },
+                {
+                  "from": "traders.exporter.name",
+                  "to": "Traders.Exporter.Exporter_name",
+                  "as": "string"
+                },
+                {
+                  "from": "traders.consignee.name",
+                  "to": "Traders.Consignee.Consignee_name",
+                  "as": "string"
+                },
+                {
+                  "from": "traders.declarant.code",
+                  "to": "Declarant.Declarant_code",
+                  "as": "string"
+                },
+                {
+                  "from": "generalInfo.countryOfFirstDestination",
+                  "to": "General_information.Country.Country_first_destination",
+                  "as": "string"
+                },
+                {
+                  "from": "generalInfo.exportCountryCode",
+                  "to": "General_information.Country.Export.Export_country_code",
+                  "as": "string"
+                },
+                {
+                  "from": "generalInfo.destinationCountryCode",
+                  "to": "General_information.Country.Destination.Destination_country_code",
+                  "as": "string"
+                },
+                {
+                  "from": "generalInfo.destinationCountryCode",
+                  "to": "General_information.Country.Destination.Destination_country_name",
+                  "as": "string",
+                  "map": {
+                    "AE": "United Arab Emirates",
+                    "AG": "Antigua and Barbuda",
+                    "AM": "Armenia",
+                    "AO": "Angola",
+                    "AR": "Argentina",
+                    "AZ": "Azerbaijan",
+                    "BF": "Burkina Faso",
+                    "BJ": "Benin",
+                    "BM": "Bermuda",
+                    "BR": "Brazil",
+                    "BT": "Bhutan",
+                    "BW": "Botswana",
+                    "BZ": "Belize",
+                    "CC": "Cocos (Keeling) Islands",
+                    "CI": "Cote d'Ivoire",
+                    "CL": "Chile",
+                    "CO": "Colombia",
+                    "CU": "Cuba",
+                    "CX": "Christmas Island[Australia]",
+                    "DO": "Dominican Republic",
+                    "EC": "Ecuador",
+                    "EH": "Western Sahara",
+                    "ET": "Ethiopia",
+                    "FK": "Falkland Islands (Malvinas)",
+                    "GA": "Gabon",
+                    "GF": "French Guiana",
+                    "GL": "Greenland",
+                    "GN": "Guinea",
+                    "GQ": "Equatorial Guinea",
+                    "GU": "Guam",
+                    "GY": "Guyana",
+                    "HN": "Honduras",
+                    "HT": "Haiti",
+                    "IM": "Isle of Man",
+                    "JM": "Jamaica",
+                    "KE": "Kenya",
+                    "KH": "Cambodia",
+                    "KM": "Comoros",
+                    "LB": "Lebanon",
+                    "LC": "Saint Lucia",
+                    "LT": "Lithuania",
+                    "LV": "Latvia",
+                    "MA": "Morocco",
+                    "MD": "Republic of Moldova",
+                    "MI": "Midway Islands",
+                    "MN": "Mongolia",
+                    "MP": "Northern Mariana Islands",
+                    "MS": "Montserrat",
+                    "MW": "Malawi",
+                    "MZ": "Mozambique",
+                    "NC": "New Caledonia",
+                    "NF": "Norfolk Island",
+                    "NR": "Nauru",
+                    "NU": "Niue",
+                    "PE": "Peru",
+                    "PM": "Saint Pierre and Miquelon",
+                    "PW": "Palau",
+                    "PY": "Paraguay",
+                    "RW": "Rwanda",
+                    "SD": "Sudan",
+                    "SJ": "Svalbard and Jan Mayen Islands",
+                    "SN": "Senegal",
+                    "SR": "Suriname",
+                    "SV": "El Salvador",
+                    "SZ": "Swaziland",
+                    "TD": "Chad",
+                    "TF": "French Southern Territories",
+                    "TK": "Tokelau",
+                    "TN": "Tunisia",
+                    "TP": "East Timor",
+                    "TT": "Trinidad and Tobago",
+                    "UA": "Ukraine",
+                    "UY": "Uruguay",
+                    "VA": "Holy See (Vatican)",
+                    "VE": "Venezuela",
+                    "VI": "United States Virgin Islands",
+                    "YE": "Yemen",
+                    "BE": "Belgium",
+                    "AT": "Austria",
+                    "CZ": "Czech Republic",
+                    "LO": "Local sales",
+                    "GE": "Georgia",
+                    "ME": "MONTENEGRO",
+                    "HK": "Hong Kong",
+                    "CN": "China",
+                    "AS": "American Samoa",
+                    "PK": "Pakistan",
+                    "WS": "Samoa",
+                    "VU": "Vanuatu",
+                    "AU": "Australia",
+                    "KI": "Kiribati",
+                    "JP": "Japan",
+                    "PG": "Papua New Guinea",
+                    "TV": "Tuvalu",
+                    "US": "United States",
+                    "TH": "Thailand",
+                    "RO": "Romania",
+                    "SK": "Slovakia",
+                    "BA": "Bosnia and Herzegovina",
+                    "MK": "The former Yugoslav Rep. Macedonia",
+                    "SI": "Slovenia",
+                    "PL": "Poland",
+                    "LI": "Liechtenstein",
+                    "IN": "India",
+                    "BH": "Bahrain",
+                    "BD": "Bangladesh",
+                    "BN": "Brunei Darussalam",
+                    "CA": "Canada",
+                    "CY": "Cyprus",
+                    "DE": "Germany",
+                    "DK": "Denmark",
+                    "EG": "Egypt",
+                    "ES": "Spain",
+                    "FI": "Finland",
+                    "FR": "France",
+                    "GB": "United Kingdom",
+                    "GH": "Ghana",
+                    "GR": "Greece",
+                    "HU": "Hungary",
+                    "ID": "Indonesia",
+                    "IE": "Ireland",
+                    "IQ": "Iraq",
+                    "IR": "Iran, Islamic Republic of",
+                    "IS": "Iceland",
+                    "IT": "Italy",
+                    "JO": "Jordan",
+                    "KW": "Kuwait",
+                    "LK": "Sri Lanka",
+                    "LU": "Luxembourg",
+                    "MM": "Myanmar",
+                    "MU": "Mauritius",
+                    "MV": "Maldives",
+                    "MX": "Mexico",
+                    "MY": "Malaysia",
+                    "NG": "Nigeria",
+                    "NL": "Netherlands",
+                    "NO": "Norway",
+                    "NZ": "New Zealand",
+                    "OM": "Oman",
+                    "PH": "Philippines",
+                    "PT": "Portugal",
+                    "QA": "Qatar",
+                    "RU": "Russian Federation",
+                    "SA": "Saudi Arabia",
+                    "SC": "Seychelles",
+                    "SE": "Sweden",
+                    "SG": "Singapore",
+                    "VN": "Viet Nam",
+                    "YU": "Yugoslavia",
+                    "ZM": "Zambia",
+                    "AD": "Andorra",
+                    "AF": "Afghanistan",
+                    "AI": "Anguilla",
+                    "AL": "Albania",
+                    "AN": "Netherlands Antilles",
+                    "AQ": "Antarctica",
+                    "AW": "Aruba",
+                    "BB": "Barbados",
+                    "BI": "Burundi",
+                    "BO": "Bolivia",
+                    "BS": "Bahamas",
+                    "BV": "Bouvet Island",
+                    "BY": "Belarus",
+                    "CF": "Central African Republic",
+                    "CG": "Congo",
+                    "CK": "Cook Islands",
+                    "CM": "Cameroon",
+                    "CR": "Costa Rica",
+                    "CV": "Cape Verde",
+                    "DJ": "Djibouti",
+                    "DM": "Dominica",
+                    "DZ": "Algeria",
+                    "EE": "Estonia",
+                    "ER": "Eritrea",
+                    "FJ": "Fiji",
+                    "FM": "Micronesia, Federated States of",
+                    "FO": "Faeroe Islands",
+                    "GD": "Grenada",
+                    "GI": "Gibraltar",
+                    "GM": "Gambia",
+                    "GP": "Guadeloupe",
+                    "GT": "Guatemala",
+                    "GW": "Guinea-Bissau",
+                    "HR": "Croatia",
+                    "IL": "Israel",
+                    "IO": "British Indian Ocean Territory",
+                    "JT": "Johnston Island",
+                    "KG": "Kyrgyzstan",
+                    "KN": "Saint Kitts and Nevis",
+                    "KY": "Cayman Islands",
+                    "KZ": "Kazakstan",
+                    "LA": "Lao People's Democratic Republic",
+                    "LR": "Liberia",
+                    "LS": "Lesotho",
+                    "LY": "Libyan Arab Jamahiriya",
+                    "MC": "Monaco",
+                    "MG": "Madagascar",
+                    "MH": "Marshall Islands",
+                    "ML": "Mali",
+                    "MO": "Macau",
+                    "MQ": "Martinique",
+                    "MR": "Mauritania",
+                    "MT": "Malta",
+                    "NA": "Namibia",
+                    "NE": "Niger",
+                    "NI": "Nicaragua",
+                    "NP": "Nepal",
+                    "PA": "Panama",
+                    "PF": "French Polynesia",
+                    "PN": "Pitcairn",
+                    "PR": "Puerto Rico",
+                    "RE": "Reunion",
+                    "SB": "Solomon Islands",
+                    "SH": "Saint Helena",
+                    "SL": "Sierra Leone",
+                    "SM": "San Marino",
+                    "SO": "Somalia",
+                    "ST": "Sao Tome and Principe",
+                    "SY": "Syrian Arab Republic",
+                    "TC": "Turks and Caicos Islands",
+                    "TG": "Togo",
+                    "TJ": "Tajikistan",
+                    "TM": "Turkmenistan",
+                    "TO": "Tonga",
+                    "TR": "Turkey",
+                    "TZ": "United Republic of Tanzania",
+                    "UG": "Uganda",
+                    "UZ": "Uzbekistan",
+                    "VC": "Saint Vincent and the Grenadines",
+                    "VG": "British Virgin Islands",
+                    "WF": "Wallis and Futuna Islands",
+                    "WK": "Wake Island",
+                    "ZR": "Zaire",
+                    "CH": "Switzerland",
+                    "BG": "Bulgaria",
+                    "XX": "Any Other Country",
+                    "LM": "Localy Manufactured (Sri Lanka)",
+                    "RS": "Serbia",
+                    "TW": "Taiwan, Province of China",
+                    "ZA": "South Africa",
+                    "ZW": "Zimbabwe",
+                    "XK": "Kosovo",
+                    "YT": "Mayotte Islands",
+                    "KP": "North Korea, Democ.People's Rep. of",
+                    "KR": "South Korea, Republic of",
+                    "SX": "Sint-Maarten",
+                    "BL": "Saint Barthelemy",
+                    "PS": "State of Palestine"
+                  }
+                },
+                {
+                  "from": "containerCount",
+                  "to": "General_information.CAP",
+                  "as": "number"
+                },
+                {
+                  "from": "transport.vesselName",
+                  "to": "Transport.Means_of_transport.Departure_arrival_information.Identity",
+                  "as": "string"
+                },
+                {
+                  "from": "transport.transportNationality",
+                  "to": "Transport.Means_of_transport.Departure_arrival_information.Nationality",
+                  "as": "string"
+                },
+                {
+                  "from": "transport.voyageNo",
+                  "to": "Transport.Means_of_transport.Border_information.Identity",
+                  "as": "string"
+                },
+                {
+                  "from": "transport.voyageNationality",
+                  "to": "Transport.Means_of_transport.Border_information.Nationality",
+                  "as": "string"
+                },
+                {
+                  "from": "transport.modeOfTransport",
+                  "to": "Transport.Means_of_transport.Border_information.Mode",
+                  "as": "string"
+                },
+                {
+                  "from": "transport.containerized",
+                  "to": "Transport.Container_flag",
+                  "as": "boolean"
+                },
+                {
+                  "from": "transport.deliveryTermsCode",
+                  "to": "Transport.Delivery_terms.Code",
+                  "as": "string"
+                },
+                {
+                  "from": "transport.deliveryTermsPlace",
+                  "to": "Transport.Delivery_terms.Place",
+                  "as": "string"
+                },
+                {
+                  "from": "transport.borderOfficeCode",
+                  "to": "Transport.Border_office.Code",
+                  "as": "string"
+                },
+                {
+                  "from": "transport.placeOfDischargeCode",
+                  "to": "Transport.Place_of_loading.Code",
+                  "as": "string"
+                },
+                {
+                  "from": "transport.locationOfGoods",
+                  "to": "Transport.Location_of_goods",
+                  "as": "string"
+                },
+                {
+                  "from": "financial.bankCode",
+                  "to": "Financial.Bank.Code",
+                  "as": "string"
+                },
+                {
+                  "from": "financial.bankReference",
+                  "to": "Financial.Bank.Reference",
+                  "as": "string"
+                },
+                {
+                  "from": "financial.paymentTermsCode",
+                  "to": "Financial.Terms.Code",
+                  "as": "string"
+                },
+                {
+                  "from": "valuation.totalAmountInvoiced.amount",
+                  "to": "Financial.Total_invoice",
+                  "as": "number"
+                },
+                {
+                  "from": "financial.deferredPayment",
+                  "to": "Financial.Deffered_payment_reference",
+                  "as": "string"
+                },
+                {
+                  "from": "transport.warehouseCode",
+                  "to": "Warehouse.Identification",
+                  "as": "string"
+                },
+                {
+                  "from": "transport.warehouseDelay",
+                  "to": "Warehouse.Delay",
+                  "as": "number"
+                },
+                {
+                  "from": "valuation.totalAmountInvoiced.amount",
+                  "to": "Valuation.Gs_Invoice.Amount_foreign_currency",
+                  "as": "number"
+                },
+                {
+                  "from": "valuation.totalAmountInvoiced.currencyCode",
+                  "to": "Valuation.Gs_Invoice.Currency_code",
+                  "as": "string"
+                },
+                {
+                  "from": "valuation.externalFreight.amount",
+                  "to": "Valuation.Gs_external_freight.Amount_foreign_currency",
+                  "as": "number"
+                },
+                {
+                  "from": "valuation.externalFreight.currencyCode",
+                  "to": "Valuation.Gs_external_freight.Currency_code",
+                  "as": "string"
+                },
+                {
+                  "from": "valuation.internalFreight.amount",
+                  "to": "Valuation.Gs_internal_freight.Amount_foreign_currency",
+                  "as": "number"
+                },
+                {
+                  "from": "valuation.internalFreight.currencyCode",
+                  "to": "Valuation.Gs_internal_freight.Currency_code",
+                  "as": "string"
+                },
+                {
+                  "from": "valuation.insurance.amount",
+                  "to": "Valuation.Gs_insurance.Amount_foreign_currency",
+                  "as": "number"
+                },
+                {
+                  "from": "valuation.insurance.currencyCode",
+                  "to": "Valuation.Gs_insurance.Currency_code",
+                  "as": "string"
+                },
+                {
+                  "from": "valuation.otherCosts.amount",
+                  "to": "Valuation.Gs_other_cost.Amount_foreign_currency",
+                  "as": "number"
+                },
+                {
+                  "from": "valuation.otherCosts.currencyCode",
+                  "to": "Valuation.Gs_other_cost.Currency_code",
+                  "as": "string"
+                },
+                {
+                  "from": "valuation.deductions.amount",
+                  "to": "Valuation.Gs_deduction.Amount_foreign_currency",
+                  "as": "number"
+                },
+                {
+                  "from": "valuation.deductions.currencyCode",
+                  "to": "Valuation.Gs_deduction.Currency_code",
+                  "as": "string"
+                },
+                {
+                  "from": "items",
+                  "to": "Item",
+                  "writeTo": [
+                    {
+                      "from": "packages.quantity",
+                      "to": "Packages.Number_of_packages",
+                      "as": "number"
+                    },
+                    {
+                      "from": "marksAndNumbers",
+                      "to": "Packages.Marks1_of_packages",
+                      "as": "string"
+                    },
+                    {
+                      "from": "packages.kindCode",
+                      "to": "Packages.Kind_of_packages_code",
+                      "as": "string"
+                    },
+                    {
+                      "to": "Tarification.HScode.Commodity_code",
+                      "inputs": {
+                        "hs_code": "tarification.hsCode"
+                      },
+                      "formula": "LEFT(hs_code,8)",
+                      "as": "string"
+                    },
+                    {
+                      "to": "Tarification.HScode.Precision_1",
+                      "inputs": {
+                        "hs_code": "tarification.hsCode"
+                      },
+                      "formula": "MID(hs_code,9,2)",
+                      "as": "string"
+                    },
+                    {
+                      "from": "tarification.preferenceCode",
+                      "to": "Tarification.Preference_code",
+                      "as": "string"
+                    },
+                    {
+                      "from": "tarification.extendedProcedureCode",
+                      "to": "Tarification.Extended_customs_procedure",
+                      "as": "string"
+                    },
+                    {
+                      "from": "tarification.nationalProcedureCode",
+                      "to": "Tarification.National_customs_procedure",
+                      "as": "string"
+                    },
+                    {
+                      "from": "tarification.supplementaryUnit.code",
+                      "to": "Tarification.Supplementary_unit.Suppplementary_unit_code",
+                      "as": "string"
+                    },
+                    {
+                      "from": "tarification.supplementaryUnit.quantity",
+                      "to": "Tarification.Supplementary_unit.Suppplementary_unit_quantity",
+                      "as": "number"
+                    },
+                    {
+                      "from": "goodsDescription.originCountryCode",
+                      "to": "Goods_description.Country_of_origin_code",
+                      "as": "string"
+                    },
+                    {
+                      "from": "goodsDescription.description",
+                      "to": "Goods_description.Description_of_goods",
+                      "as": "string"
+                    },
+                    {
+                      "from": "goodsDescription.commercialDescription",
+                      "to": "Goods_description.Commercial_Description",
+                      "as": "string"
+                    },
+                    {
+                      "from": "valuation.grossWeight",
+                      "to": "Valuation_item.Weight_itm.Gross_weight_itm",
+                      "as": "number"
+                    },
+                    {
+                      "from": "valuation.netWeight",
+                      "to": "Valuation_item.Weight_itm.Net_weight_itm",
+                      "as": "number"
+                    },
+                    {
+                      "from": "valuation.invoiceAmount.amount",
+                      "to": "Valuation_item.Item_Invoice.Amount_foreign_currency",
+                      "as": "number"
+                    },
+                    {
+                      "from": "valuation.invoiceAmount.currencyCode",
+                      "to": "Valuation_item.Item_Invoice.Currency_code",
+                      "as": "string"
+                    },
+                    {
+                      "from": "goodsDescription.commercialDescription1",
+                      "to": "NSW.Commercial_description_2",
+                      "as": "string"
+                    }
+                  ]
+                },
+                {
+                  "from": "identification.declarationMode",
+                  "to": "NSW.Declaration_mode",
+                  "as": "string"
+                },
+                {
+                  "from": "traders.exporter.name",
+                  "to": "NSW.Exporter.Name",
+                  "as": "string"
+                },
+                {
+                  "from": "traders.exporter.address",
+                  "to": "NSW.Exporter.Address",
+                  "as": "string"
+                },
+                {
+                  "from": "traders.exporter.countryCode",
+                  "to": "NSW.Exporter.Country_code",
+                  "as": "string"
+                },
+                {
+                  "from": "traders.consignee.address",
+                  "to": "NSW.Consignee.Address",
+                  "as": "string"
+                },
+                {
+                  "from": "traders.consignee.countryCode",
+                  "to": "NSW.Consignee.Country_code",
+                  "as": "string"
+                },
+                {
+                  "from": "financial.remittanceAmount",
+                  "to": "NSW.Remittance.Amount",
+                  "as": "number"
+                },
+                {
+                  "from": "financial.remittanceCurrencyCode",
+                  "to": "NSW.Remittance.Currency_code",
+                  "as": "string"
+                },
+                {
+                  "from": "supportingDocuments.metaDocuments",
+                  "to": "NSW.Supporting_documents.Document",
+                  "writeTo": [
+                    {
+                      "from": "itemSequence",
+                      "to": "Item_number",
+                      "as": "string"
+                    },
+                    {
+                      "from": "documentCode",
+                      "to": "Code",
+                      "as": "string"
+                    },
+                    {
+                      "from": "documentId",
+                      "to": "Reference",
+                      "as": "string"
+                    },
+                    {
+                      "from": "dateAsString",
+                      "to": "Date",
+                      "as": "string"
+                    }
+                  ]
+                }
+              ],
+              "writeBase": "parent"
+            }
+          },
+          "containerCount": {
+            "type": "integer",
+            "title": "21. C.A.P ( Box 13 )",
+            "description": "Number of containers",
+            "minimum": 0,
+            "example": 3
+          },
+          "identification": {
+            "type": "object",
+            "title": "Identification",
+            "properties": {
+              "officeCode": {
+                "type": "string",
+                "title": "4. Customs Office ( Box A )",
+                "x-search": {
+                  "service": "static-data",
+                  "mode": "large-searchable-list",
+                  "displayTemplate": "{name} ({id})",
+                  "params": {
+                    "id": "customs-cusdec--office-codes",
+                    "version": "1"
+                  }
+                },
+                "example": "CBEX1"
+              },
+              "manifestRegNumber": {
+                "type": "string",
+                "title": "5. Manifest/Voyage Ref ( Box A )",
+                "description": "Manifest or voyage registration reference. Optional.",
+                "example": "2026/1234"
+              },
+              "registrationNumber": {
+                "type": "string",
+                "title": "CusDec Registration No.",
+                "description": "Issued by TNSW for the consignment, in place of the number ASYCUDA issues.",
+                "pattern": "^[0-9]+$",
+                "example": "90000001"
+              },
+              "registrationDate": {
+                "type": "string",
+                "format": "date",
+                "title": "CusDec Registration Date",
+                "example": "2026-10-29"
+              },
+              "declarationType": {
+                "type": "string",
+                "title": "1. Declaration Type ( Box 1 )",
+                "oneOf": [
+                  {
+                    "const": "EX",
+                    "title": "EX — Export"
+                  }
+                ],
+                "example": "EX"
+              },
+              "generalProcedureCode": {
+                "type": "string",
+                "title": "2. General Procedure Code ( Box 1 )",
+                "x-search": {
+                  "service": "static-data",
+                  "mode": "small-list",
+                  "displayTemplate": "{name}",
+                  "params": {
+                    "id": "customs-cusdec--declaration-procedures",
+                    "version": "1"
+                  }
+                },
+                "example": "1"
+              },
+              "declarationMode": {
+                "type": "string",
+                "title": "3. Declaration Mode ( Box A )",
+                "description": "Always E (electronic) for declarations submitted through the single window.",
+                "oneOf": [
+                  {
+                    "const": "E",
+                    "title": "E - Electronic Submission"
+                  }
+                ],
+                "default": "E",
+                "example": "E"
+              }
+            },
+            "required": [
+              "officeCode",
+              "declarationType",
+              "generalProcedureCode",
+              "declarationMode",
+              "registrationNumber",
+              "registrationDate"
+            ]
+          },
+          "traders": {
+            "type": "object",
+            "title": "Traders",
+            "properties": {
+              "exporter": {
+                "type": "object",
+                "title": "Exporter",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "title": "6. Exporter TIN ( Box 2 )",
+                    "example": "900000000001"
+                  },
+                  "name": {
+                    "type": "string",
+                    "title": "7. Exporter Name ( Box 2 )",
+                    "example": "JOTHI COCONUT EXPORTERS"
+                  },
+                  "address": {
+                    "type": "string",
+                    "title": "8. Exporter Address ( Box 2 )",
+                    "example": "45A, KANDY ROAD, PILIMATHALAWA"
+                  },
+                  "countryCode": {
+                    "type": "string",
+                    "title": "9. Exporter Country Code",
+                    "x-search": {
+                      "service": "static-data",
+                      "mode": "large-searchable-list",
+                      "displayTemplate": "{name}",
+                      "params": {
+                        "id": "customs-cusdec--countries",
+                        "version": "1"
+                      }
+                    },
+                    "example": "LK"
+                  }
+                },
+                "required": [
+                  "code",
+                  "name"
+                ]
+              },
+              "consignee": {
+                "type": "object",
+                "title": "Consignee",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "title": "10. Consignee Name ( Box 8 )",
+                    "example": "COCO WORLD SDN BHD"
+                  },
+                  "address": {
+                    "type": "string",
+                    "title": "11. Consignee Address ( Box 8 )",
+                    "example": "125, PUTRAJAYA, KUALA LUMPUR, MALAYSIA"
+                  },
+                  "countryCode": {
+                    "type": "string",
+                    "title": "12. Consignee Country Code",
+                    "example": "MY"
+                  }
+                }
+              },
+              "declarant": {
+                "type": "object",
+                "title": "Declarant",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "title": "13. Declarant/Representative Code ( Box 14 )",
+                    "example": "900000000"
+                  }
+                },
+                "required": [
+                  "code"
+                ]
+              }
+            },
+            "required": [
+              "exporter",
+              "declarant"
+            ]
+          },
+          "generalInfo": {
+            "type": "object",
+            "title": "General Information",
+            "properties": {
+              "countryOfFirstDestination": {
+                "type": "string",
+                "title": "15. Country of First Destination ( Box 10 )",
+                "x-search": {
+                  "service": "static-data",
+                  "mode": "large-searchable-list",
+                  "displayTemplate": "{name}",
+                  "params": {
+                    "id": "customs-cusdec--countries",
+                    "version": "1"
+                  }
+                },
+                "example": "PL"
+              },
+              "exportCountryCode": {
+                "type": "string",
+                "title": "16. Country of Export ( Box 15.a )",
+                "x-search": {
+                  "service": "static-data",
+                  "mode": "large-searchable-list",
+                  "displayTemplate": "{name}",
+                  "params": {
+                    "id": "customs-cusdec--countries",
+                    "version": "1"
+                  }
+                },
+                "example": "LK"
+              },
+              "destinationCountryCode": {
+                "type": "string",
+                "title": "17. Country of Destination ( Box 17.A )",
+                "x-search": {
+                  "service": "static-data",
+                  "mode": "large-searchable-list",
+                  "displayTemplate": "{name}",
+                  "params": {
+                    "id": "customs-cusdec--countries",
+                    "version": "1"
+                  }
+                },
+                "example": "MY"
+              }
+            },
+            "required": [
+              "countryOfFirstDestination",
+              "exportCountryCode",
+              "destinationCountryCode"
+            ]
+          },
+          "transport": {
+            "type": "object",
+            "title": "Transport",
+            "properties": {
+              "warehouseCode": {
+                "type": "string",
+                "title": "36. Identification of Warehouse ( Box 49 )"
+              },
+              "warehouseDelay": {
+                "type": "integer",
+                "title": "37. Warehouse Delay ( Box 49 period )",
+                "minimum": 0
+              },
+              "vesselName": {
+                "type": "string",
+                "title": "18. Vessel/Flight ( Box 18 )",
+                "example": "MSC SAVANNA"
+              },
+              "transportNationality": {
+                "type": "string",
+                "title": "19. Vessel/Flight Nationality ( Box 18 )",
+                "description": "Country code of the vessel/aircraft at departure.",
+                "x-search": {
+                  "service": "static-data",
+                  "mode": "large-searchable-list",
+                  "displayTemplate": "{name}",
+                  "params": {
+                    "id": "customs-cusdec--countries",
+                    "version": "1"
+                  }
+                },
+                "example": "SG"
+              },
+              "voyageNo": {
+                "type": "string",
+                "title": "24. Voyage No./Date ( Box 21 )",
+                "example": "220W"
+              },
+              "voyageNationality": {
+                "type": "string",
+                "title": "25. Voyage No./Date Nationality ( Box 21 )",
+                "x-search": {
+                  "service": "static-data",
+                  "mode": "large-searchable-list",
+                  "displayTemplate": "{name}",
+                  "params": {
+                    "id": "customs-cusdec--countries",
+                    "version": "1"
+                  }
+                },
+                "example": "SG"
+              },
+              "modeOfTransport": {
+                "type": "string",
+                "title": "32. Mode of Transport at Border ( Box 25 )",
+                "x-search": {
+                  "service": "static-data",
+                  "mode": "small-list",
+                  "displayTemplate": "{name}",
+                  "params": {
+                    "id": "customs-cusdec--mode-of-transport",
+                    "version": "1"
+                  }
+                },
+                "example": "1"
+              },
+              "containerized": {
+                "type": "boolean",
+                "title": "20. Containerized ( Box 19 )",
+                "example": true,
+                "default": true
+              },
+              "deliveryTermsCode": {
+                "type": "string",
+                "title": "22. Delivery Terms Code ( Box 20 )",
+                "x-search": {
+                  "service": "static-data",
+                  "mode": "small-list",
+                  "displayTemplate": "{name}",
+                  "params": {
+                    "id": "customs-cusdec--delivery-terms",
+                    "version": "1"
+                  }
+                },
+                "example": "CIF"
+              },
+              "deliveryTermsPlace": {
+                "type": "string",
+                "title": "23. Delivery Terms Place ( Box 20 )",
+                "example": "COLOMBO"
+              },
+              "borderOfficeCode": {
+                "type": "string",
+                "title": "34. Office of Entry/Exit ( Box 29 )",
+                "x-search": {
+                  "service": "static-data",
+                  "mode": "large-searchable-list",
+                  "displayTemplate": "{name} ({id})",
+                  "params": {
+                    "id": "customs-cusdec--office-codes",
+                    "version": "1"
+                  }
+                },
+                "example": "CBEX1"
+              },
+              "placeOfDischargeCode": {
+                "type": "string",
+                "title": "33. Place of Discharging ( Box 27 )",
+                "description": "UNLOCODE of the place where the goods are discharged.",
+                "x-search": {
+                  "service": "static-data",
+                  "mode": "large-paginated-list",
+                  "displayTemplate": "{name} ({id})",
+                  "params": {
+                    "id": "customs-cusdec--port-of-entry-and-discharge",
+                    "version": "1"
+                  }
+                },
+                "example": "PLGDY"
+              },
+              "locationOfGoods": {
+                "type": "string",
+                "title": "Location of Goods ( Box 30 )",
+                "description": "UNSHDTAB shed / location code. Optional.",
+                "x-search": {
+                  "service": "static-data",
+                  "mode": "small-list",
+                  "displayTemplate": "({id})-{name}",
+                  "params": {
+                    "id": "customs-cusdec--sheds",
+                    "version": "1"
+                  }
+                },
+                "example": "CFS1"
+              }
+            },
+            "required": [
+              "vesselName",
+              "transportNationality",
+              "modeOfTransport",
+              "containerized",
+              "deliveryTermsCode",
+              "deliveryTermsPlace",
+              "borderOfficeCode",
+              "placeOfDischargeCode"
+            ]
+          },
+          "financial": {
+            "type": "object",
+            "title": "Financial",
+            "properties": {
+              "deferredPayment": {
+                "type": "string",
+                "title": "35. A.C. Number ( Box 48 )",
+                "description": "Prepayment account number",
+                "example": "CAP/XXXXX"
+              },
+              "bankCode": {
+                "type": "string",
+                "title": "53. Bank Code ( Box 28 )",
+                "x-search": {
+                  "service": "static-data",
+                  "mode": "large-searchable-list",
+                  "displayTemplate": "{name} ({id})",
+                  "params": {
+                    "id": "customs-cusdec--banks",
+                    "version": "1"
+                  }
+                },
+                "example": "7056"
+              },
+              "bankReference": {
+                "type": "string",
+                "title": "54. Bank Reference No. ( Box 28 )",
+                "example": "84004328"
+              },
+              "remittanceAmount": {
+                "type": "number",
+                "title": "56. Remittance Amount",
+                "description": "Amount remitted through the bank against this declaration.",
+                "example": 500
+              },
+              "remittanceCurrencyCode": {
+                "type": "string",
+                "title": "57. Remittance Currency",
+                "description": "Currency of the remittance amount.",
+                "x-search": {
+                  "service": "static-data",
+                  "mode": "large-searchable-list",
+                  "displayTemplate": "{name} ({id})",
+                  "params": {
+                    "id": "customs-cusdec--currencies",
+                    "version": "1"
+                  }
+                },
+                "example": "USD"
+              },
+              "paymentTermsCode": {
+                "type": "string",
+                "title": "55. Terms of Payment ( Box 28 )",
+                "example": "70"
+              }
+            },
+            "required": [
+              "bankCode",
+              "bankReference",
+              "remittanceAmount",
+              "remittanceCurrencyCode",
+              "paymentTermsCode"
+            ]
+          },
+          "valuation": {
+            "type": "object",
+            "title": "Valuation",
+            "properties": {
+              "totalAmountInvoiced": {
+                "type": "object",
+                "title": "26. Currency & Total Amount Invoiced ( Box 22 )",
+                "properties": {
+                  "amount": {
+                    "type": "number",
+                    "title": "Amount",
+                    "example": 47232
+                  },
+                  "currencyCode": {
+                    "type": "string",
+                    "title": "Currency",
+                    "x-search": {
+                      "service": "static-data",
+                      "mode": "large-searchable-list",
+                      "displayTemplate": "{name} ({id})",
+                      "params": {
+                        "id": "customs-cusdec--currencies",
+                        "version": "1"
+                      }
+                    },
+                    "example": "USD"
+                  }
+                },
+                "required": [
+                  "amount"
+                ],
+                "if": {
+                  "properties": {
+                    "amount": {
+                      "const": 0
+                    }
+                  },
+                  "required": [
+                    "amount"
+                  ]
+                },
+                "else": {
+                  "required": [
+                    "currencyCode"
+                  ]
+                }
+              },
+              "externalFreight": {
+                "type": "object",
+                "title": "27. Val Note Ext Freight ( Box 22 )",
+                "properties": {
+                  "amount": {
+                    "type": "number",
+                    "title": "Amount",
+                    "example": 100
+                  },
+                  "currencyCode": {
+                    "type": "string",
+                    "title": "Currency",
+                    "x-search": {
+                      "service": "static-data",
+                      "mode": "large-searchable-list",
+                      "displayTemplate": "{name} ({id})",
+                      "params": {
+                        "id": "customs-cusdec--currencies",
+                        "version": "1"
+                      }
+                    },
+                    "example": "USD"
+                  }
+                },
+                "required": [
+                  "amount"
+                ],
+                "if": {
+                  "properties": {
+                    "amount": {
+                      "const": 0
+                    }
+                  },
+                  "required": [
+                    "amount"
+                  ]
+                },
+                "else": {
+                  "required": [
+                    "currencyCode"
+                  ]
+                }
+              },
+              "internalFreight": {
+                "type": "object",
+                "title": "30. Val Note Int Freight ( Box 22 )",
+                "properties": {
+                  "amount": {
+                    "type": "number",
+                    "title": "Amount",
+                    "example": 0
+                  },
+                  "currencyCode": {
+                    "type": "string",
+                    "title": "Currency",
+                    "x-search": {
+                      "service": "static-data",
+                      "mode": "large-searchable-list",
+                      "displayTemplate": "{name} ({id})",
+                      "params": {
+                        "id": "customs-cusdec--currencies",
+                        "version": "1"
+                      }
+                    },
+                    "example": "USD"
+                  }
+                },
+                "required": [
+                  "amount"
+                ],
+                "if": {
+                  "properties": {
+                    "amount": {
+                      "const": 0
+                    }
+                  },
+                  "required": [
+                    "amount"
+                  ]
+                },
+                "else": {
+                  "required": [
+                    "currencyCode"
+                  ]
+                }
+              },
+              "insurance": {
+                "type": "object",
+                "title": "28. Val Note Insurance ( Box 22 )",
+                "properties": {
+                  "amount": {
+                    "type": "number",
+                    "title": "Amount",
+                    "example": 0
+                  },
+                  "currencyCode": {
+                    "type": "string",
+                    "title": "Currency",
+                    "x-search": {
+                      "service": "static-data",
+                      "mode": "large-searchable-list",
+                      "displayTemplate": "{name} ({id})",
+                      "params": {
+                        "id": "customs-cusdec--currencies",
+                        "version": "1"
+                      }
+                    },
+                    "example": "USD"
+                  }
+                },
+                "required": [
+                  "amount"
+                ],
+                "if": {
+                  "properties": {
+                    "amount": {
+                      "const": 0
+                    }
+                  },
+                  "required": [
+                    "amount"
+                  ]
+                },
+                "else": {
+                  "required": [
+                    "currencyCode"
+                  ]
+                }
+              },
+              "otherCosts": {
+                "type": "object",
+                "title": "29. Val Note Other ( Box 22 )",
+                "properties": {
+                  "amount": {
+                    "type": "number",
+                    "title": "Amount",
+                    "example": 0
+                  },
+                  "currencyCode": {
+                    "type": "string",
+                    "title": "Currency",
+                    "x-search": {
+                      "service": "static-data",
+                      "mode": "large-searchable-list",
+                      "displayTemplate": "{name} ({id})",
+                      "params": {
+                        "id": "customs-cusdec--currencies",
+                        "version": "1"
+                      }
+                    },
+                    "example": "USD"
+                  }
+                },
+                "required": [
+                  "amount"
+                ],
+                "if": {
+                  "properties": {
+                    "amount": {
+                      "const": 0
+                    }
+                  },
+                  "required": [
+                    "amount"
+                  ]
+                },
+                "else": {
+                  "required": [
+                    "currencyCode"
+                  ]
+                }
+              },
+              "deductions": {
+                "type": "object",
+                "title": "31. Val Note Deductions ( Box 22 )",
+                "properties": {
+                  "amount": {
+                    "type": "number",
+                    "title": "Amount",
+                    "example": 0
+                  },
+                  "currencyCode": {
+                    "type": "string",
+                    "title": "Currency",
+                    "x-search": {
+                      "service": "static-data",
+                      "mode": "large-searchable-list",
+                      "displayTemplate": "{name} ({id})",
+                      "params": {
+                        "id": "customs-cusdec--currencies",
+                        "version": "1"
+                      }
+                    },
+                    "example": "USD"
+                  }
+                },
+                "required": [
+                  "amount"
+                ],
+                "if": {
+                  "properties": {
+                    "amount": {
+                      "const": 0
+                    }
+                  },
+                  "required": [
+                    "amount"
+                  ]
+                },
+                "else": {
+                  "required": [
+                    "currencyCode"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "totalAmountInvoiced"
+            ]
+          },
+          "packages": {
+            "type": "object",
+            "title": "Packages",
+            "properties": {
+              "totalPackages": {
+                "type": "integer",
+                "title": "14. Total Packages ( Box 6 )",
+                "minimum": 0,
+                "example": 25
+              }
+            },
+            "required": [
+              "totalPackages"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "title": "Declaration Items",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "packages": {
+                  "type": "object",
+                  "title": "Packages",
+                  "properties": {
+                    "quantity": {
+                      "type": "number",
+                      "title": "40. Number & Kind, number ( Box 31 )",
+                      "minimum": 0,
+                      "example": 12000
+                    },
+                    "kindCode": {
+                      "type": "string",
+                      "title": "41. Number & Kind, kind ( Box 31 )",
+                      "example": "CT"
+                    }
+                  },
+                  "required": [
+                    "quantity",
+                    "kindCode"
+                  ]
+                },
+                "tarification": {
+                  "type": "object",
+                  "title": "Tarification",
+                  "properties": {
+                    "hsCode": {
+                      "type": "string",
+                      "title": "45. Commodity (HS) Code ( Box 33 )",
+                      "example": "0902301100"
+                    },
+                    "preferenceCode": {
+                      "type": "string",
+                      "title": "49. Preference ( Box 36 )",
+                      "example": "GSP"
+                    },
+                    "extendedProcedureCode": {
+                      "type": "string",
+                      "title": "51. Extended Procedure ( Box 37 )",
+                      "x-search": {
+                        "service": "static-data",
+                        "mode": "large-searchable-list",
+                        "displayTemplate": "({id}) - {name}",
+                        "params": {
+                          "id": "customs-cusdec--extended-procedures",
+                          "version": "1"
+                        }
+                      },
+                      "example": "1100"
+                    },
+                    "nationalProcedureCode": {
+                      "type": "string",
+                      "title": "52. National Procedure ( Box 37 )",
+                      "x-search": {
+                        "service": "static-data",
+                        "mode": "large-searchable-list",
+                        "displayTemplate": "({id}) - {name}",
+                        "params": {
+                          "id": "customs-cusdec--national-procedures",
+                          "version": "1"
+                        }
+                      },
+                      "example": "000"
+                    },
+                    "supplementaryUnit": {
+                      "type": "object",
+                      "title": "48. UOM & Qty. 1 ( Box 41 )",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "title": "Unit Code",
+                          "example": "KGM"
+                        },
+                        "quantity": {
+                          "type": "number",
+                          "title": "Quantity",
+                          "example": 250
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "quantity"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "hsCode",
+                    "extendedProcedureCode",
+                    "nationalProcedureCode",
+                    "supplementaryUnit"
+                  ]
+                },
+                "goodsDescription": {
+                  "type": "object",
+                  "title": "Goods Description",
+                  "properties": {
+                    "originCountryCode": {
+                      "type": "string",
+                      "title": "50. Cty. Orig. Code ( Box 34.a )",
+                      "x-search": {
+                        "service": "static-data",
+                        "mode": "large-searchable-list",
+                        "displayTemplate": "{name}",
+                        "params": {
+                          "id": "customs-cusdec--countries",
+                          "version": "1"
+                        }
+                      },
+                      "example": "LK"
+                    },
+                    "description": {
+                      "type": "string",
+                      "title": "42. Description ( Box 31 )",
+                      "example": "TEST DESCRIPTION"
+                    },
+                    "commercialDescription": {
+                      "type": "string",
+                      "title": "43. Commercial Description ( Box 31 )",
+                      "example": "COCONUT KERNEL POWDER"
+                    },
+                    "commercialDescription1": {
+                      "type": "string",
+                      "title": "44. Commercial Description line 2 ( Box 31 )",
+                      "maxLength": 50,
+                      "example": "PACKED IN CARTONS"
+                    }
+                  },
+                  "required": [
+                    "originCountryCode",
+                    "description",
+                    "commercialDescription",
+                    "commercialDescription1"
+                  ]
+                },
+                "marksAndNumbers": {
+                  "type": "string",
+                  "title": "39. Marks & Nos of Packages ( Box 31 )",
+                  "example": "LL-00-Sir Williams Brand | 1 X 40' HC FCL"
+                },
+                "valuation": {
+                  "type": "object",
+                  "title": "Item Valuation",
+                  "properties": {
+                    "grossWeight": {
+                      "type": "number",
+                      "title": "46. Gross Mass (Kg) ( Box 35 )",
+                      "description": "Unit: KG (kilogram)",
+                      "example": 10320
+                    },
+                    "netWeight": {
+                      "type": "number",
+                      "title": "47. Net Mass (Kg) ( Box 38 )",
+                      "description": "Unit: KG (kilogram)",
+                      "example": 5184
+                    },
+                    "invoiceAmount": {
+                      "type": "object",
+                      "title": "38. Item Price & Val Note ( Box 42 )",
+                      "properties": {
+                        "amount": {
+                          "type": "number",
+                          "title": "Amount",
+                          "example": 2400
+                        },
+                        "currencyCode": {
+                          "type": "string",
+                          "title": "Currency",
+                          "x-search": {
+                            "service": "static-data",
+                            "mode": "large-searchable-list",
+                            "displayTemplate": "{name} ({id})",
+                            "params": {
+                              "id": "customs-cusdec--currencies",
+                              "version": "1"
+                            }
+                          },
+                          "example": "USD"
+                        }
+                      },
+                      "required": [
+                        "amount",
+                        "currencyCode"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "grossWeight",
+                    "netWeight",
+                    "invoiceAmount"
+                  ]
+                }
+              },
+              "required": [
+                "packages",
+                "tarification",
+                "goodsDescription",
+                "marksAndNumbers",
+                "valuation"
+              ]
+            }
+          },
+          "supportingDocuments": {
+            "type": "object",
+            "title": "Supporting Documents",
+            "properties": {
+              "scannedDocuments": {
+                "type": "array",
+                "title": "Scanned Documents",
+                "description": "Scanned PDFs for the SCAN DOC tab in the CusDec. Up to 300 KB each.",
+                "maxItems": 10,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "fileBase64": {
+                      "type": "string",
+                      "format": "file",
+                      "title": "File",
+                      "x-file": {
+                        "accept": ".pdf",
+                        "maxSize": 307200
+                      },
+                      "example": "storage/customs/invoice-1092.pdf"
+                    },
+                    "documentCode": {
+                      "type": "string",
+                      "title": "Document Code",
+                      "x-search": {
+                        "service": "static-data",
+                        "mode": "large-searchable-list",
+                        "displayTemplate": "{name} ({id})",
+                        "params": {
+                          "id": "customs-cusdec--scanned-document-codes",
+                          "version": "1"
+                        }
+                      },
+                      "example": "INV"
+                    }
+                  },
+                  "required": [
+                    "fileBase64",
+                    "documentCode"
+                  ]
+                }
+              },
+              "metaDocuments": {
+                "type": "array",
+                "title": "Meta Documents",
+                "description": "Documents referenced by code and reference number (no scan).",
+                "maxItems": 10,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "itemSequence": {
+                      "type": "string",
+                      "title": "Item Number",
+                      "description": "Item number in the declaration that this document applies to, e.g. 8 for the 8th item.",
+                      "pattern": "^[1-9][0-9]*$",
+                      "example": "8"
+                    },
+                    "documentCode": {
+                      "type": "string",
+                      "title": "Document Code",
+                      "x-search": {
+                        "service": "static-data",
+                        "mode": "large-searchable-list",
+                        "displayTemplate": "{name} ({id})",
+                        "params": {
+                          "id": "customs-cusdec--supporting-document-codes",
+                          "version": "1"
+                        }
+                      },
+                      "example": "INV"
+                    },
+                    "documentId": {
+                      "type": "string",
+                      "title": "Document Reference Number",
+                      "description": "Reference of a document already held elsewhere.",
+                      "example": "INV-1092"
+                    },
+                    "dateAsString": {
+                      "type": "string",
+                      "format": "date",
+                      "title": "Document Date",
+                      "description": "Date of the referenced document.",
+                      "example": "2026-09-15"
+                    }
+                  },
+                  "required": [
+                    "documentCode",
+                    "itemSequence",
+                    "documentId",
+                    "dateAsString"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "uiSchema": {
+    "type": "VerticalLayout",
+    "elements": [
+      {
+        "type": "Control",
+        "scope": "#/properties/blendsheet_data",
+        "options": {
+          "detail": {
+            "type": "VerticalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/import_blend_sheet"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/export_blend_sheet"
+              },
+              {
+                "type": "Group",
+                "elements": [
+                  {
+                    "type": "HorizontalLayout",
+                    "elements": [
+                      { "type": "VerticalLayout", "elements": [] },
+                      { "type": "Control", "scope": "#/properties/form" }
+                    ]
+                  },
+                  {
+                    "type": "HorizontalLayout",
+                    "elements": [
+                      {
+                        "type": "VerticalLayout",
+                        "elements": [
+                          {
+                            "type": "Control",
+                            "scope": "#/properties/blendsheet_no",
+                            "rule": {
+                              "effect": "SHOW",
+                              "condition": {
+                                "scope": "#/properties/blendsheet_no",
+                                "schema": { "type": "string", "minLength": 1 }
+                              }
+                            }
+                          },
+                          { "type": "Control", "scope": "#/properties/exporter_registration_no" },
+                          { "type": "Control", "scope": "#/properties/exporter_tin" }
+                        ]
+                      },
+                      {
+                        "type": "VerticalLayout",
+                        "elements": [
+                          {
+                            "type": "Label",
+                            "text": "PARTICULARS OF THE TEA BOUGHT AT THE COLOMBO TEA AUCTION AND PRIVATE TREATY TO BE EXPORTED TO"
+                          },
+                          { "type": "Control", "scope": "#/properties/private_treaty_to_be_exported" },
+                          {
+                            "type": "Label",
+                            "text": "AS UNBLENDED STRAIGHT LINES/BLEND BULK/PACKETS/TEA IN TEA BAGS"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "Group",
+                "elements": [
+                  { "type": "Control", "scope": "#/properties/cusdec_number" },
+                  {
+                    "type": "HorizontalLayout",
+                    "elements": [
+                      { "type": "Control", "scope": "#/properties/blend_no" },
+                      { "type": "Control", "scope": "#/properties/quantity_to_be_exported" }
+                    ]
+                  },
+                  {
+                    "type": "HorizontalLayout",
+                    "elements": [
+                      { "type": "Control", "scope": "#/properties/avg_rate_per_kg" },
+                      { "type": "Control", "scope": "#/properties/grade_or_standard" }
+                    ]
+                  },
+                  {
+                    "type": "HorizontalLayout",
+                    "elements": [
+                      { "type": "Control", "scope": "#/properties/fob_avg" },
+                      { "type": "Control", "scope": "#/properties/date_of_blend" }
+                    ]
+                  },
+                  {
+                    "type": "HorizontalLayout",
+                    "elements": [
+                      { "type": "Control", "scope": "#/properties/lion_logo_requested" },
+                      { "type": "VerticalLayout", "elements": [] }
+                    ]
+                  }
+                ]
+              },
+              { "type": "Control", "scope": "#/properties/sales" },
+              { "type": "Control", "scope": "#/properties/imported_tea" },
+              {
+                "type": "Group",
+                "elements": [
+                  { "type": "Control", "scope": "#/properties/blend_balances" },
+                  { "type": "Control", "scope": "#/properties/total_blend_balances_and_gain" }
+                ]
+              },
+              {
+                "type": "Group",
+                "elements": [
+                  {
+                    "type": "HorizontalLayout",
+                    "elements": [
+                      {
+                        "type": "VerticalLayout",
+                        "elements": [
+                          { "type": "Control", "scope": "#/properties/remarks" },
+                          { "type": "Control", "scope": "#/properties/sample_rediness_date" },
+                          { "type": "Control", "scope": "#/properties/warehouse_address", "options": { "multiLine": true } }
+                        ]
+                      },
+                      {
+                        "type": "VerticalLayout",
+                        "elements": [
+                          { "type": "Control", "scope": "#/properties/blend_gain_determined" },
+                          { "type": "Control", "scope": "#/properties/flavors" },
+                          { "type": "Control", "scope": "#/properties/total" },
+                          { "type": "Control", "scope": "#/properties/avg_value_per_kg" },
+                          { "type": "Control", "scope": "#/properties/quantity_to_be_shipped_imported" },
+                          { "type": "Control", "scope": "#/properties/quantity_to_be_shipped_local" },
+                          { "type": "Control", "scope": "#/properties/blend_balance" }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "display": "cards",
+          "itemLabel": "Blend Sheet",
+          "summary": "{blendsheet_no} · Blend {blend_no} · {grade_or_standard}",
+          "summaryDetail": "{quantity_to_be_exported} kg to {private_treaty_to_be_exported} · CusDec {cusdec_number}"
+        }
+      },
+      {
+        "type": "Categorization",
+        "options": {
+          "variant": "stepper"
+        },
+        "elements": [
+          {
+            "type": "Category",
+            "label": "Declaration",
+            "options": {
+              "description": "Import a CusDec XML to fill in the form, or enter the declaration by hand."
+            },
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/import_cusdec_xml"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/export_cusdec_xml"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/identification/properties/declarationType"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/identification/properties/generalProcedureCode"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/identification/properties/declarationMode"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/identification/properties/officeCode"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/identification/properties/manifestRegNumber"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/identification/properties/registrationNumber",
+                "options": {
+                  "readonly": true
+                }
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/identification/properties/registrationDate"
+              }
+            ]
+          },
+          {
+            "type": "Category",
+            "label": "Parties",
+            "elements": [
+              {
+                "type": "Group",
+                "label": "Exporter",
+                "elements": [
+                  {
+                    "type": "Control",
+                    "scope": "#/properties/cusdec_draft/properties/traders/properties/exporter/properties/code"
+                  },
+                  {
+                    "type": "Control",
+                    "scope": "#/properties/cusdec_draft/properties/traders/properties/exporter/properties/name"
+                  },
+                  {
+                    "type": "Control",
+                    "scope": "#/properties/cusdec_draft/properties/traders/properties/exporter/properties/address"
+                  },
+                  {
+                    "type": "Control",
+                    "scope": "#/properties/cusdec_draft/properties/traders/properties/exporter/properties/countryCode"
+                  }
+                ]
+              },
+              {
+                "type": "Group",
+                "label": "Consignee",
+                "elements": [
+                  {
+                    "type": "Control",
+                    "scope": "#/properties/cusdec_draft/properties/traders/properties/consignee/properties/name"
+                  },
+                  {
+                    "type": "Control",
+                    "scope": "#/properties/cusdec_draft/properties/traders/properties/consignee/properties/address"
+                  },
+                  {
+                    "type": "Control",
+                    "scope": "#/properties/cusdec_draft/properties/traders/properties/consignee/properties/countryCode"
+                  }
+                ]
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/traders/properties/declarant/properties/code"
+              }
+            ]
+          },
+          {
+            "type": "Category",
+            "label": "Transport",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/generalInfo/properties/countryOfFirstDestination"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/generalInfo/properties/exportCountryCode"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/generalInfo/properties/destinationCountryCode"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/transport/properties/vesselName"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/transport/properties/transportNationality"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/transport/properties/containerized"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/containerCount"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/transport/properties/locationOfGoods"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/transport/properties/voyageNo"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/transport/properties/voyageNationality"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/transport/properties/modeOfTransport"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/transport/properties/placeOfDischargeCode"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/transport/properties/borderOfficeCode"
+              }
+            ]
+          },
+          {
+            "type": "Category",
+            "label": "Valuation",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/transport/properties/deliveryTermsCode"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/transport/properties/deliveryTermsPlace"
+              },
+              {
+                "type": "Group",
+                "label": "26. Currency & Total Amount Invoiced ( Box 22 )",
+                "elements": [
+                  {
+                    "type": "HorizontalLayout",
+                    "elements": [
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/cusdec_draft/properties/valuation/properties/totalAmountInvoiced/properties/amount"
+                      },
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/cusdec_draft/properties/valuation/properties/totalAmountInvoiced/properties/currencyCode",
+                        "rule": {
+                          "effect": "HIDE",
+                          "condition": {
+                            "scope": "#/properties/cusdec_draft/properties/valuation/properties/totalAmountInvoiced/properties/amount",
+                            "schema": {
+                              "const": 0
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "Group",
+                "label": "27. Val Note Ext Freight ( Box 22 )",
+                "elements": [
+                  {
+                    "type": "HorizontalLayout",
+                    "elements": [
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/cusdec_draft/properties/valuation/properties/externalFreight/properties/amount"
+                      },
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/cusdec_draft/properties/valuation/properties/externalFreight/properties/currencyCode",
+                        "rule": {
+                          "effect": "HIDE",
+                          "condition": {
+                            "scope": "#/properties/cusdec_draft/properties/valuation/properties/externalFreight/properties/amount",
+                            "schema": {
+                              "const": 0
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "Group",
+                "label": "28. Val Note Insurance ( Box 22 )",
+                "elements": [
+                  {
+                    "type": "HorizontalLayout",
+                    "elements": [
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/cusdec_draft/properties/valuation/properties/insurance/properties/amount"
+                      },
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/cusdec_draft/properties/valuation/properties/insurance/properties/currencyCode",
+                        "rule": {
+                          "effect": "HIDE",
+                          "condition": {
+                            "scope": "#/properties/cusdec_draft/properties/valuation/properties/insurance/properties/amount",
+                            "schema": {
+                              "const": 0
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "Group",
+                "label": "29. Val Note Other ( Box 22 )",
+                "elements": [
+                  {
+                    "type": "HorizontalLayout",
+                    "elements": [
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/cusdec_draft/properties/valuation/properties/otherCosts/properties/amount"
+                      },
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/cusdec_draft/properties/valuation/properties/otherCosts/properties/currencyCode",
+                        "rule": {
+                          "effect": "HIDE",
+                          "condition": {
+                            "scope": "#/properties/cusdec_draft/properties/valuation/properties/otherCosts/properties/amount",
+                            "schema": {
+                              "const": 0
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "Group",
+                "label": "30. Val Note Int Freight ( Box 22 )",
+                "elements": [
+                  {
+                    "type": "HorizontalLayout",
+                    "elements": [
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/cusdec_draft/properties/valuation/properties/internalFreight/properties/amount"
+                      },
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/cusdec_draft/properties/valuation/properties/internalFreight/properties/currencyCode",
+                        "rule": {
+                          "effect": "HIDE",
+                          "condition": {
+                            "scope": "#/properties/cusdec_draft/properties/valuation/properties/internalFreight/properties/amount",
+                            "schema": {
+                              "const": 0
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "Group",
+                "label": "31. Val Note Deductions ( Box 22 )",
+                "elements": [
+                  {
+                    "type": "HorizontalLayout",
+                    "elements": [
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/cusdec_draft/properties/valuation/properties/deductions/properties/amount"
+                      },
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/cusdec_draft/properties/valuation/properties/deductions/properties/currencyCode",
+                        "rule": {
+                          "effect": "HIDE",
+                          "condition": {
+                            "scope": "#/properties/cusdec_draft/properties/valuation/properties/deductions/properties/amount",
+                            "schema": {
+                              "const": 0
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "Category",
+            "label": "Goods",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/packages/properties/totalPackages"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/items",
+                "options": {
+                  "detail": {
+                    "type": "VerticalLayout",
+                    "elements": [
+                      {
+                        "type": "Group",
+                        "label": "38. Item Price & Val Note ( Box 42 )",
+                        "elements": [
+                          {
+                            "type": "HorizontalLayout",
+                            "elements": [
+                              {
+                                "type": "Control",
+                                "scope": "#/properties/valuation/properties/invoiceAmount/properties/amount"
+                              },
+                              {
+                                "type": "Control",
+                                "scope": "#/properties/valuation/properties/invoiceAmount/properties/currencyCode"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/marksAndNumbers"
+                      },
+                      {
+                        "type": "HorizontalLayout",
+                        "elements": [
+                          {
+                            "type": "Control",
+                            "scope": "#/properties/packages/properties/quantity"
+                          },
+                          {
+                            "type": "Control",
+                            "scope": "#/properties/packages/properties/kindCode"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/goodsDescription/properties/description"
+                      },
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/goodsDescription/properties/commercialDescription"
+                      },
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/goodsDescription/properties/commercialDescription1"
+                      },
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/tarification/properties/hsCode"
+                      },
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/valuation/properties/grossWeight"
+                      },
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/valuation/properties/netWeight"
+                      },
+                      {
+                        "type": "Group",
+                        "label": "48. UOM & Qty. 1 ( Box 41 )",
+                        "elements": [
+                          {
+                            "type": "HorizontalLayout",
+                            "elements": [
+                              {
+                                "type": "Control",
+                                "scope": "#/properties/tarification/properties/supplementaryUnit/properties/code"
+                              },
+                              {
+                                "type": "Control",
+                                "scope": "#/properties/tarification/properties/supplementaryUnit/properties/quantity"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/tarification/properties/preferenceCode"
+                      },
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/goodsDescription/properties/originCountryCode"
+                      },
+                      {
+                        "type": "Group",
+                        "label": "Procedure Code ( Box 37 )",
+                        "elements": [
+                          {
+                            "type": "HorizontalLayout",
+                            "elements": [
+                              {
+                                "type": "Control",
+                                "scope": "#/properties/tarification/properties/extendedProcedureCode"
+                              },
+                              {
+                                "type": "Control",
+                                "scope": "#/properties/tarification/properties/nationalProcedureCode"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "display": "cards",
+                  "summary": "{goodsDescription.description} · HS {tarification.hsCode}",
+                  "summaryDetail": "{packages.quantity} {packages.kindCode} · {valuation.grossWeight} kg gross",
+                  "totals": [
+                    {
+                      "field": "packages.quantity",
+                      "label": "{sum} packages"
+                    },
+                    {
+                      "field": "valuation.grossWeight",
+                      "label": "{sum} kg gross"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "Category",
+            "label": "Payment and Warehouse",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/financial/properties/deferredPayment"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/transport/properties/warehouseCode"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/transport/properties/warehouseDelay"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/financial/properties/bankCode"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/financial/properties/bankReference"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/financial/properties/paymentTermsCode"
+              },
+              {
+                "type": "HorizontalLayout",
+                "elements": [
+                  {
+                    "type": "Control",
+                    "scope": "#/properties/cusdec_draft/properties/financial/properties/remittanceAmount"
+                  },
+                  {
+                    "type": "Control",
+                    "scope": "#/properties/cusdec_draft/properties/financial/properties/remittanceCurrencyCode"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "Category",
+            "label": "Supporting Documents",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/supportingDocuments/properties/scannedDocuments",
+                "options": {
+                  "itemLabel": "Scanned document",
+                  "detail": {
+                    "type": "VerticalLayout",
+                    "elements": [
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/documentCode"
+                      },
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/fileBase64"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/cusdec_draft/properties/supportingDocuments/properties/metaDocuments",
+                "options": {
+                  "itemLabel": "Meta document",
+                  "detail": {
+                    "type": "VerticalLayout",
+                    "elements": [
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/documentCode"
+                      },
+                      {
+                        "type": "Control",
+                        "scope": "#/properties/itemSequence"
+                      },
+                      {
+                        "type": "HorizontalLayout",
+                        "elements": [
+                          {
+                            "type": "Control",
+                            "scope": "#/properties/documentId"
+                          },
+                          {
+                            "type": "Control",
+                            "scope": "#/properties/dateAsString"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "display": "cards",
+                  "summary": "{documentCode} · {documentId}",
+                  "summaryDetail": "Item {itemSequence} · {dateAsString}"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
