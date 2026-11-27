@@ -3,6 +3,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Connect, Plugin, ResolvedConfig } from 'vite'
 import { createApiHandler } from './apiHandler.ts'
+import { ApiError } from './errors.ts'
+import { checkRequest } from './requestGuard.ts'
 import { sessionToken } from './sessionToken.ts'
 
 const LOCAL_HOSTS = new Set<unknown>([undefined, 'localhost', '127.0.0.1', '::1'])
@@ -20,24 +22,34 @@ const API_PREFIX = '/api/'
 
 const MAX_BODY_BYTES = 64 * 1024 * 1024
 
-async function toRequest(req: IncomingMessage, url: string): Promise<Request> {
+function jsonResponse(status: number, error: ApiError): Response {
+  return new Response(JSON.stringify(error.toBody()), {
+    status,
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Connection: 'close' },
+  })
+}
+
+function headersOf(req: IncomingMessage): Headers {
   const headers = new Headers()
   for (const [name, value] of Object.entries(req.headers)) {
     if (Array.isArray(value)) for (const v of value) headers.append(name, v)
     else if (value !== undefined) headers.set(name, value)
   }
-  if (req.method === 'GET' || req.method === 'HEAD') return new Request(url, { method: req.method, headers })
+  return headers
+}
+
+/** Buffers the body up to the cap; null when it is larger. */
+async function readBody(req: IncomingMessage): Promise<Buffer<ArrayBuffer> | null> {
+  if (Number(req.headers['content-length'] ?? '0') > MAX_BODY_BYTES) return null
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of req) {
     const buffer = chunk as Buffer
     size += buffer.length
-    // The handler answers `too_large` for a body this size, so the rest need not be buffered.
-    if (size > MAX_BODY_BYTES)
-      return new Request(url, { method: req.method, headers, body: Buffer.alloc(MAX_BODY_BYTES + 1) })
+    if (size > MAX_BODY_BYTES) return null
     chunks.push(buffer)
   }
-  return new Request(url, { method: req.method, headers, body: Buffer.concat(chunks) })
+  return Buffer.concat(chunks)
 }
 
 async function send(res: ServerResponse, response: Response): Promise<void> {
@@ -46,17 +58,30 @@ async function send(res: ServerResponse, response: Response): Promise<void> {
   res.end(Buffer.from(await response.arrayBuffer()))
 }
 
+/**
+ * The guard runs on the headers alone, so a refused request is answered without reading its body. Only a request that
+ * passes has its body buffered, up to MAX_BODY_BYTES.
+ */
 function middleware(
   handle: (req: Request, remoteAddress: string | undefined) => Promise<Response>,
+  sessionToken: string,
 ): Connect.NextHandleFunction {
   return (req, res, next) => {
     if (!req.url?.startsWith(API_PREFIX)) {
       next()
       return
     }
-    const host = req.headers.host ?? 'localhost'
-    toRequest(req, `http://${host}${req.url}`)
-      .then((request) => handle(request, req.socket.remoteAddress))
+    const url = `http://${req.headers.host ?? 'localhost'}${req.url}`
+    const remoteAddress = req.socket.remoteAddress
+    const headers = headersOf(req)
+    const run = async (): Promise<Response> => {
+      const refused = checkRequest(new Request(url, { method: req.method, headers }), { remoteAddress }, sessionToken)
+      if (refused) return jsonResponse(refused.status, new ApiError(refused.code, refused.message))
+      const body = await readBody(req)
+      if (body === null) return jsonResponse(413, new ApiError('too_large', 'the request body is too large'))
+      return handle(new Request(url, { method: req.method, headers, body }), remoteAddress)
+    }
+    run()
       .then((response) => send(res, response))
       .catch((e: unknown) => {
         console.error('studio: API request failed', e)
@@ -113,7 +138,7 @@ export function workspaceApiPlugin(): Plugin {
       return
     }
     const handler = createApiHandler({ studioRoot: realpathSync(config.root), sessionToken: token })
-    middlewares.use(middleware((req, remoteAddress) => handler(req, { remoteAddress })))
+    middlewares.use(middleware((req, remoteAddress) => handler(req, { remoteAddress }), token))
     printLink(httpServer, config, token)
   }
 

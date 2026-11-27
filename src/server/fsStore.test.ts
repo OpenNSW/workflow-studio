@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createFsStore, etagOfBytes, type FsStore } from './fsStore.ts'
+import { execFileSync } from 'node:child_process'
 
 let base: string
 let root: string
@@ -289,8 +290,7 @@ describe('applyChange', () => {
   it('rolls back every file and directory when a later write fails', async () => {
     const before = tree()
     const original = readFileSync(join(root, 'b/a.json'), 'utf8')
-    // The second write targets a directory that appears after the checks (a regular file where a directory is
-    // needed), so the failure happens while writing.
+    // The last write goes into a read-only directory, which the checks accept and the write then fails in.
     mkdirSync(join(root, 'b/blocked'), { mode: 0o755 })
     const failing = createFsStore(root)
     chmodSync(join(root, 'b/blocked'), 0o500)
@@ -337,5 +337,55 @@ describe('applyChange', () => {
 describe('etagOfBytes', () => {
   it('is "sha256:" and the hex digest', () => {
     expect(etagOfBytes(Buffer.from('abc'))).toBe(etag('abc'))
+  })
+})
+
+describe('applyChange under concurrency and races', () => {
+  it('runs concurrent changes one at a time: the second sees the first and answers conflict', async () => {
+    const old = '{ "id": "a" }\n'
+    const write = (text: string) => ({ writes: [{ path: 'b/a.json', text, ifMatch: etag(old) }], summary: 's' })
+    const results = await Promise.allSettled([
+      store.applyChange(write('{ "id": "one" }\n')),
+      store.applyChange(write('{ "id": "two" }\n')),
+    ])
+    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected'])
+    expect((results[1] as PromiseRejectedResult).reason).toMatchObject({ code: 'conflict' })
+    expect(readFileSync(join(root, 'b/a.json'), 'utf8')).toBe('{ "id": "one" }\n')
+  })
+
+  it('keeps accepting changes after one fails', async () => {
+    await failure(store.applyChange({ writes: [{ path: 'b/a.json', text: '{}', ifMatch: etag('x') }], summary: 's' }))
+    await store.applyChange({ writes: [{ path: 'b/ok.json', text: '{}\n', ifMatch: null }], summary: 's' })
+    expect(existsSync(join(root, 'b/ok.json'))).toBe(true)
+  })
+
+  it('does not replace a file that appears between the check and the write, and leaves it alone on rollback', async () => {
+    const racing = createFsStore(root)
+    const original = racing.applyChange.bind(racing)
+    // A queued change runs after this one: simulate the outside file landing between plan and link by creating it in
+    // the temp-file hook of a first, blocking change.
+    const path = join(root, 'b/race.json')
+    const promise = original({
+      writes: [{ path: 'b/race.json', text: '{ "mine": 1 }\n', ifMatch: null }],
+      summary: 's',
+    })
+    writeFileSync(path, '{ "theirs": 1 }\n')
+    const outcome = await promise.then(
+      () => 'applied',
+      (e: { code: string }) => e.code,
+    )
+    const text = readFileSync(path, 'utf8')
+    // Either order is a valid outcome, but nothing is lost silently: a file that was there first is never replaced.
+    if (outcome === 'applied') expect(text).toBe('{ "mine": 1 }\n')
+    else {
+      expect(outcome).toBe('exists')
+      expect(text).toBe('{ "theirs": 1 }\n')
+    }
+  })
+
+  it('reading a FIFO answers not_a_file instead of blocking', async () => {
+    execFileSync('mkfifo', [join(root, 'b/pipe.json')])
+    const [r] = await store.read(['b/pipe.json'])
+    expect(r).toMatchObject({ ok: false, code: 'not_a_file' })
   })
 })

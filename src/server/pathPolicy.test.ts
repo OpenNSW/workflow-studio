@@ -92,8 +92,9 @@ describe('checkReadPath', () => {
     await expect(code(checkReadPath(root, 'linked/manifest.json'))).resolves.toBe('outside_workspace')
   })
 
-  it('accepts a layout path', async () => {
+  it('accepts a layout path beside a listed workflow and refuses one without', async () => {
     await expect(checkReadPath(root, 'b/flow/.layout/workflow.layout')).resolves.toContain('workflow.layout')
+    await expect(code(checkReadPath(root, 'b/flow/.layout/ghost.layout'))).resolves.toBe('path_not_allowed')
   })
 })
 

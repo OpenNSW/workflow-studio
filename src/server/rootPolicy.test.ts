@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -130,6 +130,31 @@ describe('resolveRoot', () => {
     bundle(root, 'npqs')
     mkdirSync(join(root, 'docs'))
     await expect(resolveRoot(join(root, 'docs'), options())).resolves.toEqual({ root, selectedBundle: null })
+  })
+})
+
+const asRoot = process.getuid?.() === 0
+
+describe('resolveRoot with unreadable directories', () => {
+  it.skipIf(asRoot)('goes on past an ancestor it cannot read', async () => {
+    const root = join(home, 'a/b/ws')
+    bundle(root, 'npqs')
+    chmodSync(join(home, 'a'), 0o311)
+    try {
+      await expect(resolveRoot(join(root, 'npqs'), options())).resolves.toEqual({ root, selectedBundle: 'npqs' })
+    } finally {
+      chmodSync(join(home, 'a'), 0o755)
+    }
+  })
+
+  it.skipIf(asRoot)('answers permission_denied when the requested path itself cannot be reached', async () => {
+    mkdirSync(join(home, 'locked/inner'), { recursive: true })
+    chmodSync(join(home, 'locked'), 0o000)
+    try {
+      await expect(code(resolveRoot(join(home, 'locked/inner'), options()))).resolves.toBe('permission_denied')
+    } finally {
+      chmodSync(join(home, 'locked'), 0o755)
+    }
   })
 })
 

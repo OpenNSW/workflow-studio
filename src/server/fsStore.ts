@@ -1,13 +1,14 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { constants } from 'node:fs'
-import { lstat, mkdir, open, readdir, rename, rmdir, unlink } from 'node:fs/promises'
+import { link, lstat, mkdir, open, readdir, rename, rmdir, unlink } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { PRETTIERRC } from '../shared/paths.ts'
 import type { Change, ChangeResult, ReadResult } from '../shared/wire.ts'
 import { ApiError, fsApiError } from './errors.ts'
 import { checkReadPath, checkWriteTarget } from './pathPolicy.ts'
+import { DEFAULT_MAX_FILE_BYTES, readBytes } from './safeRead.ts'
 
-export const DEFAULT_MAX_FILE_BYTES = 10 * 1024 * 1024
+export { DEFAULT_MAX_FILE_BYTES }
+
 export const MAX_PRETTIERRC_BYTES = 64 * 1024
 export const MAX_READ_PATHS = 5000
 const STALE_TEMP_MS = 10 * 60 * 1000
@@ -25,31 +26,6 @@ export interface FsStoreOptions {
 
 export function etagOfBytes(bytes: Uint8Array): string {
   return `"sha256:${createHash('sha256').update(bytes).digest('hex')}"`
-}
-
-/** Reads a regular file through a handle opened without following symlinks. */
-async function readBytes(abs: string, path: string, maxBytes: number): Promise<Buffer> {
-  let handle
-  try {
-    handle = await open(abs, constants.O_RDONLY | constants.O_NOFOLLOW)
-  } catch (e) {
-    const code = (e as { code?: unknown }).code
-    if (code === 'ENOENT' || code === 'ENOTDIR') throw new ApiError('not_found', `file not found: ${path}`, path)
-    if (code === 'ELOOP') throw new ApiError('not_a_file', `not a regular file: ${path}`, path)
-    throw fsApiError(e, path)
-  }
-  try {
-    const info = await handle.stat()
-    if (!info.isFile()) throw new ApiError('not_a_file', `not a regular file: ${path}`, path)
-    if (info.size > maxBytes) throw new ApiError('too_large', `${path} is larger than ${maxBytes} bytes`, path)
-    const bytes = await handle.readFile()
-    if (bytes.length > maxBytes) throw new ApiError('too_large', `${path} is larger than ${maxBytes} bytes`, path)
-    return bytes
-  } catch (e) {
-    throw fsApiError(e, path)
-  } finally {
-    await handle.close()
-  }
 }
 
 function decode(bytes: Buffer, path: string): string {
@@ -73,6 +49,8 @@ interface Planned {
 interface Applied {
   planned: Planned
   temp: string | null
+  /** True once the target holds this change's content. */
+  placed: boolean
 }
 
 function checkDistinct(change: Change): void {
@@ -89,6 +67,7 @@ function checkDistinct(change: Change): void {
 /** The local store over a workspace root, which must be a realpath the caller has already accepted. */
 export function createFsStore(root: string, options: FsStoreOptions = {}): FsStore {
   const maxBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES
+  let queue: Promise<void> = Promise.resolve()
 
   async function readOne(path: string): Promise<ReadResult> {
     try {
@@ -199,8 +178,9 @@ export function createFsStore(root: string, options: FsStoreOptions = {}): FsSto
 
   async function rollBack(applied: Applied[], created: string[]): Promise<void> {
     const report = (what: string, e: unknown) => console.error(`studio: rollback could not ${what}: ${String(e)}`)
-    for (const { planned, temp } of applied.reverse()) {
+    for (const { planned, temp, placed } of applied.reverse()) {
       if (temp !== null) await unlink(temp).catch((e: unknown) => report(`remove ${temp}`, e))
+      if (!placed) continue
       if (planned.before === null) {
         await unlink(planned.abs).catch((e: unknown) => {
           if ((e as { code?: unknown }).code !== 'ENOENT') report(`remove ${planned.path}`, e)
@@ -215,6 +195,45 @@ export function createFsStore(root: string, options: FsStoreOptions = {}): FsSto
       }
     }
     for (const dir of [...created].reverse()) await rmdir(dir).catch((e: unknown) => report(`remove ${dir}`, e))
+  }
+
+  async function applyNow(change: Change): Promise<ChangeResult> {
+    const planned = await plan(change)
+    const created: string[] = []
+    const applied: Applied[] = []
+    try {
+      await makeDirectories(planned, created)
+      await sweepStaleTemps(new Set(planned.map((p) => dirname(p.abs))))
+      for (const p of planned) {
+        const entry: Applied = { planned: p, temp: null, placed: false }
+        applied.push(entry)
+        try {
+          entry.temp = await writeTemp(p.abs, p.text, p.mode)
+          if (p.before === null) {
+            // link fails with EEXIST when the file appeared since the check, so a new file never replaces one.
+            await link(entry.temp, p.abs)
+            entry.placed = true
+            await unlink(entry.temp)
+          } else {
+            await rename(entry.temp, p.abs)
+            entry.placed = true
+          }
+          entry.temp = null
+        } catch (e) {
+          if ((e as { code?: unknown }).code === 'EEXIST') {
+            throw new ApiError('exists', `file already exists: ${p.path}`, p.path)
+          }
+          throw fsApiError(e, p.path)
+        }
+      }
+    } catch (e) {
+      await rollBack(applied, created)
+      throw e
+    }
+    return {
+      files: planned.map((p) => ({ path: p.path, etag: etagOfBytes(Buffer.from(p.text, 'utf8')) })),
+      revision: null,
+    }
   }
 
   return {
@@ -246,32 +265,14 @@ export function createFsStore(root: string, options: FsStoreOptions = {}): FsSto
       return results
     },
 
-    async applyChange(change) {
-      const planned = await plan(change)
-      const created: string[] = []
-      const applied: Applied[] = []
-      try {
-        await makeDirectories(planned, created)
-        await sweepStaleTemps(new Set(planned.map((p) => dirname(p.abs))))
-        for (const p of planned) {
-          const entry: Applied = { planned: p, temp: null }
-          applied.push(entry)
-          try {
-            entry.temp = await writeTemp(p.abs, p.text, p.mode)
-            await rename(entry.temp, p.abs)
-            entry.temp = null
-          } catch (e) {
-            throw fsApiError(e, p.path)
-          }
-        }
-      } catch (e) {
-        await rollBack(applied, created)
-        throw e
-      }
-      return {
-        files: planned.map((p) => ({ path: p.path, etag: etagOfBytes(Buffer.from(p.text, 'utf8')) })),
-        revision: null,
-      }
+    applyChange(change) {
+      // Changes run one at a time, so two saves can't both pass the etag check against the same file.
+      const run = queue.then(() => applyNow(change))
+      queue = run.then(
+        () => undefined,
+        () => undefined,
+      )
+      return run
     },
   }
 }

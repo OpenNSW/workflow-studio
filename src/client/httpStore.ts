@@ -52,8 +52,8 @@ export function createApiCaller({ token, fetchFn }: ApiOptions): CallApi {
 }
 
 /**
- * A WorkspaceStore over the local API for one workspace root. When the server no longer knows the root (it restarted
- * its config), the root is opened again once and the call retried.
+ * A WorkspaceStore over the local API for one workspace root. When the server doesn't know the root (after a Vite
+ * config reload), the root is opened again once and the call retried.
  */
 export function createHttpStore(root: string, options: ApiOptions): WorkspaceStore {
   const call = createApiCaller(options)

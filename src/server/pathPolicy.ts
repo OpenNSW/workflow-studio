@@ -1,5 +1,5 @@
 import type { Stats } from 'node:fs'
-import { lstat, readdir, readFile, realpath } from 'node:fs/promises'
+import { lstat, readdir, realpath } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import {
   BUNDLE_NAME_PATTERN,
@@ -10,6 +10,7 @@ import {
 } from '../shared/paths.ts'
 import type { FileWrite } from '../shared/wire.ts'
 import { ApiError, codeForFsError } from './errors.ts'
+import { DEFAULT_MAX_FILE_BYTES, readBytes } from './safeRead.ts'
 
 function isInside(path: string, dir: string): boolean {
   return path === dir || path.startsWith(dir + sep)
@@ -67,7 +68,11 @@ async function requireListedWorkflow(root: string, workflowPath: string, layoutP
   if (!info?.isFile()) throw refuse()
   let manifest: unknown
   try {
-    manifest = JSON.parse(await readFile(join(root, bundle, 'manifest.json'), 'utf8'))
+    manifest = JSON.parse(
+      new TextDecoder().decode(
+        await readBytes(join(root, bundle, 'manifest.json'), `${bundle}/manifest.json`, DEFAULT_MAX_FILE_BYTES),
+      ),
+    )
   } catch {
     throw refuse()
   }
@@ -96,12 +101,15 @@ export async function checkReadPath(root: string, path: string): Promise<string>
   const bundle = rule.segments[0]
   await requireBundle(root, bundle, path)
 
+  const workflow = workflowPathForLayout(path)
+  if (workflow !== null) await requireListedWorkflow(root, workflow, path)
+
   const real = await realpathOrNull(abs)
   if (real === null) return abs
   if (!isInside(real, root)) throw outside(path, 'a symlink leads out')
   const rel = relative(root, real).split(sep).join('/')
   const resolved = checkReadablePath(rel)
-  if (!resolved.ok || resolved.segments[0] !== bundle || (workflowPathForLayout(path) !== null && rel !== path)) {
+  if (!resolved.ok || resolved.segments[0] !== bundle || (workflow !== null && rel !== path)) {
     throw notAllowed(path, `path resolves to a file the studio doesn't use: ${path}`)
   }
   return abs
