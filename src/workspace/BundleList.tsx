@@ -1,10 +1,17 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Badge, Callout, Code, Flex, Heading, Text } from '@radix-ui/themes'
 import { ChevronRightIcon, ExclamationTriangleIcon } from '@radix-ui/react-icons'
 import type { Artifact } from '@/domain/artifacts/types'
 import type { Bundle, Workspace } from '@/domain/workspace'
 import { buildReferenceIndex, type ReferenceIndex } from '@/domain/references'
-import { groupWorkflows } from '@/workspace/workflowGroups'
+import {
+  filterWorkflows,
+  groupWorkflows,
+  macroFolders,
+  type WorkflowGroup,
+  type WorkflowRow,
+  type WorkspaceListState,
+} from '@/workspace/workflowGroups'
 
 const KIND_ORDER = ['workflow', 'task_template', 'subtask_template', 'generic_template', 'static_data', 'html_template']
 
@@ -36,7 +43,15 @@ function ErrorLine({ message }: { message: string }) {
   )
 }
 
+const EMPTY_LIST_STATE: WorkspaceListState = { query: '', taskGroupsOpen: new Set() }
+
 const NO_PINS: Map<string, 'macro' | 'task'> = new Map()
+
+/** The artifact a click on a problem asked to see: its bundle opens and the item scrolls into view. `seq` makes a repeat request count. */
+export interface RevealRequest {
+  path: string
+  seq: number
+}
 
 function ArtifactItem({
   artifact,
@@ -64,7 +79,10 @@ function ArtifactItem({
     </>
   )
   return (
-    <li className="flex flex-col gap-1.5 border-t border-(--gray-a4) px-4 py-2.5 first:border-t-0">
+    <li
+      data-artifact-path={path}
+      className="flex flex-col gap-1.5 border-t border-(--gray-a4) px-4 py-2.5 first:border-t-0"
+    >
       {onSelect && ref.kind === 'workflow' ? (
         <button
           type="button"
@@ -103,6 +121,15 @@ function ArtifactItem({
   )
 }
 
+/** Whether a filter is set and one of the bundle's workflows passes it. */
+function hasMatch(bundle: Bundle, query: string): boolean {
+  if (query.trim() === '') return false
+  const rows = bundle.artifacts
+    .filter((a) => a.ref.kind === 'workflow')
+    .map((artifact): WorkflowRow => ({ artifact, runBy: [], reason: null }))
+  return filterWorkflows(rows, query).length > 0
+}
+
 const itemKey = (a: Artifact): string => `${a.path}\0${a.ref.id}\0${a.ref.version}`
 
 function ItemList({ children }: { children: React.ReactNode }) {
@@ -111,40 +138,111 @@ function ItemList({ children }: { children: React.ReactNode }) {
   )
 }
 
-/** A bundle's workflows under a sub-heading per level, each with its count. */
+function GroupHeading({ group, count }: { group: WorkflowGroup; count: number }) {
+  return (
+    <Heading as="h4" size="1" weight="medium" color="gray" className="uppercase tracking-wide">
+      {group.title}{' '}
+      <Badge color="gray" variant="soft" radius="full">
+        {count}
+      </Badge>
+    </Heading>
+  )
+}
+
+function Rows({ rows, onSelect }: { rows: readonly WorkflowRow[]; onSelect?: (artifact: Artifact) => void }) {
+  return (
+    <ItemList>
+      {rows.map(({ artifact, runBy, reason }) => (
+        <ArtifactItem key={itemKey(artifact)} artifact={artifact} onSelect={onSelect} runBy={runBy} reason={reason} />
+      ))}
+    </ItemList>
+  )
+}
+
+/** Macro workflows, grouped by process folder when there is more than one. */
+function MacroRows({ rows, onSelect }: { rows: readonly WorkflowRow[]; onSelect?: (artifact: Artifact) => void }) {
+  const folders = macroFolders(rows)
+  if (folders.length < 2) return <Rows rows={rows} onSelect={onSelect} />
+  return (
+    <div className="flex flex-col gap-3">
+      {folders.map(({ folder, rows: inFolder }) => (
+        <div key={folder} role="group" aria-label={`Folder ${folder}`} className="flex flex-col gap-1">
+          <span className="text-(length:--font-size-2) font-semibold text-(--gray-12)">{`${folder === '' ? '(bundle root)' : folder} (${inFolder.length})`}</span>
+          <Rows rows={inFolder} onSelect={onSelect} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * A bundle's workflows: macro workflows first and open, by process folder; task workflows behind a button, because
+ * they are reached by opening a task; then the rest. A filter keeps the matching rows and opens every group that has one.
+ */
 function WorkflowGroups({
   artifacts,
   index,
+  query,
+  tasksOpen,
+  onToggleTasks,
   onSelect,
 }: {
   artifacts: Artifact[]
   index: ReferenceIndex
+  query: string
+  tasksOpen: boolean
+  onToggleTasks: () => void
   onSelect?: (artifact: Artifact) => void
 }) {
+  const filtering = query.trim() !== ''
   const groups = groupWorkflows(artifacts, index)
+    .map((group) => ({ group, rows: filterWorkflows(group.rows, query) }))
+    .filter(({ rows }) => rows.length > 0)
+  if (groups.length === 0) {
+    return (
+      <Text size="2" color="gray">
+        No workflow matches “{query.trim()}”.
+      </Text>
+    )
+  }
   return (
-    <div className="flex flex-col gap-3 border-l-2 border-(--gray-a4) pl-3">
-      {groups.map((group) => (
-        <div key={group.key} className="flex flex-col gap-1.5">
-          <Heading as="h4" size="1" weight="medium" color="gray" className="uppercase tracking-wide">
-            {group.title}{' '}
-            <Badge color="gray" variant="soft" radius="full">
-              {group.rows.length}
-            </Badge>
-          </Heading>
-          <ItemList>
-            {group.rows.map(({ artifact, runBy, reason }) => (
-              <ArtifactItem
-                key={itemKey(artifact)}
-                artifact={artifact}
-                onSelect={onSelect}
-                runBy={runBy}
-                reason={reason}
-              />
-            ))}
-          </ItemList>
-        </div>
-      ))}
+    <div className="flex flex-col gap-4 border-l-2 border-(--gray-a4) pl-3">
+      {groups.map(({ group, rows }) => {
+        if (group.key === 'task') {
+          const open = tasksOpen || filtering
+          return (
+            <div key={group.key} className="flex flex-col gap-1.5">
+              <div className="flex items-center gap-3">
+                <GroupHeading group={group} count={rows.length} />
+                <button
+                  type="button"
+                  data-workflow-group="task"
+                  aria-expanded={open}
+                  aria-label="Show task workflows"
+                  onClick={onToggleTasks}
+                  className="flex cursor-pointer items-center gap-1 rounded-(--radius-2) border-0 bg-transparent px-1.5 py-0.5 text-(length:--font-size-1) text-(--accent-11) hover:bg-(--accent-a3)"
+                >
+                  <ChevronRightIcon className={open ? 'rotate-90' : undefined} />
+                  {open ? 'Hide' : 'Show'}
+                </button>
+              </div>
+              <div hidden={!open}>
+                <Rows rows={rows} onSelect={onSelect} />
+              </div>
+            </div>
+          )
+        }
+        return (
+          <div key={group.key} className="flex flex-col gap-1.5">
+            <GroupHeading group={group} count={rows.length} />
+            {group.key === 'macro' ? (
+              <MacroRows rows={rows} onSelect={onSelect} />
+            ) : (
+              <Rows rows={rows} onSelect={onSelect} />
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -153,17 +251,45 @@ function BundleSection({
   bundle,
   index,
   open,
+  query,
+  tasksOpen,
+  onToggleTasks,
+  reveal,
   onSelect,
 }: {
   bundle: Bundle
   index: ReferenceIndex
   open: boolean
+  query: string
+  tasksOpen: boolean
+  onToggleTasks: () => void
+  reveal?: RevealRequest
   onSelect?: (artifact: Artifact) => void
 }) {
   const groups = groupByKind(bundle.artifacts)
+  const details = useRef<HTMLDetailsElement>(null)
+  // What the user chose by opening or closing the bundle wins over the default `open`; a bundle opened by a filter match stays open.
+  const [chosen, setChosen] = useState<boolean | null>(null)
+  const [seenOpen, setSeenOpen] = useState(open)
+  if (seenOpen !== open) {
+    setSeenOpen(open)
+    if (open) setChosen(true)
+  }
+  useEffect(() => {
+    if (reveal === undefined || !bundle.artifacts.some((a) => a.path === reveal.path)) return
+    const root = details.current
+    if (root === null) return
+    root.open = true
+    const item = [...root.querySelectorAll<HTMLElement>('[data-artifact-path]')].find(
+      (el) => el.getAttribute('data-artifact-path') === reveal.path,
+    )
+    item?.scrollIntoView?.({ block: 'center' })
+  }, [reveal, bundle.artifacts])
   return (
     <details
-      open={open}
+      ref={details}
+      open={chosen ?? open}
+      onToggle={(event) => setChosen(event.currentTarget.open)}
       className="group overflow-hidden rounded-(--radius-3) border border-(--gray-a5) bg-(--color-panel-solid)"
     >
       <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 select-none hover:bg-(--gray-a2) [&::-webkit-details-marker]:hidden">
@@ -191,7 +317,14 @@ function BundleSection({
               </Badge>
             </Heading>
             {kind === 'workflow' ? (
-              <WorkflowGroups artifacts={artifacts} index={index} onSelect={onSelect} />
+              <WorkflowGroups
+                artifacts={artifacts}
+                index={index}
+                query={query}
+                tasksOpen={tasksOpen}
+                onToggleTasks={onToggleTasks}
+                onSelect={onSelect}
+              />
             ) : (
               <ItemList>
                 {artifacts.map((artifact) => (
@@ -215,6 +348,9 @@ export function BundleList({
   selectedBundle = null,
   pins = NO_PINS,
   onSelect,
+  listState,
+  onListStateChange,
+  reveal,
 }: {
   workspace: Workspace
   selectedBundle?: string | null
@@ -222,8 +358,19 @@ export function BundleList({
   pins?: Map<string, 'macro' | 'task'>
   /** When given, each workflow is a button that calls it. */
   onSelect?: (artifact: Artifact) => void
+  /** The filter text and open task groups, when the parent keeps them; the list keeps its own without it. */
+  listState?: WorkspaceListState
+  onListStateChange?: (next: WorkspaceListState) => void
+  /** Opens the bundle that holds this artifact and scrolls to it. */
+  reveal?: RevealRequest
 }) {
   const index = useMemo(() => buildReferenceIndex(workspace, pins), [workspace, pins])
+  const [own, setOwn] = useState<WorkspaceListState>(EMPTY_LIST_STATE)
+  const state = listState ?? own
+  const change = (next: WorkspaceListState) => {
+    if (listState === undefined) setOwn(next)
+    onListStateChange?.(next)
+  }
   if (workspace.bundles.length === 0) {
     return (
       <Text size="2" color="gray">
@@ -240,7 +387,15 @@ export function BundleList({
           bundle={bundle}
           index={index}
           onSelect={onSelect}
-          open={bundle.name === selectedBundle || (selectedBundle === null && only)}
+          query={state.query}
+          tasksOpen={state.taskGroupsOpen.has(bundle.name)}
+          onToggleTasks={() => {
+            const open = new Set(state.taskGroupsOpen)
+            if (!open.delete(bundle.name)) open.add(bundle.name)
+            change({ ...state, taskGroupsOpen: open })
+          }}
+          reveal={reveal}
+          open={bundle.name === selectedBundle || (selectedBundle === null && only) || hasMatch(bundle, state.query)}
         />
       ))}
     </div>

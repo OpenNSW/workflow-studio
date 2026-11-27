@@ -1,6 +1,11 @@
 import type { ArtifactRef } from '@/domain/artifacts/types'
 import type { PrepareStep } from '@/domain/change'
-import { prepareEditorMetaSave, type LoadedEditorMeta, type WorkflowEditorMeta } from '@/domain/editorMeta'
+import {
+  prepareEditorMetaSave,
+  type LoadedEditorMeta,
+  type RegionMeta,
+  type WorkflowEditorMeta,
+} from '@/domain/editorMeta'
 import { StudioError } from '@/domain/storage'
 import { findArtifact, prepareArtifactSave } from '@/domain/workspace'
 import { layoutPartNeeded, type EditorState, type SavedBaseline } from '@/domain/workflowEdit/state'
@@ -27,7 +32,20 @@ export function CONFLICT_MESSAGE(path: string): string {
 }
 
 /**
- * The steps that save an edit: the workflow, then its layout when a node moved or the structure changed. The workflow
+ * The region entries to write: a name for each key of `names`, with the unknown members of the entry `meta` already holds
+ * for that split. A name that isn't in `names` isn't written, and `meta`'s names never come back.
+ */
+function regionsToWrite(meta: WorkflowEditorMeta, names: ReadonlyMap<string, string> | undefined) {
+  const regions = new Map<string, RegionMeta>()
+  for (const [split, name] of names ?? []) {
+    const extra = meta.regions?.get(split)?.extra
+    regions.set(split, extra === undefined ? { name } : { name, extra })
+  }
+  return regions
+}
+
+/**
+ * The steps that save an edit: the workflow, then its layout when a node moved, a region was named or the structure changed. The workflow
  * step refuses with `conflict`, before any store call, when the workspace's source etag differs from `baseEtag`.
  * Throws `layout_unreadable` when the layout step is needed but the layout file couldn't be read.
  */
@@ -50,6 +68,7 @@ export function workflowSaveSteps(input: WorkflowSaveInput): PrepareStep[] {
       )
     }
     const next: WorkflowEditorMeta = { ...meta, nodes: new Map(present.positions) }
+    if (!meta.regionsReadOnly) next.regions = regionsToWrite(meta, present.regionNames)
     steps.push((ws) =>
       prepareEditorMetaSave(ws, ref, next, layoutSource, { overwriteInvalid: input.overwriteInvalidLayout }),
     )

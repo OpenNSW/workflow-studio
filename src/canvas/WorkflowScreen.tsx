@@ -6,6 +6,7 @@ import { WorkflowView } from '@/canvas/WorkflowView'
 import type { CanvasSelection } from '@/canvas/graph/selection'
 import { TaskView } from '@/task/TaskView'
 import { Breadcrumbs, type Crumb } from '@/workspace/Breadcrumbs'
+import type { PanelTabId } from '@/ui/SidePanel'
 import { assertNever, type ArtifactView, type ViewOrigin } from '@/workspace/viewStack'
 
 export interface WorkflowScreenProps {
@@ -16,6 +17,7 @@ export interface WorkflowScreenProps {
   autoFocus?: boolean
   onOpen: (t: OpenTarget, from: ViewOrigin | null) => void
   onSelectionChange: (s: CanvasSelection) => void
+  onTabChange?: (tab: PanelTabId) => void
   /** Makes the view's workflow editable; the update turns the app's workspace into the one after a save. */
   onWorkspaceChange?: (update: (current: Workspace) => Workspace) => void
 }
@@ -28,6 +30,7 @@ export function WorkflowScreen({
   autoFocus,
   onOpen,
   onSelectionChange,
+  onTabChange,
   onWorkspaceChange,
 }: WorkflowScreenProps) {
   const { workspace, store } = opened
@@ -46,6 +49,9 @@ export function WorkflowScreen({
             kinds={view.kinds}
             selection={selection}
             onSelectionChange={onSelectionChange}
+            tab={view.tab}
+            onTabChange={onTabChange}
+            workspaceRoot={opened.root}
             onOpen={onOpen}
             autoFocus={autoFocus}
             onWorkspaceChange={onWorkspaceChange}
@@ -61,6 +67,9 @@ export function WorkflowScreen({
             artifact={artifact}
             selection={selection}
             onSelectionChange={onSelectionChange}
+            tab={view.tab}
+            onTabChange={onTabChange}
+            workspaceRoot={opened.root}
             onOpen={onOpen}
             autoFocus={autoFocus}
             onWorkspaceChange={onWorkspaceChange}

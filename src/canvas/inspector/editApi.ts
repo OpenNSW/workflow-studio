@@ -1,6 +1,7 @@
 import type { EditOutcome, EditRefusal } from '@/domain/workflowEdit/ops'
 import type { TemplateChoice } from '@/domain/workflowEdit/palette'
 import type { EditorState } from '@/domain/workflowEdit/state'
+import type { ElementKey } from '@/canvas/graph/selection'
 import type { WorkflowEditSeam } from '@/canvas/useWorkflowEditor'
 
 /** What the inspector's fields call to edit the workflow. */
@@ -12,5 +13,9 @@ export interface InspectorEditApi {
   /** The templates a TASK node of this workflow's level can name. */
   templateChoices: readonly TemplateChoice[]
   nodeIds: readonly string[]
+  /** The nodes and edges a collapsed region hides; they can't be deleted from the inspector. */
+  hidden: ReadonlySet<ElementKey>
+  /** The layout file's `regions` isn't a list, so region names can't be edited. */
+  regionsReadOnly: boolean
   seam: WorkflowEditSeam
 }

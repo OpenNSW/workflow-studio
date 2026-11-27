@@ -1,4 +1,4 @@
-import { Button, Code, Heading, Text } from '@radix-ui/themes'
+import { Button, Code, Text } from '@radix-ui/themes'
 import type { GraphEdge, GraphNode, WorkflowGraph } from '@/canvas/graph/workflowGraph'
 import type { CanvasSelection } from '@/canvas/graph/selection'
 import { FieldList, OtherFields } from '@/canvas/inspectorParts'
@@ -39,18 +39,9 @@ export function EdgeDetails({
   const { position, of } = edge.outPosition
   return (
     <>
-      <div className="flex flex-col gap-1">
-        <Text size="1" color="gray" weight="medium">
-          Edge
-        </Text>
-        <Heading as="h2" size="4">
-          {edge.id || '(no id)'}
-        </Heading>
-      </div>
       {edit && <EdgeEditFields edge={edge} edit={edit} />}
       <FieldList
         rows={[
-          ...(edit ? [] : [{ label: 'id', value: <Code variant="ghost">{edge.id || '(no id)'}</Code> }]),
           { label: 'From', value: <NodeLink node={source} onSelect={onSelect} /> },
           { label: 'To', value: <NodeLink node={graph.nodeAt(edge.target)} onSelect={onSelect} /> },
           {

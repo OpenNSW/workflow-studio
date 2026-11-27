@@ -35,6 +35,7 @@ describe('useUnsavedGuard', () => {
         dirty: true,
         message: 'Unsaved',
         survivesPush: false,
+        onDiscard: expect.any(Function) as () => void,
         holders: [{ depth: 2, viewKey: 'workflow:x' }],
       },
     ])

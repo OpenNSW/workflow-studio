@@ -52,7 +52,11 @@ describe('App while a save runs', () => {
       await commitField(user, 'Workflow name', 'Edited')
 
       await user.click(toolbarButton('Save'))
-      await waitFor(() => expect(within(screen.getByRole('status')).getByText('Saving…')).toBeInTheDocument())
+      await waitFor(() =>
+        expect(
+          within(screen.getByRole('toolbar', { name: 'Workflow editing' })).getByText('Saving…'),
+        ).toBeInTheDocument(),
+      )
       expect(calls).toHaveLength(1)
 
       const at = centreOf(node(canvas, 'START start'))
@@ -92,7 +96,11 @@ describe('App navigation asked for during a save', () => {
       await commitField(user, 'Workflow name', 'Edited')
       await selectNode(user, canvas, 'TASK review_application')
       await user.click(toolbarButton('Save'))
-      await waitFor(() => expect(within(screen.getByRole('status')).getByText('Saving…')).toBeInTheDocument())
+      await waitFor(() =>
+        expect(
+          within(screen.getByRole('toolbar', { name: 'Workflow editing' })).getByText('Saving…'),
+        ).toBeInTheDocument(),
+      )
 
       node(canvas, 'TASK review_application').focus()
       await user.keyboard('{Enter}{Enter}')

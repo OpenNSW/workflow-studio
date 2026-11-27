@@ -5,6 +5,7 @@ import {
   ControlButton,
   Controls,
   MiniMap,
+  Panel,
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
@@ -13,11 +14,22 @@ import {
   type OnError,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { EnterFullScreenIcon } from '@radix-ui/react-icons'
-import { useThemeContext } from '@radix-ui/themes'
-import { CANVAS_MIN_ZOOM, fitViewport, openingViewport, type WorkflowLayout } from '@/canvas/graph/layout'
+import { DimensionsIcon, EnterFullScreenIcon, MagnifyingGlassIcon, MinusIcon, PlusIcon } from '@radix-ui/react-icons'
+import { Button, useThemeContext } from '@radix-ui/themes'
+import {
+  CANVAS_MIN_ZOOM,
+  READABLE_ZOOM,
+  ZOOM_STEP,
+  fitViewport,
+  openingViewport,
+  readableFitViewport,
+  type WorkflowLayout,
+} from '@/canvas/graph/layout'
+import { pathThrough } from '@/canvas/graph/paths'
+import type { FoundNode } from '@/canvas/graph/findNode'
 import {
   canvasKeyAction,
+  displayKey,
   focusOrder,
   moveFocus,
   reconcileSelection,
@@ -27,9 +39,18 @@ import {
   type Chosen,
 } from '@/canvas/graph/selection'
 import type { WorkflowGraph } from '@/canvas/graph/workflowGraph'
-import { editKeyAction, type EditKeyAction } from '@/canvas/graph/editKeys'
+import { editKeyAction, isTextEntry, type EditKeyAction } from '@/canvas/graph/editKeys'
 import type { Centre } from '@/domain/workflowEdit/state'
-import { canvasColorMode, toFlowEdges, toFlowNodes, type WorkflowFlowNode } from '@/canvas/canvasModel'
+import {
+  canvasColorMode,
+  toFlowEdges,
+  toFlowNodes,
+  type RegionLabel,
+  type RegionFlowNode,
+  type WorkflowFlowNode,
+} from '@/canvas/canvasModel'
+import { FindNode } from '@/canvas/FindNode'
+import { RegionNodeView } from '@/canvas/RegionNodeView'
 import { usePageDark } from '@/canvas/usePageDark'
 import { NODE_KIND_STYLE } from '@/canvas/nodeStyle'
 import { WorkflowEdgeView } from '@/canvas/WorkflowEdgeView'
@@ -67,9 +88,21 @@ export interface WorkflowCanvasProps {
    * lost, so a request made from the palette leaves focus there.
    */
   focusRequest?: Chosen | null
+  /** What each node is called, by file index; a node with no entry shows its label. */
+  titles?: ReadonlyMap<number, string>
+  /** The name and counts of every region, by the split's file index; a collapsed region's box says them. */
+  regions?: ReadonlyMap<number, RegionLabel>
+  /** Enter or a double-click on a region's box. */
+  onExpandRegion?: (split: number) => void
+  onCollapseAll?: () => void
+  onExpandAll?: () => void
+  /** Find node picked a node hidden in a collapsed region: expand what holds it so it is drawn. */
+  onReveal?: (nodeIndex: number) => void
+  /** Said, politely, when a move or an add is tried while regions are collapsed and `edit` is on. */
+  geometryHint?: string
 }
 
-const NODE_TYPES = { workflow: WorkflowNodeView }
+const NODE_TYPES = { workflow: WorkflowNodeView, region: RegionNodeView }
 const EDGE_TYPES = { workflow: WorkflowEdgeView }
 const ELEMENT = '.react-flow__node[data-id], .react-flow__edge[data-id]'
 
@@ -86,19 +119,31 @@ const onError: OnError | undefined =
     : undefined
 
 const PAN_MARGIN = 40
+const NO_TITLES: ReadonlyMap<number, string> = new Map()
 
 /** Where an element sits in flow coordinates: a node's centre, an edge's label point. */
 function centreOfElement(layout: WorkflowLayout, chosen: Chosen): Centre | null {
   if (chosen.element === 'node') {
     const box = layout.byIndex.get(chosen.index)
-    return box ? { x: box.x, y: box.y } : null
+    if (box) return { x: box.x, y: box.y }
+    const region = layout.regionBoxes.find((b) => b.split === layout.regionOf.get(chosen.index))
+    return region ? { x: region.x, y: region.y } : null
   }
   return layout.routes.get(chosen.index)?.label ?? null
 }
 
-function minimapColor(node: WorkflowFlowNode): string {
+function minimapColor(node: WorkflowFlowNode | RegionFlowNode): string {
+  if (node.type === 'region') return 'var(--amber-8)'
   const { color, solid } = NODE_KIND_STYLE[node.data.kind]
   return `var(--${color}-${solid ? 9 : 7})`
+}
+
+const round2 = (n: number): number => Math.round(n * 100) / 100
+
+/** The DOM id of the React Flow element holding `target`, or null. */
+function dataIdOf(target: EventTarget): string | null {
+  const found = target instanceof Element ? target.closest(ELEMENT) : null
+  return found?.getAttribute('data-id') ?? null
 }
 
 function Canvas({
@@ -110,27 +155,52 @@ function Canvas({
   autoFocus,
   edit,
   focusRequest,
+  titles,
+  regions,
+  onExpandRegion,
+  onCollapseAll,
+  onExpandAll,
+  onReveal,
+  geometryHint,
 }: WorkflowCanvasProps) {
-  const { zoomIn, zoomOut, setViewport, setCenter, getViewport, screenToFlowPosition } = useReactFlow()
+  const { setViewport, setCenter, getViewport, screenToFlowPosition } = useReactFlow()
   const width = useStore((s) => s.width)
   const height = useStore((s) => s.height)
+  const transform = useStore((s) => s.transform)
+  const [findOpen, setFindOpen] = useState(false)
+  const [blocked, setBlocked] = useState(false)
+  const centreOnPick = useRef<number | null>(null)
   const { appearance } = useThemeContext()
   const pageDark = usePageDark()
   const section = useRef<HTMLElement>(null)
   const opened = useRef(false)
   const [rawFocus, setRawFocus] = useState<CanvasSelection>(selection)
-  const order = useMemo(() => focusOrder(graph), [graph])
+  const order = useMemo(() => focusOrder(graph, layout), [graph, layout])
   const current = reconcileSelection(graph, selection)
   const focus = reconcileSelection(graph, rawFocus) ?? order[0] ?? null
+  const path = useMemo(() => pathThrough(graph, current), [graph, current])
   const nodes = useMemo(
-    () => toFlowNodes(graph, layout, { selection: current, focus, className: NO_PAN }),
-    [graph, layout, current, focus],
+    () => toFlowNodes(graph, layout, { selection: current, focus, className: NO_PAN, titles, regions, path }),
+    [graph, layout, current, focus, titles, regions, path],
   )
   const edges = useMemo(
-    () => toFlowEdges(graph, layout, { selection: current, focus, className: NO_PAN }),
-    [graph, layout, current, focus],
+    () => toFlowEdges(graph, layout, { selection: current, focus, className: NO_PAN, path }),
+    [graph, layout, current, focus, path],
   )
   const editing = edit !== undefined
+  const geometryLocked = editing && layout.collapsedView
+  const regionCount = regions?.size ?? 0
+  const anyCollapsed = layout.regionBoxes.length > 0
+  // The whole workflow is in view when the layout's bounds sit inside the viewport.
+  const { minX, minY, maxX, maxY } = layout.bounds
+  const wholeInView =
+    width > 0 &&
+    height > 0 &&
+    minX * transform[2] + transform[0] >= 0 &&
+    minY * transform[2] + transform[1] >= 0 &&
+    maxX * transform[2] + transform[0] <= width &&
+    maxY * transform[2] + transform[1] <= height
+  const allCollapsed = regionCount > 0 && layout.regionBoxes.length >= regionCount
 
   // Focuses once per mount: the canvas first, then, once React Flow has taken the nodes, the node that holds the roving
   // focus.
@@ -159,7 +229,7 @@ function Canvas({
     const want = wanted.current
     const root = section.current
     if (want === null || root === null) return
-    const element = root.querySelector<HTMLElement>(`[data-id="${selectionKey(want)}"]`)
+    const element = root.querySelector<HTMLElement>(`[data-id="${displayKey(want, layout)}"]`)
     if (element === null) return
     wanted.current = null
     const active = document.activeElement
@@ -179,27 +249,96 @@ function Canvas({
     const view = openingViewport(graph, layout, { width, height })
     if (view === null) return
     opened.current = true
-    void setViewport(view)
-  }, [graph, layout, width, height, setViewport])
+    // A view that opens with something selected, as after a reload, shows it.
+    const at = current === null ? null : centreOfElement(layout, current)
+    if (at === null) void setViewport(view)
+    else void setCenter(at.x, at.y, { zoom: Math.max(view.zoom, READABLE_ZOOM) })
+  }, [graph, layout, width, height, setViewport, setCenter, current])
+
+  // A node Find picked is centred once it is drawn, which is after a region that hid it has expanded.
+  useEffect(() => {
+    const index = centreOnPick.current
+    const box = index === null ? undefined : layout.byIndex.get(index)
+    if (box === undefined) return
+    centreOnPick.current = null
+    void setCenter(box.x, box.y, { zoom: 1 })
+  })
+
+  // The hint is for the regions that are collapsed now.
+  const [seenLocked, setSeenLocked] = useState(geometryLocked)
+  if (seenLocked !== geometryLocked) {
+    setSeenLocked(geometryLocked)
+    setBlocked(false)
+  }
+
+  // `/` opens Find node from anywhere on the page except a text field or a dialog.
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return
+      const target = event.target
+      if (
+        isTextEntry(target) ||
+        (target instanceof Element && target.closest('[role="dialog"], [role="alertdialog"]'))
+      ) {
+        return
+      }
+      event.preventDefault()
+      setFindOpen(true)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  function fitReadable() {
+    const view = readableFitViewport(graph, layout, { width, height })
+    if (view !== null) void setViewport(view, { duration: 200 })
+  }
 
   function fitWhole() {
     const view = fitViewport(layout, { width, height })
     if (view !== null) void setViewport(view, { duration: 200 })
   }
 
+  /** Zooms about the middle of the canvas by `factor`. */
+  function zoomBy(factor: number) {
+    const view = getViewport()
+    const zoom = Math.min(Math.max(view.zoom * factor, CANVAS_MIN_ZOOM), 2)
+    const ratio = zoom / view.zoom
+    void setViewport(
+      { x: width / 2 - (width / 2 - view.x) * ratio, y: height / 2 - (height / 2 - view.y) * ratio, zoom },
+      { duration: 200 },
+    )
+  }
+
+  function pick(found: FoundNode) {
+    setFindOpen(false)
+    centreOnPick.current = found.index
+    if (found.inRegion !== null) onReveal?.(found.index)
+    onSelect({ element: 'node', index: found.index, id: found.id })
+    section.current?.focus()
+  }
+
   function elementOf(target: EventTarget): Chosen | null {
-    const found = target instanceof Element ? target.closest(ELEMENT) : null
-    return found ? selectionOfKey(graph, found.getAttribute('data-id') ?? '') : null
+    const key = dataIdOf(target)
+    return key === null ? null : selectionOfKey(graph, key)
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f' && !event.altKey) {
+      event.preventDefault()
+      setFindOpen(true)
+      return
+    }
     const action = canvasKeyAction(event.nativeEvent)
+    // A region's box can be selected, expanded and focused; no key edits it.
+    const onBox = dataIdOf(event.target)?.startsWith('r') ?? false
     if (action === null) {
-      const editAction = edit ? editKeyAction(event.nativeEvent) : null
+      const editAction = edit && !onBox ? editKeyAction(event.nativeEvent) : null
       const target = editAction ? elementOf(event.target) : null
       if (edit && editAction && target) {
         event.preventDefault()
-        edit.onEditKey(editAction, target)
+        if (geometryLocked && editAction.kind === 'move') setBlocked(true)
+        else edit.onEditKey(editAction, target)
       }
       return
     }
@@ -213,13 +352,17 @@ function Canvas({
         event.preventDefault()
         const to = moveFocus(order, from, action)
         if (to === null) return
-        section.current?.querySelector<HTMLElement>(`[data-id="${selectionKey(to)}"]`)?.focus()
+        section.current?.querySelector<HTMLElement>(`[data-id="${displayKey(to, layout)}"]`)?.focus()
         return
       }
       case 'select':
       case 'activate': {
         if (from === null) return
         event.preventDefault()
+        if (onBox && action === 'activate' && from.element === 'node') {
+          onExpandRegion?.(from.index)
+          return
+        }
         const selected = current !== null && selectionKey(current) === selectionKey(from)
         if (action === 'activate' && selected) onActivate?.(from)
         else onSelect(from)
@@ -229,13 +372,13 @@ function Canvas({
         onSelect(null)
         return
       case 'zoom-in':
-        void zoomIn()
+        zoomBy(ZOOM_STEP)
         return
       case 'zoom-out':
-        void zoomOut()
+        zoomBy(1 / ZOOM_STEP)
         return
       case 'fit':
-        fitWhole()
+        fitReadable()
         return
     }
   }
@@ -261,6 +404,7 @@ function Canvas({
     <section
       ref={section}
       aria-label="Workflow canvas"
+      data-viewport={`${round2(transform[0])} ${round2(transform[1])} ${round2(transform[2])}`}
       tabIndex={-1}
       className="h-full w-full"
       onKeyDown={onKeyDown}
@@ -272,6 +416,10 @@ function Canvas({
       onDrop={(event) => {
         if (!edit || !carriesPalette(event)) return
         event.preventDefault()
+        if (geometryLocked) {
+          setBlocked(true)
+          return
+        }
         const key = event.dataTransfer.getData(PALETTE_MIME)
         if (key !== '') edit.onPaletteDrop(key, screenToFlowPosition({ x: event.clientX, y: event.clientY }))
       }}
@@ -286,7 +434,7 @@ function Canvas({
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}
         minZoom={CANVAS_MIN_ZOOM}
-        nodesDraggable={editing}
+        nodesDraggable={editing && !layout.collapsedView}
         nodesConnectable={editing}
         disableKeyboardA11y={editing}
         elementsSelectable={false}
@@ -300,6 +448,10 @@ function Canvas({
         onEdgeClick={(_, edge) => onSelect(selectionOfKey(graph, edge.id))}
         onNodeDoubleClick={(_, node) => {
           const chosen = selectionOfKey(graph, node.id)
+          if (node.type === 'region' && chosen?.element === 'node') {
+            onExpandRegion?.(chosen.index)
+            return
+          }
           onSelect(chosen)
           if (chosen !== null) onActivate?.(chosen)
         }}
@@ -315,20 +467,74 @@ function Canvas({
         onConnect={onConnect}
       >
         <Background variant={BackgroundVariant.Dots} gap={24} size={1.5} color="var(--gray-6)" />
-        <MiniMap
-          pannable
-          zoomable
-          ariaLabel="Workflow overview"
-          nodeColor={minimapColor}
-          nodeStrokeWidth={0}
-          maskColor="rgb(0 0 0 / 0.06)"
-          style={{ width: 180, height: 110, borderRadius: 'var(--radius-3)', border: '1px solid var(--gray-a5)' }}
-        />
-        <Controls showInteractive={false} showFitView={false} position="bottom-left">
-          <ControlButton onClick={fitWhole} title="Fit view" aria-label="fit view">
+        {!wholeInView && (
+          <MiniMap
+            pannable
+            zoomable
+            ariaLabel="Workflow overview"
+            nodeColor={minimapColor}
+            nodeStrokeWidth={0}
+            maskColor="rgb(0 0 0 / 0.06)"
+            style={{ width: 180, height: 110, borderRadius: 'var(--radius-3)', border: '1px solid var(--gray-a5)' }}
+          />
+        )}
+        <Controls showInteractive={false} showFitView={false} showZoom={false} position="bottom-left">
+          <ControlButton onClick={() => zoomBy(ZOOM_STEP)} title="Zoom in" aria-label="zoom in">
+            <PlusIcon />
+          </ControlButton>
+          <ControlButton onClick={() => zoomBy(1 / ZOOM_STEP)} title="Zoom out" aria-label="zoom out">
+            <MinusIcon />
+          </ControlButton>
+          <ControlButton onClick={fitReadable} title="Fit view" aria-label="fit view">
             <EnterFullScreenIcon />
           </ControlButton>
+          <ControlButton onClick={fitWhole} title="Show whole workflow" aria-label="Show whole workflow">
+            <DimensionsIcon />
+          </ControlButton>
         </Controls>
+        <Panel position="top-left" className="flex flex-col items-start gap-2">
+          <div role="toolbar" aria-label="Canvas tools" className="flex flex-wrap items-center gap-1.5">
+            <Button size="1" variant="surface" color="gray" onClick={() => setFindOpen(true)} title="Find a node (/)">
+              <MagnifyingGlassIcon />
+              Find node
+            </Button>
+            {regionCount > 0 && !allCollapsed && (
+              <Button size="1" variant="surface" color="gray" onClick={onCollapseAll}>
+                Collapse all regions
+              </Button>
+            )}
+            {anyCollapsed && (
+              <Button size="1" variant="surface" color="gray" onClick={onExpandAll}>
+                Expand all
+              </Button>
+            )}
+          </div>
+          {findOpen && (
+            <FindNode
+              graph={graph}
+              titles={titles ?? NO_TITLES}
+              hiddenIn={layout.regionOf}
+              onPick={pick}
+              onClose={() => {
+                setFindOpen(false)
+                section.current?.focus()
+              }}
+            />
+          )}
+        </Panel>
+        <Panel position="top-center">
+          <div
+            role="status"
+            aria-live="polite"
+            className={
+              blocked && geometryHint
+                ? 'rounded-(--radius-2) bg-(--amber-3) px-3 py-1.5 text-(length:--font-size-2) text-(--amber-12)'
+                : 'sr-only'
+            }
+          >
+            {blocked && geometryHint ? geometryHint : ''}
+          </div>
+        </Panel>
       </ReactFlow>
     </section>
   )

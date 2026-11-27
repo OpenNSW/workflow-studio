@@ -1,13 +1,14 @@
 import type { Artifact, ArtifactRef, WorkflowDefinition } from '@/domain/artifacts/types'
-import type { OpenTarget } from '@/domain/drilldown'
+import { nodeDrill, type OpenTarget } from '@/domain/drilldown'
 import type { ReferenceIndex } from '@/domain/references'
 import type { Workspace } from '@/domain/workspace'
 import type { CanvasSelection } from '@/canvas/graph/selection'
 import type { WorkflowGraph } from '@/canvas/graph/workflowGraph'
 import { EdgeDetails } from '@/canvas/EdgeDetails'
-import { NodeDetails } from '@/canvas/NodeDetails'
+import { NodeDetails, type NodeRegion } from '@/canvas/NodeDetails'
 import { WorkflowDetails } from '@/canvas/WorkflowDetails'
 import type { InspectorEditApi } from '@/canvas/inspector/editApi'
+import { PanelHeader } from '@/ui/PanelHeader'
 import type { ViewOrigin } from '@/workspace/viewStack'
 
 export type { InspectorEditApi }
@@ -27,9 +28,13 @@ export interface InspectorProps {
   shownBy?: ArtifactRef
   /** Turns the selected entry's fields into inputs. Read-only without it. */
   edit?: InspectorEditApi
-  /** Replaces the default width classes. */
-  className?: string
+  /** What each node is called, by file index; a node with no entry shows its label. */
+  titles?: ReadonlyMap<number, string>
+  /** The region the node at this index starts, if it starts one. */
+  regionAt?: (nodeIndex: number) => NodeRegion | null
 }
+
+const NO_TITLES: ReadonlyMap<number, string> = new Map()
 
 /** The side panel: the selected node or edge, or the workflow when nothing is selected. */
 export function Inspector({
@@ -43,22 +48,49 @@ export function Inspector({
   onOpen,
   shownBy,
   edit,
-  className = 'w-96 shrink-0 border-l',
+  titles = NO_TITLES,
+  regionAt,
 }: InspectorProps) {
   const node = selection?.element === 'node' ? graph.nodeAt(selection.index) : undefined
   const edge = selection?.element === 'edge' ? graph.edgeAt(selection.index) : undefined
+  const openFromNode =
+    node && onOpen ? (target: OpenTarget) => onOpen(target, { workflow: artifact.ref, nodeId: node.id }) : undefined
+  const drill = node && onOpen ? nodeDrill(workspace, index, artifact, node.index) : null
+  const workflowName = typeof definition.name === 'string' && definition.name !== '' ? definition.name : null
   return (
-    <aside
-      aria-label="Inspector"
-      className={`flex flex-col gap-4 overflow-y-auto border-(--gray-a5) bg-(--color-panel-solid) p-5 ${className}`}
-    >
+    <aside aria-label="Inspector" className="flex flex-col gap-4 p-5 pt-0">
+      {node ? (
+        <PanelHeader
+          kind="Node"
+          title={titles.get(node.index) ?? node.label}
+          id={node.id || undefined}
+          primary={
+            drill?.kind === 'task' && openFromNode
+              ? {
+                  label: 'Open task ›',
+                  accessibleName: `Open task ${drill.reference.targetId}`,
+                  onClick: () => openFromNode(drill.open),
+                }
+              : undefined
+          }
+          onClose={() => onSelect(null)}
+        />
+      ) : edge ? (
+        <PanelHeader kind="Edge" title={edge.id || '(no id)'} onClose={() => onSelect(null)} />
+      ) : (
+        <PanelHeader kind="Workflow" title={workflowName ?? artifact.ref.id} />
+      )}
       {node ? (
         <NodeDetails
           workspace={workspace}
           artifact={artifact}
           node={node}
           index={index}
-          onOpen={onOpen && ((target) => onOpen(target, { workflow: artifact.ref, nodeId: node.id }))}
+          graph={graph}
+          titles={titles}
+          region={regionAt?.(node.index) ?? null}
+          onSelect={onSelect}
+          onOpen={openFromNode}
           edit={edit}
         />
       ) : edge ? (

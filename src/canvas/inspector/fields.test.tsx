@@ -51,6 +51,8 @@ function Harness({
     remove: (element, index) => removed?.(element, index),
     templateChoices: [{ id: 'tt-1', kind: 'task_template' }],
     nodeIds: ['start', 'work'],
+    hidden: new Set(),
+    regionsReadOnly: false,
     seam,
   }
   return <Theme>{view(state.definition, edit)}</Theme>
@@ -62,7 +64,9 @@ const edgeOf = (d: WorkflowDefinition, i: number) => buildWorkflowGraph(d).edgeA
 describe('NodeEditFields', () => {
   it('renames the node, sets its name and template, and refuses a repeated id next to the field', async () => {
     const user = userEvent.setup()
-    render(<Harness render={(d, edit) => <NodeEditFields node={nodeOf(d, 1)} edit={edit} />} />)
+    render(
+      <Harness render={(d, edit) => <NodeEditFields node={nodeOf(d, 1)} edit={edit} templateLabel="Template" />} />,
+    )
     await user.type(screen.getByLabelText('Node name'), 'Do it{Enter}')
     expect(screen.getByLabelText<HTMLInputElement>('Node name').value).toBe('Do it')
     const id = screen.getByLabelText('Node id')
@@ -74,18 +78,22 @@ describe('NodeEditFields', () => {
 
   it('offers the template field for a TASK only, with the level’s templates as suggestions', () => {
     const { container, unmount } = render(
-      <Harness render={(d, edit) => <NodeEditFields node={nodeOf(d, 1)} edit={edit} />} />,
+      <Harness render={(d, edit) => <NodeEditFields node={nodeOf(d, 1)} edit={edit} templateLabel="Template" />} />,
     )
-    expect(screen.getByLabelText('Task template')).toBeInTheDocument()
+    expect(screen.getByLabelText('Template')).toBeInTheDocument()
     expect(container.querySelector('datalist option[value="tt-1"]')).not.toBeNull()
     unmount()
-    render(<Harness render={(d, edit) => <NodeEditFields node={nodeOf(d, 0)} edit={edit} />} />)
-    expect(screen.queryByLabelText('Task template')).toBeNull()
+    render(
+      <Harness render={(d, edit) => <NodeEditFields node={nodeOf(d, 0)} edit={edit} templateLabel="Template" />} />,
+    )
+    expect(screen.queryByLabelText('Template')).toBeNull()
   })
 
   it('adds an edge to a named node and says when there is no such node', async () => {
     const user = userEvent.setup()
-    render(<Harness render={(d, edit) => <NodeEditFields node={nodeOf(d, 1)} edit={edit} />} />)
+    render(
+      <Harness render={(d, edit) => <NodeEditFields node={nodeOf(d, 1)} edit={edit} templateLabel="Template" />} />,
+    )
     const target = screen.getByLabelText('Add edge to')
     await user.type(target, 'nowhere')
     await user.click(screen.getByRole('button', { name: 'Add edge' }))
@@ -101,7 +109,7 @@ describe('NodeEditFields', () => {
     render(
       <Harness
         removed={(e, i) => removed.push([e, i])}
-        render={(d, edit) => <NodeEditFields node={nodeOf(d, 1)} edit={edit} />}
+        render={(d, edit) => <NodeEditFields node={nodeOf(d, 1)} edit={edit} templateLabel="Template" />}
       />,
     )
     await userEvent.setup().click(screen.getByRole('button', { name: 'Delete node' }))

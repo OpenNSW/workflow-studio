@@ -66,7 +66,8 @@ describe('toFlowEdges', () => {
 
   it('carries the order, the condition and a tooltip', () => {
     expect(edges[1].data?.order).toBe(1)
-    expect(edges[1].data?.title).toBe('a == 1')
+    expect(edges[1].data?.condition).toBe('a == 1')
+    expect(edges[1].data?.title).toBe('g → t')
     expect(edges[2].data?.title).toBe('g → x')
     expect(edges[0].data?.order).toBeNull()
     expect(edges.map((e) => e.selected)).toEqual([false, true, false])

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { Artifact, ArtifactRef } from '@/domain/artifacts/types'
-import { nodeDrill, type OpenTarget } from '@/domain/drilldown'
+import type { OpenTarget } from '@/domain/drilldown'
+import { nodeTitle } from '@/domain/displayNames'
 import type { LoadedEditorMeta } from '@/domain/editorMeta'
 import { buildReferenceIndex } from '@/domain/references'
 import type { SaveProblem } from '@/domain/saveCheck'
@@ -10,19 +11,30 @@ import { addNode, connect, deleteEdge, deleteNode, moveNode } from '@/domain/wor
 import { paletteFor, templateChoices, type PaletteEntry } from '@/domain/workflowEdit/palette'
 import { previewWorkspace, selectionForPointer, type Centre } from '@/domain/workflowEdit/state'
 import { commandKeyAction, isTextEntry, type EditKeyAction } from '@/canvas/graph/editKeys'
-import { layoutWorkflow, type WorkflowLayout } from '@/canvas/graph/layout'
+import { layoutOrFallback, type WorkflowLayout } from '@/canvas/graph/layout'
 import { freeSpot, snapAway } from '@/canvas/graph/placement'
-import { focusOrder, reconcileSelection, type CanvasSelection, type Chosen } from '@/canvas/graph/selection'
+import {
+  focusOrder,
+  reconcileSelection,
+  type CanvasSelection,
+  type Chosen,
+  type ElementKey,
+} from '@/canvas/graph/selection'
 import { buildWorkflowGraph, type NodeKind, type WorkflowGraph } from '@/canvas/graph/workflowGraph'
+import { activateNode } from '@/canvas/activateNode'
 import { CanvasErrorBoundary } from '@/canvas/CanvasErrorBoundary'
+import { CanvasShell } from '@/canvas/CanvasShell'
 import { EditToolbar } from '@/canvas/EditToolbar'
 import { Inspector, type InspectorEditApi } from '@/canvas/Inspector'
+import { Button, Text } from '@radix-ui/themes'
 import { Palette } from '@/canvas/Palette'
 import { SaveErrorNotice } from '@/canvas/SaveErrorNotice'
 import { SaveProblems } from '@/canvas/SaveProblems'
 import { WorkflowCanvas, type CanvasEditHandlers } from '@/canvas/WorkflowCanvas'
+import { useRegions } from '@/canvas/useRegions'
 import { useWorkflowEditor } from '@/canvas/useWorkflowEditor'
 import { FieldCommitContext, type FieldCommitApi, type Refusal } from '@/ui/fieldCommitContext'
+import type { PanelTab, PanelTabId } from '@/ui/SidePanel'
 import type { ViewOrigin } from '@/workspace/viewStack'
 
 export interface WorkflowEditorProps {
@@ -40,18 +52,15 @@ export interface WorkflowEditorProps {
   header?: ReactNode
   /** Moves the roving focus to an element and pans it into view; see `WorkflowCanvasProps`. */
   focusRequest?: Chosen | null
+  tab: PanelTabId
+  onTabChange: (tab: PanelTabId) => void
+  /** Panel tabs that come before Selection and Add, such as a task's Task tab. */
+  extraTabs?: PanelTab[]
+  /** The workspace the artifact is in, which keeps this viewer's collapsed regions apart from other workspaces'. */
+  workspaceRoot?: string
 }
 
-// TODO(#21): the "layout, else automatic layout" rule is also in WorkflowView and useWorkflowEditor — one
-// `layoutOrFallback(graph, positions)` beside `layoutWorkflow` that all three call.
-function placeNodes(graph: WorkflowGraph, positions: ReadonlyMap<string, { x: number; y: number }>) {
-  try {
-    return { layout: layoutWorkflow(graph, positions), failure: null }
-  } catch (error) {
-    // A layout the router can't handle must not take the canvas down.
-    return { layout: layoutWorkflow(graph), failure: error instanceof Error ? error.message : String(error) }
-  }
-}
+const GEOMETRY_HINT = 'Expand all regions to move or add nodes'
 
 /** The element to focus after `element` at `index` was deleted: the one that now holds its place, else any. */
 function neighbour(before: WorkflowGraph, after: WorkflowGraph, element: Chosen['element'], index: number) {
@@ -78,6 +87,10 @@ export function WorkflowEditor({
   shownBy,
   header,
   focusRequest: requested,
+  tab,
+  onTabChange,
+  extraTabs = [],
+  workspaceRoot = '',
 }: WorkflowEditorProps) {
   const editor = useWorkflowEditor({
     workspace,
@@ -91,7 +104,11 @@ export function WorkflowEditor({
   const { state } = editor
   const path = artifact.path
   const graph = useMemo(() => buildWorkflowGraph(state.definition), [state.definition])
-  const placed = useMemo(() => placeNodes(graph, editor.positionsForView), [graph, editor.positionsForView])
+  const regions = useRegions(state.definition, workspaceRoot, path, state.regionNames)
+  const placed = useMemo(
+    () => layoutOrFallback(graph, editor.positionsForView, regions.collapse),
+    [graph, editor.positionsForView, regions.collapse],
+  )
   const layout: WorkflowLayout = placed.layout
   const selection = reconcileSelection(graph, given)
   // The editor asks for focus itself after an add, a delete or a problem; a request from the caller replaces it.
@@ -114,6 +131,10 @@ export function WorkflowEditor({
   const index = useMemo(() => buildReferenceIndex(preview, pins), [preview, pins])
   const level = index.levelOf(artifact.ref).level
   const shown = findArtifact(preview, artifact.ref) ?? artifact
+  const titles = useMemo(
+    () => new Map(graph.nodes.map((n) => [n.index, nodeTitle(preview, index, shown, n.index)])),
+    [graph, preview, index, shown],
+  )
   const groups = useMemo(
     () => paletteFor(workspace, artifact.ref.bundle, level),
     [workspace, artifact.ref.bundle, level],
@@ -185,6 +206,7 @@ export function WorkflowEditor({
   }
 
   function place(entry: PaletteEntry, at?: Centre): void {
+    if (layout.collapsedView) return
     const kind = entry.spec.type as NodeKind
     const near = selection?.element === 'node' ? (layout.byIndex.get(selection.index) ?? null) : null
     const centre = at ? snapAway(layout, kind, null, at) : freeSpot(layout, kind, near)
@@ -211,6 +233,8 @@ export function WorkflowEditor({
   const moving = useRef<string | null>(null)
   function settleMoves(stillOn: CanvasSelection = null): void {
     const id = moving.current
+    // A collapsed view is laid out afresh, so a node's stored place can't be snapped against it.
+    if (layout.collapsedView) return
     // Selecting the node being moved is part of the run, not its end.
     if (id === null || (stillOn?.element === 'node' && stillOn.id === id)) return
     moving.current = null
@@ -230,12 +254,34 @@ export function WorkflowEditor({
     settle.current(given)
   }, [given])
 
+  /** Ends an Alt+arrow run against the layout it was made in, before a collapse changes the layout. */
+  function endMoveRun(): void {
+    settleMoves()
+    moving.current = null
+  }
+  /** A node a region is about to hide can't stay selected, so the inspector goes back to the workflow. */
+  function clearSelectionIn(members: readonly number[]): void {
+    if (selection?.element === 'node' && members.includes(selection.index)) onSelectionChange(null)
+  }
+  function toggleRegion(split: number): void {
+    endMoveRun()
+    if (!regions.collapsed.has(split)) {
+      clearSelectionIn(regions.regions.find((r) => r.split === split)?.members ?? [])
+    }
+    regions.toggle(split)
+  }
+  function collapseAll(): void {
+    endMoveRun()
+    clearSelectionIn(regions.regions.flatMap((r) => r.members))
+    regions.collapseAll()
+  }
+
   function onEditKey(action: EditKeyAction, target: Chosen): void {
     if (action.kind === 'delete') {
       remove(target.element, target.index)
       return
     }
-    if (target.element !== 'node') return
+    if (target.element !== 'node' || layout.collapsedView) return
     const at = state.positions.get(target.id)
     if (at === undefined) return
     moving.current = target.id
@@ -246,8 +292,11 @@ export function WorkflowEditor({
   }
 
   const edit: CanvasEditHandlers = {
-    onDrag: (i, centre) => editor.drag(i, centre),
+    onDrag: (i, centre) => {
+      if (!layout.collapsedView) editor.drag(i, centre)
+    },
     onDragEnd: (i, centre) => {
+      if (layout.collapsedView) return
       const kind = graph.nodeAt(i)?.kind ?? 'unknown'
       editor.drag(i, null)
       editor.apply((s) => moveNode(s, i, snapAway(layout, kind, i, centre)))
@@ -262,24 +311,29 @@ export function WorkflowEditor({
       if (entry !== undefined) place(entry, centre)
     },
   }
+  // What a collapsed region hides can't be deleted from the inspector.
+  const hidden = useMemo(() => {
+    const keys = new Set<ElementKey>()
+    for (const i of layout.hidden) keys.add(`n${i}`)
+    if (layout.collapsedView) for (const e of graph.edges) if (!layout.routes.has(e.index)) keys.add(`e${e.index}`)
+    return keys
+  }, [layout, graph])
   const inspectorEdit: InspectorEditApi = {
     apply: (op) => editor.apply(op),
     remove,
     templateChoices: choices,
     nodeIds,
+    hidden,
+    regionsReadOnly: editor.regionsReadOnly,
     seam: editor.seam,
   }
 
-  // TODO(#21): the same node-activation handler is in WorkflowView — one shared function for both.
-  const activate = onOpen
-    ? (chosen: Chosen) => {
-        if (chosen.element !== 'node') return
-        const drill = nodeDrill(preview, index, shown, chosen.index)
-        if ((drill.kind === 'task' || drill.kind === 'workflow') && drill.open !== null) {
-          onOpen(drill.open, { workflow: artifact.ref, nodeId: chosen.id })
-        }
-      }
-    : undefined
+  const activate = onOpen ? (chosen: Chosen) => activateNode(preview, index, shown, chosen, onOpen) : undefined
+  const regionAt = (nodeIndex: number) => {
+    const label = regions.labels.get(nodeIndex)
+    if (label === undefined) return null
+    return { ...label, collapsed: regions.collapsed.has(nodeIndex), onToggle: () => toggleRegion(nodeIndex) }
+  }
 
   function showProblem(problem: SaveProblem): void {
     const target = selectionForPointer(state.definition, problem.pointer)
@@ -288,46 +342,98 @@ export function WorkflowEditor({
     setFocusRequest(target)
   }
 
+  const notices = (
+    <>
+      {header}
+      {placed.failure !== null && (
+        <p className="m-0 border-b border-(--gray-a4) px-4 py-2 text-(length:--font-size-1) text-(--amber-11)">
+          Couldn’t route the edges from the layout: {placed.failure}. Showing the automatic layout.
+        </p>
+      )}
+    </>
+  )
+  const toolbar = (
+    <>
+      <EditToolbar
+        canUndo={editor.canUndo && !editor.saving}
+        canRedo={editor.canRedo && !editor.saving}
+        dirty={editor.dirty}
+        canSave={editor.dirty || draftPending}
+        saving={editor.saving}
+        justSaved={editor.justSaved}
+        problemCount={editor.problems.length}
+        onUndo={undo}
+        onRedo={redo}
+        onSave={() => saveNow.current()}
+      />
+      {draftRefusal !== null && hasDraft && (
+        <p
+          role="alert"
+          className="m-0 border-b border-(--gray-a5) px-4 py-2 text-(length:--font-size-2) text-(--red-11)"
+        >
+          {draftRefusal}
+        </p>
+      )}
+      <SaveProblems blocking={editor.problems} notes={editor.notes} path={path} onShow={showProblem} />
+      <SaveErrorNotice
+        saveError={editor.saveError}
+        reloadError={editor.reloadError}
+        onCopy={() => navigator.clipboard.writeText(JSON.stringify(state.definition, null, 2))}
+        onDiscard={() => void editor.discardAndReload()}
+        onReplaceLayout={() => void editor.save({ overwriteInvalidLayout: true })}
+      />
+    </>
+  )
+  const tabs: PanelTab[] = [
+    ...extraTabs,
+    {
+      id: 'selection',
+      label: 'Selection',
+      content: (
+        <Inspector
+          workspace={preview}
+          artifact={shown}
+          definition={state.definition}
+          graph={graph}
+          index={index}
+          selection={selection}
+          onSelect={onSelectionChange}
+          onOpen={onOpen}
+          shownBy={shownBy}
+          edit={inspectorEdit}
+          titles={titles}
+          regionAt={regionAt}
+        />
+      ),
+    },
+    {
+      id: 'add',
+      label: 'Add',
+      content: (
+        <>
+          {layout.collapsedView && (
+            <div className="m-3 flex flex-col items-start gap-2 rounded-(--radius-3) bg-(--amber-3) p-3">
+              <Text size="2" color="amber">
+                {GEOMETRY_HINT}
+              </Text>
+              <Button size="1" variant="soft" color="amber" onClick={() => regions.expandAll()}>
+                Expand all regions
+              </Button>
+            </div>
+          )}
+          <Palette groups={groups} onAdd={(entry) => place(entry)} disabled={layout.collapsedView} />
+        </>
+      ),
+    },
+  ]
+
   return (
     <FieldCommitContext.Provider value={commitApi}>
-      <div className="flex h-full min-h-0 flex-col" onKeyDown={onRootKeyDown}>
-        {header}
-        {placed.failure !== null && (
-          <p className="m-0 border-b border-(--gray-a4) px-4 py-2 text-(length:--font-size-1) text-(--amber-11)">
-            Couldn’t route the edges from the layout: {placed.failure}. Showing the automatic layout.
-          </p>
-        )}
-        <EditToolbar
-          canUndo={editor.canUndo && !editor.saving}
-          canRedo={editor.canRedo && !editor.saving}
-          dirty={editor.dirty}
-          canSave={editor.dirty || draftPending}
-          saving={editor.saving}
-          justSaved={editor.justSaved}
-          problemCount={editor.problems.length}
-          onUndo={undo}
-          onRedo={redo}
-          onSave={() => saveNow.current()}
-        />
-        {draftRefusal !== null && hasDraft && (
-          <p
-            role="alert"
-            className="m-0 border-b border-(--gray-a5) px-4 py-2 text-(length:--font-size-2) text-(--red-11)"
-          >
-            {draftRefusal}
-          </p>
-        )}
-        <SaveProblems blocking={editor.problems} notes={editor.notes} path={path} onShow={showProblem} />
-        <SaveErrorNotice
-          saveError={editor.saveError}
-          reloadError={editor.reloadError}
-          onCopy={() => navigator.clipboard.writeText(JSON.stringify(state.definition, null, 2))}
-          onDiscard={() => void editor.discardAndReload()}
-          onReplaceLayout={() => void editor.save({ overwriteInvalidLayout: true })}
-        />
-        {/* TODO(#21): this canvas + right-panel shell is also in WorkflowView — one shell with toolbar, canvas and panel slots. */}
-        <div className="flex min-h-0 flex-1">
-          <div className="min-w-0 flex-1">
+      <div className="h-full min-h-0" onKeyDown={onRootKeyDown}>
+        <CanvasShell
+          notices={notices}
+          toolbar={toolbar}
+          canvas={
             <CanvasErrorBoundary resetKey={graph}>
               <WorkflowCanvas
                 graph={graph}
@@ -338,30 +444,21 @@ export function WorkflowEditor({
                 autoFocus={autoFocus}
                 edit={editor.saving ? undefined : edit}
                 focusRequest={focusRequest}
+                titles={titles}
+                regions={regions.labels}
+                onExpandRegion={toggleRegion}
+                onCollapseAll={collapseAll}
+                onExpandAll={regions.expandAll}
+                onReveal={regions.reveal}
+                geometryHint={GEOMETRY_HINT}
               />
             </CanvasErrorBoundary>
-          </div>
-          {/* While a save runs the panel is inert: no field, button or palette entry takes input. */}
-          <div
-            inert={editor.saving}
-            className="flex w-96 max-w-[45%] shrink-0 flex-col overflow-y-auto border-l border-(--gray-a5) bg-(--color-panel-solid)"
-          >
-            <Palette groups={groups} onAdd={(entry) => place(entry)} />
-            <Inspector
-              className="w-full"
-              workspace={preview}
-              artifact={shown}
-              definition={state.definition}
-              graph={graph}
-              index={index}
-              selection={selection}
-              onSelect={onSelectionChange}
-              onOpen={onOpen}
-              shownBy={shownBy}
-              edit={inspectorEdit}
-            />
-          </div>
-        </div>
+          }
+          tabs={tabs}
+          tab={tab}
+          onTabChange={onTabChange}
+          panelInert={editor.saving}
+        />
       </div>
     </FieldCommitContext.Provider>
   )

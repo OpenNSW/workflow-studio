@@ -1,6 +1,7 @@
 import type { ArtifactKind, ArtifactRef } from '@/domain/artifacts/types'
 import type { OpenTarget } from '@/domain/drilldown'
 import type { CanvasSelection } from '@/canvas/graph/selection'
+import type { PanelTabId } from '@/ui/SidePanel'
 
 /** The workflow node a view was opened from. */
 export interface ViewOrigin {
@@ -8,10 +9,10 @@ export interface ViewOrigin {
   nodeId: string
 }
 
-/** `selection` is what the view had selected, kept for when it is shown again. */
+/** `selection` is what the view had selected and `tab` the panel tab it showed, kept for when it is shown again. */
 export type StudioView =
   | { screen: 'workspace' }
-  | { screen: 'workflow'; ref: ArtifactRef; selection?: CanvasSelection; from?: ViewOrigin }
+  | { screen: 'workflow'; ref: ArtifactRef; selection?: CanvasSelection; tab?: PanelTabId; from?: ViewOrigin }
   | {
       screen: 'task'
       bundle: string
@@ -19,6 +20,7 @@ export type StudioView =
       /** What was looked for, for the not-found text. */
       kinds: ArtifactKind[]
       selection?: CanvasSelection
+      tab?: PanelTabId
       from?: ViewOrigin
     }
 
@@ -75,7 +77,29 @@ export function viewKey(view: StudioView): string {
 
 /** The stack with the view at `depth` holding `selection`; a depth with no such view, or the workspace, changes nothing. */
 export function setSelection(stack: StudioView[], depth: number, selection: CanvasSelection): StudioView[] {
-  return stack.map((view, i) => (i === depth && view.screen !== 'workspace' ? { ...view, selection } : view))
+  return setViewState(stack, depth, { selection })
+}
+
+/** The stack with the view at `depth` holding the members of `patch`; a depth with no such view, or the workspace, changes nothing. */
+export function setViewState(
+  stack: StudioView[],
+  depth: number,
+  patch: { selection?: CanvasSelection; tab?: PanelTabId },
+): StudioView[] {
+  return stack.map((view, i) => (i === depth && view.screen !== 'workspace' ? { ...view, ...patch } : view))
+}
+
+const sameSelection = (a: CanvasSelection, b: CanvasSelection): boolean =>
+  a === b || (a !== null && b !== null && a.element === b.element && a.index === b.index && a.id === b.id)
+
+/**
+ * The tab to show after `next` replaces the view's selection: a newly chosen element opens Selection; clearing it goes
+ * back to Task in a task view and stays on Selection elsewhere; an unchanged selection keeps the view's tab.
+ */
+export function tabAfterSelection(view: ArtifactView, next: CanvasSelection): PanelTabId | undefined {
+  if (sameSelection(view.selection ?? null, next)) return view.tab
+  if (next !== null) return 'selection'
+  return view.screen === 'task' ? 'task' : 'selection'
 }
 
 /** A breadcrumb: `depth` is the stack depth it goes back to, or null for a plain label. */

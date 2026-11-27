@@ -1,4 +1,14 @@
-import { createElement, lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from 'react'
+import {
+  createElement,
+  lazy,
+  Suspense,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+} from 'react'
 import { Theme, Heading, Text, Flex } from '@radix-ui/themes'
 import { browserSessionStorage, rememberSessionToken, takeSessionToken } from '@/client/sessionToken'
 import { createStudioClient, type StudioClient, type OpenedWorkspace } from '@/client/studioClient'
@@ -6,8 +16,10 @@ import { ScreenErrorBoundary } from '@/workspace/ScreenErrorBoundary'
 import type { WorkflowScreenProps } from '@/canvas/WorkflowScreen'
 import type { OpenTarget } from '@/domain/drilldown'
 import type { CanvasSelection } from '@/canvas/graph/selection'
+import type { PanelTabId } from '@/ui/SidePanel'
 import type { Workspace } from '@/domain/workspace'
 import { createEditorSessions, EditorSessionsContext } from '@/app/editorSessions'
+import { formatStudioUrl, parseStudioUrl, stackToUrl, urlToStack, type StudioUrlState } from '@/app/studioUrl'
 import {
   discardedBy,
   UnsavedGuardProvider,
@@ -21,12 +33,14 @@ import { DiscardChangesDialog } from '@/workspace/DiscardChangesDialog'
 import type { CreatedWorkflow } from '@/workspace/NewWorkflowDialog'
 import { SessionTokenPrompt } from '@/workspace/SessionTokenPrompt'
 import { WorkspaceScreen } from '@/workspace/WorkspaceScreen'
+import type { WorkspaceListState } from '@/workspace/workflowGroups'
 import { readWorkspaceParam } from '@/workspace/initialPath'
 import {
   backTo,
   breadcrumbTrail,
   openView,
-  setSelection,
+  setViewState,
+  tabAfterSelection,
   viewFor,
   viewKey,
   type StudioView,
@@ -49,6 +63,22 @@ function workflowScreenFor(attempt: number): ComponentType<WorkflowScreenProps> 
 }
 
 const WORKSPACE_VIEW: StudioView = { screen: 'workspace' }
+
+/** How the next stack is written to the address bar. */
+type UrlMode = 'push' | 'replace' | 'none'
+
+const EMPTY_LIST_STATE: WorkspaceListState = { query: '', taskGroupsOpen: new Set() }
+
+type Reopened = { opened: OpenedWorkspace } | { error: string }
+
+/** Opens the workspace an address names. */
+async function reopen(target: StudioUrlState, client: StudioClient): Promise<Reopened> {
+  try {
+    return { opened: await client.open(target.workspace ?? '') }
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) }
+  }
+}
 
 /** A stack or workspace change waiting for the user to say whether to discard unsaved changes. */
 interface PendingChange {
@@ -76,6 +106,7 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
   // Focus moves into a canvas that opens from the keyboard or a crumb, not one that opens from the bundle list.
   const [focusOnOpen, setFocusOnOpen] = useState(false)
   const [pending, setPending] = useState<PendingChange | null>(null)
+  const [listState, setListState] = useState(EMPTY_LIST_STATE)
   const guard = useUnsavedGuardState()
   // Editor sessions are keyed by path, so each opened workspace gets its own.
   const [sessions, setSessions] = useState(createEditorSessions)
@@ -83,6 +114,22 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
   const path = initialPath ?? readWorkspaceParam(window.location.search)
   const depth = stack.length - 1
   const top = stack[depth] ?? WORKSPACE_VIEW
+
+  // The address the page was loaded with. A reload with views in it opens its workspace and restores them.
+  const [initialUrl] = useState(() => parseStudioUrl(window.location))
+  // A caller that names the workspace to start at gets the open form, not a restored view.
+  const [restoring, setRestoring] = useState(
+    initialPath === undefined && initialUrl.entries.length > 0 && initialUrl.workspace !== null,
+  )
+  const [restoreError, setRestoreError] = useState<string | null>(null)
+  // How the next stack reaches the address bar, and whether the bar has been written at all.
+  const urlMode = useRef<UrlMode>('replace')
+  const wroteUrl = useRef(false)
+  // The state browser history events act on, as of the last render.
+  const live = useRef({ stack, opened, built })
+  useEffect(() => {
+    live.current = { stack, opened, built }
+  })
 
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
@@ -94,8 +141,66 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
     return () => window.removeEventListener('beforeunload', warn)
   }, [guard])
 
-  function commitStack(change: (stack: StudioView[]) => StudioView[], focus?: boolean): void {
+  function dropHash(): void {
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
+  }
+
+  /** Shows a reopened workspace and the stack its address names, or says why it couldn't be reopened. */
+  function showReopened(target: StudioUrlState, result: Reopened): void {
+    urlMode.current = 'none'
+    if ('error' in result) {
+      setRestoreError(`Couldn’t reopen ${target.workspace ?? ''}: ${result.error}`)
+      dropHash()
+      setStack([WORKSPACE_VIEW])
+      return
+    }
+    setOpened(result.opened)
+    setSessions(createEditorSessions())
+    setListState(EMPTY_LIST_STATE)
+    setStack(urlToStack(target, result.opened.workspace))
+  }
+  function openAddress(target: StudioUrlState, api: StudioClient): void {
+    void reopen(target, api).then((result) => showReopened(target, result))
+  }
+
+  const finishRestore = useEffectEvent((result: Reopened) => {
+    showReopened(initialUrl, result)
+    setRestoring(false)
+  })
+  useEffect(() => {
+    if (!restoring || built === null) return
+    let cancelled = false
+    void reopen(initialUrl, built).then((result) => {
+      if (!cancelled) finishRestore(result)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [restoring, built, initialUrl])
+
+  // The address bar follows the stack and the workspace's root, not what the workspace holds. Nothing is written before
+  // the first restore ends.
+  const root = opened?.root ?? null
+  useEffect(() => {
+    if (restoring) return
+    if (root === null && !wroteUrl.current) return
+    const next = formatStudioUrl(stackToUrl(stack, root), window.location.pathname)
+    const here = `${window.location.pathname}${window.location.search}${window.location.hash}`
+    const mode = urlMode.current
+    urlMode.current = 'replace'
+    if (next === here || mode === 'none') return
+    wroteUrl.current = true
+    if (mode === 'push') window.history.pushState(null, '', next)
+    else window.history.replaceState(null, '', next)
+  }, [stack, root, restoring])
+
+  function commitStack(
+    change: (stack: StudioView[]) => StudioView[],
+    focus?: boolean,
+    mode: UrlMode = 'replace',
+  ): void {
     if (focus !== undefined) setFocusOnOpen(focus)
+    urlMode.current = mode
     setStack(change)
   }
   /** Runs `commit` now, or after the user agrees to throw away what `discarded` holds. */
@@ -106,15 +211,14 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
   function confirmDiscard(): void {
     if (pending === null) return
     guard.drop(pending.discarded.map((r) => r.key))
-    // TODO(#21): a guard's key is assumed to be a workflow session's path; `useUnsavedGuard` should take `onDiscard`.
-    for (const r of pending.discarded) sessions.drop(r.key)
+    for (const r of pending.discarded) r.onDiscard?.()
     pending.commit()
     setPending(null)
   }
   /**
    * Every change to the stack goes through here as a function of the current stack, so that two changes in one event
    * compose. The next stack is worked out from the rendered one, only to ask what it would discard. `focus` says whether
-   * the canvas of the new view takes focus.
+   * the canvas of the new view takes focus. A change that gets somewhere new adds a history entry.
    */
   function navigate(change: (stack: StudioView[]) => StudioView[], focus?: boolean): void {
     // A save in flight finishes first, so the view it belongs to isn't left while it can still fail.
@@ -122,7 +226,7 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
       guard.afterBusy(() => navigate(change, focus))
       return
     }
-    guarded(discardedBy(guard.registrations(), stack, change(stack), false), () => commitStack(change, focus))
+    guarded(discardedBy(guard.registrations(), stack, change(stack), false), () => commitStack(change, focus, 'push'))
   }
   function changeOpened(next: OpenedWorkspace | null): void {
     if (guard.busy()) {
@@ -132,15 +236,110 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
     guarded(discardedBy(guard.registrations(), stack, [WORKSPACE_VIEW], true), () => {
       setOpened(next)
       setSessions(createEditorSessions())
+      setListState(EMPTY_LIST_STATE)
+      setRestoreError(null)
       commitStack(() => [WORKSPACE_VIEW])
     })
   }
+
+  // Browser Back and Forward. The address bar is put back to what is shown while the change is asked about or waits for
+  // a save, so the bar and the view agree. `urlHeld` says the bar has been put back and the history holds one extra
+  // entry for it; `waiting` says a Back is waiting for a save to end.
+  const urlHeld = useRef(false)
+  const waiting = useRef(false)
+  const expectPop = useRef<StudioUrlState | null>(null)
+
+  function shownUrl(): string {
+    const { stack: shown, opened: open } = live.current
+    return formatStudioUrl(stackToUrl(shown, open?.root ?? null), window.location.pathname)
+  }
+  function hold(): void {
+    if (urlHeld.current) return
+    window.history.pushState(null, '', shownUrl())
+    urlHeld.current = true
+  }
+  /** Shows what the address names; the bar already agrees, or `history.back()` is about to make it. */
+  function commitAddress(target: StudioUrlState): void {
+    const { opened: open, built: api } = live.current
+    if (target.workspace !== (open?.root ?? null)) {
+      if (target.workspace === null || api === null) {
+        urlMode.current = 'none'
+        setOpened(null)
+        setStack([WORKSPACE_VIEW])
+        return
+      }
+      openAddress(target, api)
+      return
+    }
+    urlMode.current = 'none'
+    setFocusOnOpen(false)
+    setStack(open === null ? [WORKSPACE_VIEW] : urlToStack(target, open.workspace))
+  }
+  function proceed(target: StudioUrlState): void {
+    if (urlHeld.current) {
+      expectPop.current = target
+      urlHeld.current = false
+      window.history.back()
+    } else {
+      commitAddress(target)
+    }
+  }
+  function decide(target: StudioUrlState): void {
+    if (guard.busy()) {
+      if (!waiting.current) {
+        hold()
+        waiting.current = true
+      }
+      guard.afterBusy(() => decide(target))
+      return
+    }
+    waiting.current = false
+    const { stack: shown, opened: open } = live.current
+    const sameWorkspace = target.workspace === (open?.root ?? null)
+    const next = sameWorkspace && open !== null ? urlToStack(target, open.workspace) : [WORKSPACE_VIEW]
+    const discarded = discardedBy(guard.registrations(), shown, next, !sameWorkspace)
+    if (discarded.length === 0) {
+      proceed(target)
+      return
+    }
+    hold()
+    setPending({ discarded, commit: () => proceed(target) })
+  }
+  const onPop = useRef(() => {})
+  useEffect(() => {
+    onPop.current = () => {
+      if (expectPop.current !== null) {
+        const target = expectPop.current
+        expectPop.current = null
+        commitAddress(target)
+        return
+      }
+      // The browser has left the entry that was put back.
+      urlHeld.current = false
+      decide(parseStudioUrl(window.location))
+    }
+  })
+  useEffect(() => {
+    const listener = () => onPop.current()
+    window.addEventListener('popstate', listener)
+    return () => window.removeEventListener('popstate', listener)
+  }, [])
+
   function openTarget(target: OpenTarget, from: ViewOrigin | null): void {
     navigate((s) => openView(s, viewFor(target, from)), true)
   }
   function selectIn(selection: CanvasSelection): void {
     // A selection never leaves a view, so it needs no question.
-    commitStack((s) => setSelection(s, depth, selection))
+    commitStack((s) => {
+      const view = s[depth]
+      return setViewState(s, depth, {
+        selection,
+        tab: view === undefined || view.screen === 'workspace' ? undefined : tabAfterSelection(view, selection),
+      })
+    })
+  }
+  function selectTab(tab: PanelTabId): void {
+    commitStack((s) => setViewState(s, depth, { tab }))
   }
   function updateWorkspace(update: (current: Workspace) => Workspace): void {
     setOpened((o) => (o === null ? o : { ...o, workspace: update(o.workspace) }))
@@ -183,6 +382,7 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
                     autoFocus: focusOnOpen,
                     onOpen: openTarget,
                     onSelectionChange: selectIn,
+                    onTabChange: selectTab,
                     onWorkspaceChange: updateWorkspace,
                   })}
                 </ViewKeyContext.Provider>
@@ -195,7 +395,9 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
               <Heading size="7">Workflow Studio</Heading>
               <Text color="gray">Visual editor for OpenNSW workflows.</Text>
             </Flex>
-            {built ? (
+            {restoring && built ? (
+              <Text color="gray">Opening workspace…</Text>
+            ) : built ? (
               <WorkspaceScreen
                 client={built}
                 initialPath={path}
@@ -203,6 +405,9 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
                 onOpenedChange={changeOpened}
                 onSelect={(artifact) => navigate((s) => openView(s, { screen: 'workflow', ref: artifact.ref }), false)}
                 onCreated={created}
+                listState={listState}
+                onListStateChange={setListState}
+                notice={restoreError}
               />
             ) : (
               <SessionTokenPrompt

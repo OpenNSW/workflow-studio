@@ -23,7 +23,7 @@ export function startHistory(state: EditorState, selection: EditSelection): Edit
 /**
  * Makes `next` the present state. The state it replaces goes to the past with `selectionBefore`; the new entry holds
  * `selectionAfter`. An edit with the same non-null `coalesceKey` as the last one replaces the present entry instead of
- * adding a step. A `next` that shares the present definition and positions objects changes nothing.
+ * adding a step. A `next` that shares the present definition, positions and region names objects changes nothing.
  */
 export function record(
   h: EditHistory,
@@ -33,7 +33,9 @@ export function record(
   coalesceKey?: string,
 ): EditHistory {
   const now = h.present.state
-  if (next.definition === now.definition && next.positions === now.positions) return h
+  if (next.definition === now.definition && next.positions === now.positions && next.regionNames === now.regionNames) {
+    return h
+  }
   const key = coalesceKey ?? null
   if (key !== null && key === h.coalesceKey) {
     return { ...h, present: { state: next, selection: selectionAfter }, future: [] }

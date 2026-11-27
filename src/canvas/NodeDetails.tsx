@@ -1,10 +1,13 @@
-import { Button, Code, Heading, Text } from '@radix-ui/themes'
+import { Button, Code, Text } from '@radix-ui/themes'
 import type { Artifact } from '@/domain/artifacts/types'
 import { linkState, nodeDrill, referenceAt, type NodeDrill, type OpenTarget } from '@/domain/drilldown'
 import type { ReferenceIndex } from '@/domain/references'
 import type { Workspace } from '@/domain/workspace'
 import { isJsonObject } from '@/domain/artifacts/parse'
-import type { GraphNode } from '@/canvas/graph/workflowGraph'
+import { renameRegion } from '@/domain/workflowEdit/ops'
+import type { CanvasSelection } from '@/canvas/graph/selection'
+import type { GraphNode, WorkflowGraph } from '@/canvas/graph/workflowGraph'
+import { CommitField } from '@/ui/CommitField'
 import { FieldList, MappingTable as ReadOnlyMappingTable, OtherFields, Section } from '@/canvas/inspectorParts'
 import type { InspectorEditApi } from '@/canvas/inspector/editApi'
 import { MappingTable } from '@/canvas/inspector/MappingTable'
@@ -51,16 +54,6 @@ function Target({
         value={node.taskTemplateId}
         onOpen={drill.kind === 'workflow' ? onOpen : undefined}
       />
-      {onOpen && drill.kind === 'task' && (
-        <Button
-          size="1"
-          variant="soft"
-          aria-label={`Open task ${drill.reference.targetId}`}
-          onClick={() => onOpen(drill.open)}
-        >
-          Open task
-        </Button>
-      )}
       {onOpen && brokenWorkflow && (
         <Button
           size="1"
@@ -75,12 +68,78 @@ function Target({
   )
 }
 
+/** A region the inspected node starts, with what the inspector offers for it. */
+export interface NodeRegion {
+  name: string
+  tasks: number
+  gateways: number
+  collapsed: boolean
+  onToggle: () => void
+}
+
+const TEMPLATE_LABEL: Record<NodeDrill['kind'], string> = {
+  task: 'Task',
+  step: 'Step',
+  workflow: 'Workflow',
+  runtime: 'Template',
+  none: 'Template',
+}
+
+function branchCondition(condition: string | null): string {
+  return condition ?? 'Otherwise'
+}
+
+/** The edges that leave a gateway, or enter a join, in file order, each a button that selects the edge. */
+function Branches({
+  node,
+  graph,
+  titles,
+  onSelect,
+}: {
+  node: GraphNode
+  graph: WorkflowGraph
+  titles: ReadonlyMap<number, string>
+  onSelect: (s: CanvasSelection) => void
+}) {
+  const incoming = node.gatewayType?.endsWith('_JOIN') === true
+  const edges = graph.edges.filter((e) => (incoming ? e.target : e.source) === node.index)
+  if (edges.length === 0) return null
+  const title = (index: number) => titles.get(index) ?? graph.nodeAt(index)?.label ?? ''
+  return (
+    <Section title={incoming ? 'Incoming branches' : 'Branches'}>
+      <ol aria-label={incoming ? 'Incoming branches' : 'Branches'} className="m-0 flex list-none flex-col gap-1 p-0">
+        {edges.map((edge, i) => {
+          const other = title(incoming ? edge.source : edge.target)
+          const condition = branchCondition(edge.condition)
+          return (
+            <li key={edge.index}>
+              <button
+                type="button"
+                aria-label={`Branch ${i + 1}: ${other} — ${condition}`}
+                onClick={() => onSelect({ element: 'edge', index: edge.index, id: edge.id })}
+                className="flex w-full cursor-pointer flex-col gap-0.5 rounded-(--radius-2) border border-(--gray-a5) bg-transparent px-2.5 py-1.5 text-left hover:bg-(--accent-a3)"
+              >
+                <span className="text-(length:--font-size-2) leading-tight">{`${i + 1}. ${incoming ? 'From ' : ''}${other}`}</span>
+                <span className="font-mono text-(length:--font-size-1) break-words text-(--gray-11)">{condition}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+    </Section>
+  )
+}
+
 /** A node: its identity, the task template it starts, its mappings, its config blocks and what else the file holds. */
 export function NodeDetails({
   workspace,
   artifact,
   node,
   index,
+  graph,
+  titles,
+  region,
+  onSelect,
   onOpen,
   edit,
 }: {
@@ -88,6 +147,12 @@ export function NodeDetails({
   artifact: Artifact
   node: GraphNode
   index: ReferenceIndex
+  graph: WorkflowGraph
+  /** What each node is called, by file index. */
+  titles: ReadonlyMap<number, string>
+  /** The region this node starts, if it starts one. */
+  region: NodeRegion | null
+  onSelect: (s: CanvasSelection) => void
   onOpen?: (t: OpenTarget) => void
   /** Turns the id, name, template and mappings into fields. */
   edit?: InspectorEditApi
@@ -109,18 +174,31 @@ export function NodeDetails({
   ]
   return (
     <>
-      <div className="flex flex-col gap-1">
-        <Text size="1" color="gray" weight="medium">
-          Node
-        </Text>
-        <Heading as="h2" size="4">
-          {node.label}
-        </Heading>
-      </div>
-      {edit && <NodeEditFields node={node} edit={edit} />}
+      {edit && <NodeEditFields node={node} edit={edit} templateLabel={TEMPLATE_LABEL[drill.kind]} />}
+      {region && (
+        <Section title="Region">
+          <Text size="2" color="gray">{`${region.tasks} ${region.tasks === 1 ? 'task' : 'tasks'} · ${region.gateways} ${
+            region.gateways === 1 ? 'gateway' : 'gateways'
+          }`}</Text>
+          {edit && (
+            <CommitField
+              key={`node:${node.index}:region-name`}
+              label="Region name"
+              value={region.name}
+              disabled={edit.regionsReadOnly}
+              onCommit={(text) => edit.apply((s) => renameRegion(s, node.index, text))}
+            />
+          )}
+          <div>
+            <Button size="2" variant="soft" onClick={region.onToggle}>
+              {region.collapsed ? 'Expand region' : 'Collapse region'}
+            </Button>
+          </div>
+        </Section>
+      )}
+      {node.kind === 'GATEWAY' && <Branches node={node} graph={graph} titles={titles} onSelect={onSelect} />}
       <FieldList
         rows={[
-          ...(edit ? [] : [{ label: 'id', value: <Code variant="ghost">{node.id || '(no id)'}</Code> }]),
           { label: 'type', value: <Code variant="ghost">{node.type || '(no type)'}</Code> },
           ...(node.gatewayType === null
             ? []
@@ -130,7 +208,8 @@ export function NodeDetails({
             ? []
             : [
                 {
-                  label: 'task_template_id',
+                  label: TEMPLATE_LABEL[drill.kind],
+                  hint: 'task_template_id',
                   value: (
                     <Target
                       workspace={workspace}

@@ -1,14 +1,21 @@
 import { Graph, layout as dagreLayout, type EdgeLabel, type GraphLabel, type NodeLabel } from '@dagrejs/dagre'
 import type { NodePosition } from '@/domain/editorMeta'
+import type { WorkflowRegion } from '@/domain/workflowRegions'
 import { CONDITION_DISPLAY_MAX } from '@/canvas/graph/format'
 import { isClear, routeAround, searchRoute, simplify } from '@/canvas/graph/orthogonal'
-import type { NodeKind, WorkflowGraph } from '@/canvas/graph/workflowGraph'
+import type { GraphEdge, GraphNode, NodeKind, WorkflowGraph } from '@/canvas/graph/workflowGraph'
 
 /** The lowest zoom React Flow allows; the largest real workflow fits at about 0.05. */
 export const CANVAS_MIN_ZOOM = 0.02
 
 /** Below this zoom node and edge text is left out. */
 export const LOW_DETAIL_ZOOM = 0.35
+
+/** The lowest zoom at which the canvas opens or fits a workflow; below it node titles are hard to read. */
+export const READABLE_ZOOM = 0.75
+
+/** The factor one press of a zoom control applies. */
+export const ZOOM_STEP = 1.5
 
 export interface Point {
   x: number
@@ -33,13 +40,37 @@ export interface EdgeRoute {
   kind: 'direct' | 'back'
 }
 
+/** A collapsed region drawn as one box. `split` is the file index of the region's split node; `x` and `y` are the centre. */
+export interface RegionBox {
+  split: number
+  x: number
+  y: number
+  width: 240
+  height: 72
+}
+
+/** The regions of a workflow and which of them are drawn as one box; entries are split node indices. */
+export interface Collapse {
+  regions: readonly WorkflowRegion[]
+  collapsed: ReadonlySet<number>
+}
+
 export interface WorkflowLayout {
+  /** The drawn nodes; none that a collapsed region hides. */
   boxes: NodeBox[]
   byIndex: ReadonlyMap<number, NodeBox>
   /** By edge index. */
   routes: ReadonlyMap<number, EdgeRoute>
-  /** Everything drawn: the boxes, the routes and the edge labels. */
+  /** Everything drawn: the boxes, the region boxes, the routes and the edge labels. */
   bounds: { minX: number; minY: number; maxX: number; maxY: number }
+  /** One box for each outermost collapsed region. */
+  regionBoxes: RegionBox[]
+  /** File indices of the nodes inside a collapsed region. */
+  hidden: ReadonlySet<number>
+  /** For each hidden node, the split of the outermost collapsed region that holds it. */
+  regionOf: ReadonlyMap<number, number>
+  /** True when a collapsed region changed the layout: stored centres are ignored. */
+  collapsedView: boolean
 }
 
 export interface Size {
@@ -238,20 +269,103 @@ function routeEdges(graph: WorkflowGraph, placement: Placement, byIndex: Map<num
   return routes
 }
 
+const REGION_SIZE = { width: 240, height: 72 } as const
+
+/** A region's box takes the index `-(split + 1)` among the display nodes. */
+const regionKey = (split: number): number => -(split + 1)
+
+interface DisplayGraph {
+  graph: WorkflowGraph
+  regionBoxIndices: ReadonlyMap<number, number>
+  hidden: ReadonlySet<number>
+  regionOf: ReadonlyMap<number, number>
+}
+
+/** The outermost collapsed regions: those no other collapsed region holds. */
+function outermostCollapsed(collapse: Collapse): WorkflowRegion[] {
+  const effective = collapse.regions.filter((r) => collapse.collapsed.has(r.split))
+  const splits = new Set(effective.map((r) => r.split))
+  const bySplit = new Map(collapse.regions.map((r) => [r.split, r]))
+  return effective.filter((r) => {
+    for (let at = r.parent; at !== null; at = bySplit.get(at)?.parent ?? null) {
+      if (splits.has(at)) return false
+    }
+    return true
+  })
+}
+
+/**
+ * The graph a collapsed view draws: the visible nodes and one pseudo node per outermost collapsed region. An edge with
+ * an end inside a region is drawn to or from its box; an edge with both ends in one region is left out.
+ */
+function displayGraph(graph: WorkflowGraph, collapse: Collapse): DisplayGraph | null {
+  const outer = outermostCollapsed(collapse)
+  if (outer.length === 0) return null
+  const boxOf = new Map<number, number>()
+  const hidden = new Set<number>()
+  for (const region of outer) {
+    for (const member of region.members) {
+      hidden.add(member)
+      boxOf.set(member, region.split)
+    }
+  }
+  const nodes: GraphNode[] = graph.nodes.filter((n) => !hidden.has(n.index))
+  for (const region of outer) {
+    const id = `r${region.split}`
+    nodes.push({
+      index: regionKey(region.split),
+      id,
+      type: 'REGION',
+      kind: 'TASK',
+      label: id,
+      gatewayType: null,
+      taskTemplateId: null,
+      node: { id, type: 'REGION' },
+    })
+  }
+  const end = (index: number): number => (boxOf.has(index) ? regionKey(boxOf.get(index) as number) : index)
+  const edges: GraphEdge[] = []
+  for (const e of graph.edges) {
+    const source = end(e.source)
+    const target = end(e.target)
+    if (source === target) continue
+    edges.push({ ...e, source, target })
+  }
+  const byIndex = new Map(nodes.map((n) => [n.index, n]))
+  const display: WorkflowGraph = {
+    nodes,
+    edges,
+    cantDraw: graph.cantDraw,
+    nodeAt: (i) => byIndex.get(i),
+    edgeAt: (i) => edges.find((e) => e.index === i),
+  }
+  return {
+    graph: display,
+    regionBoxIndices: new Map(outer.map((r) => [r.split, regionKey(r.split)])),
+    hidden,
+    regionOf: boxOf,
+  }
+}
+
 /**
  * Places every drawn node and routes every drawn edge. Stored centres are taken as they are; the rest come from a
- * left-to-right layered layout, nudged down until they overlap no placed node.
+ * left-to-right layered layout, nudged down until they overlap no placed node. With a collapsed region the drawn graph
+ * has one box for each outermost collapsed region in place of its nodes, is laid out by dagre alone, and ignores
+ * stored centres.
  */
 export function layoutWorkflow(
   graph: WorkflowGraph,
   stored: ReadonlyMap<string, NodePosition> = new Map(),
+  collapse?: Collapse,
 ): WorkflowLayout {
-  const placement = placeNodes(graph, stored)
+  const display = collapse === undefined ? null : displayGraph(graph, collapse)
+  const drawn = display === null ? graph : display.graph
+  const placement = placeNodes(drawn, display === null ? stored : new Map())
   const byIndex = new Map(placement.boxes.map((b) => [b.index, b]))
-  const routes = routeEdges(graph, placement, byIndex)
+  const routes = routeEdges(drawn, placement, byIndex)
   const xs = placement.boxes.flatMap((b) => [b.x - b.width / 2, b.x + b.width / 2])
   const ys = placement.boxes.flatMap((b) => [b.y - b.height / 2, b.y + b.height / 2])
-  for (const e of graph.edges) {
+  for (const e of drawn.edges) {
     const route = routes.get(e.index)
     if (!route) continue
     for (const p of route.points) {
@@ -268,7 +382,36 @@ export function layoutWorkflow(
     xs.length === 0
       ? { minX: 0, minY: 0, maxX: 0, maxY: 0 }
       : { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) }
-  return { boxes: placement.boxes, byIndex, routes, bounds }
+  const boxes = placement.boxes.filter((b) => b.index >= 0)
+  const regionBoxes: RegionBox[] = []
+  for (const [split, key] of display?.regionBoxIndices ?? []) {
+    const box = byIndex.get(key)
+    if (box) regionBoxes.push({ split, x: box.x, y: box.y, ...REGION_SIZE })
+  }
+  return {
+    boxes,
+    byIndex: new Map(boxes.map((b) => [b.index, b])),
+    routes,
+    bounds,
+    regionBoxes,
+    hidden: display?.hidden ?? new Set(),
+    regionOf: display?.regionOf ?? new Map(),
+    collapsedView: display !== null,
+  }
+}
+
+/** The layout of `graph`, or an automatic layout without the stored centres and a message when `layoutWorkflow` throws. */
+export function layoutOrFallback(
+  graph: WorkflowGraph,
+  stored: ReadonlyMap<string, NodePosition>,
+  collapse?: Collapse,
+): { layout: WorkflowLayout; failure: string | null } {
+  try {
+    return { layout: layoutWorkflow(graph, stored, collapse), failure: null }
+  } catch (cause) {
+    const failure = cause instanceof Error ? cause.message : String(cause)
+    return { layout: layoutWorkflow(graph, new Map(), collapse), failure }
+  }
 }
 
 /** The zoom at which `layout`'s bounds fill `viewport` with `padding` (a fraction of the bounds) on each side. */
@@ -293,8 +436,8 @@ export function fitViewport(layout: WorkflowLayout, size: Size): { x: number; y:
 }
 
 /**
- * Where the canvas opens in a container of `size`: the whole flow when that is readable, else `LOW_DETAIL_ZOOM` with
- * the START node (the first one, else the first node) at the left. Null for a container with no area.
+ * Where the canvas opens in a container of `size`: the whole flow when that is readable, else `READABLE_ZOOM` with
+ * the START node (the first one, else the first node) at the left, centred vertically. Null for a container with no area.
  */
 export function openingViewport(
   graph: WorkflowGraph,
@@ -302,10 +445,41 @@ export function openingViewport(
   size: Size,
 ): { x: number; y: number; zoom: number } | null {
   if (size.width <= 0 || size.height <= 0) return null
-  if (fitZoom(layout, size) >= LOW_DETAIL_ZOOM) return fitViewport(layout, size)
-  const start = graph.nodes.find((n) => n.type === 'START') ?? graph.nodes[0]
+  if (fitZoom(layout, size) >= READABLE_ZOOM) return fitViewport(layout, size)
+  return startViewport(graph, layout, size, READABLE_ZOOM, 'start')
+}
+
+/** `zoom` with START `OPENING_MARGIN` from the left, and the START node's or the layout's vertical middle in the middle. */
+function startViewport(
+  graph: WorkflowGraph,
+  layout: WorkflowLayout,
+  size: Size,
+  zoom: number,
+  vertical: 'start' | 'bounds',
+): { x: number; y: number; zoom: number } {
+  const start =
+    graph.nodes.find((n) => n.type === 'START' && !layout.hidden.has(n.index)) ??
+    graph.nodes.find((n) => !layout.hidden.has(n.index))
   const box = start ? layout.byIndex.get(start.index) : undefined
-  const zoom = LOW_DETAIL_ZOOM
   if (!box) return { x: size.width / 2, y: size.height / 2, zoom }
-  return { x: OPENING_MARGIN - (box.x - box.width / 2) * zoom, y: size.height / 2 - box.y * zoom, zoom }
+  const middle = vertical === 'start' ? box.y : (layout.bounds.minY + layout.bounds.maxY) / 2
+  return { x: OPENING_MARGIN - (box.x - box.width / 2) * zoom, y: size.height / 2 - middle * zoom, zoom }
+}
+
+/**
+ * The viewport the Fit control gives: the whole flow when it is readable, else a zoom that fits the height clamped to
+ * `READABLE_ZOOM`…1, with START at the left (the layout's vertical middle in the middle when its height fits). Null for
+ * a container with no area.
+ */
+export function readableFitViewport(
+  graph: WorkflowGraph,
+  layout: WorkflowLayout,
+  size: Size,
+): { x: number; y: number; zoom: number } | null {
+  if (size.width <= 0 || size.height <= 0) return null
+  if (fitZoom(layout, size) >= READABLE_ZOOM) return fitViewport(layout, size)
+  const height = layout.bounds.maxY - layout.bounds.minY
+  const heightZoom = height > 0 ? size.height / (height * 1.1) : 1
+  const zoom = Math.min(Math.max(heightZoom, READABLE_ZOOM), FIT_MAX_ZOOM)
+  return startViewport(graph, layout, size, zoom, height * zoom <= size.height ? 'bounds' : 'start')
 }
