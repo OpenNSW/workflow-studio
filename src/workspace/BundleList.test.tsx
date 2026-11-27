@@ -173,11 +173,15 @@ describe('BundleList onSelect', () => {
 
   it('moves a workflow to its pinned group', async () => {
     const ws = await workspaceOf({
-      'a/manifest.json': manifest([{ id: 'wf-1', kind: 'workflow', version: '', path: 'w.json' }]),
+      'a/manifest.json': manifest([
+        { id: 'wf-1', kind: 'workflow', version: '', path: 'w.json' },
+        { id: 'tt-1', kind: 'task_template', version: '', path: 'tt.json' },
+      ]),
       'a/w.json': WORKFLOW,
+      'a/tt.json': JSON.stringify({ id: 'tt-1', workflow_id: 'wf-1' }),
     })
     const { rerender } = render(<BundleList workspace={ws} />)
-    expect(screen.getByRole('heading', { level: 4 })).toHaveTextContent('Other workflows')
+    expect(screen.getByRole('heading', { level: 4 })).toHaveTextContent('Task workflows')
     rerender(<BundleList workspace={ws} pins={new Map([['a/w.json', 'macro' as const]])} />)
     expect(screen.getByRole('heading', { level: 4 })).toHaveTextContent('Macro workflows')
   })

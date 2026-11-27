@@ -121,7 +121,7 @@ function WorkflowGroups({
   index: ReferenceIndex
   onSelect?: (artifact: Artifact) => void
 }) {
-  const groups = useMemo(() => groupWorkflows(artifacts, index), [artifacts, index])
+  const groups = groupWorkflows(artifacts, index)
   return (
     <div className="flex flex-col gap-3 border-l-2 border-(--gray-a4) pl-3">
       {groups.map((group) => (
