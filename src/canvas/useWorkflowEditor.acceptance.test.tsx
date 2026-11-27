@@ -150,7 +150,7 @@ describe('AT-D10: the seam #6 calls', () => {
     expect(calls).toHaveLength(2)
     const wfWrite = calls[1].writes.find((w) => w.path === REVIEW_WF)!
     expect(wfWrite.ifMatch).toBe(await etagOf(calls[0].writes.find((w) => w.path === REVIEW_WF)!.text))
-    expect(JSON.parse(wfWrite.text).name).toBe('Edited again')
+    expect((JSON.parse(wfWrite.text) as { name: string }).name).toBe('Edited again')
   })
 
   it('AT-D10: saveStepsWith refuses an id used by more than one node with invalid_value', async () => {
@@ -193,6 +193,6 @@ describe('AT-D11 (hook): a dirty session whose base is stale refuses to save', (
     expect(hook.result.current.saveError!.message).toBe(CONFLICT_MESSAGE(REVIEW_WF))
     expect(calls).toHaveLength(0)
     expect(hook.result.current.dirty).toBe(true)
-    expect(JSON.parse(inner.files()[REVIEW_WF]).name).toBe('Changed elsewhere')
+    expect((JSON.parse(inner.files()[REVIEW_WF]) as { name: string }).name).toBe('Changed elsewhere')
   })
 })

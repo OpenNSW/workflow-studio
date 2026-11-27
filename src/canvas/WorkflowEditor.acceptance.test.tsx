@@ -536,7 +536,7 @@ describe('AT-D11: one editor session per workflow path', () => {
       expect(showsDirty()).toBe(true)
       await user.click(toolbarButton('Save'))
       await waitFor(() => expect(calls).toHaveLength(1))
-      expect(JSON.parse(writtenText(calls[0], REVIEW_WF)).name).toBe('Edited once')
+      expect((JSON.parse(writtenText(calls[0], REVIEW_WF)) as { name: string }).name).toBe('Edited once')
       await waitFor(() => expect(showsDirty()).toBe(false))
 
       await user.click(crumbButton(REVIEW))
@@ -549,7 +549,7 @@ describe('AT-D11: one editor session per workflow path', () => {
       await waitFor(() => expect(calls).toHaveLength(2))
       const second = calls[1].writes.find((w) => w.path === REVIEW_WF)!
       expect(second.ifMatch).toBe(await etagOf(writtenText(calls[0], REVIEW_WF)))
-      expect(JSON.parse(store.files()[REVIEW_WF]).name).toBe('Edited twice')
+      expect((JSON.parse(store.files()[REVIEW_WF]) as { name: string }).name).toBe('Edited twice')
       expect(textOf(document.body)).not.toMatch(/changed since this editor opened it/)
     },
     UI,
@@ -585,7 +585,9 @@ describe('AT-D12: the task view edits the same session', () => {
       await pressSave(user)
       await waitFor(() => expect(calls).toHaveLength(1))
       expect(writtenPaths(calls[0])).toEqual([REVIEW_LAYOUT, REVIEW_WF].sort())
-      expect(JSON.parse(writtenText(calls[0], REVIEW_WF)).nodes[1].id).toBe('officer_form')
+      expect((JSON.parse(writtenText(calls[0], REVIEW_WF)) as { nodes: { id: string }[] }).nodes[1].id).toBe(
+        'officer_form',
+      )
     },
     UI,
   )

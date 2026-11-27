@@ -74,7 +74,7 @@ describe('Decision: the layout is written on structural or move edits only, with
     await applyPrepared(store, parts, 'Edit workflow npqs_visual_sample_draw')
     expect(calls).toHaveLength(1)
     expect(calls[0].writes.map((w) => w.path)).toEqual([WF])
-    expect(JSON.parse(calls[0].writes[0].text).name).toBe('Renamed flow')
+    expect((JSON.parse(calls[0].writes[0].text) as { name: string }).name).toBe('Renamed flow')
   })
 
   it('Decision: the first structural edit writes every drawn node’s position, the auto-placed ones included', async () => {

@@ -40,7 +40,9 @@ function apart(a: { x: number; y: number; width: number; height: number }, b: No
   )
 }
 
-beforeEach(() => vi.mocked(dagre.layout).mockClear())
+beforeEach(() => {
+  vi.mocked(dagre.layout).mockClear()
+})
 
 describe('AT-D1: filled positions draw exactly what the automatic layout draws', () => {
   for (const id of ['npqs-export-phytosanitary-reg', 'sltb-blendsheet-approval']) {
