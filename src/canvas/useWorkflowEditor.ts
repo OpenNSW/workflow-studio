@@ -266,13 +266,17 @@ export function useWorkflowEditor(args: WorkflowEditorArgs): WorkflowEditorApi {
     onSelectionChange(history.present.selection)
   }
 
+  function cancelDrag(): void {
+    if (frame.current !== null) cancelAnimationFrame(frame.current)
+    frame.current = null
+    pendingDrag.current = null
+    setDragged(null)
+  }
+
   function drag(index: number, centre: Centre | null): void {
     if (centre !== null && isLocked()) return
     if (centre === null) {
-      if (frame.current !== null) cancelAnimationFrame(frame.current)
-      frame.current = null
-      pendingDrag.current = null
-      setDragged(null)
+      cancelDrag()
       return
     }
     const node = latest().history.present.state.definition.nodes[index]
@@ -307,6 +311,8 @@ export function useWorkflowEditor(args: WorkflowEditorArgs): WorkflowEditorApi {
     const current = latest()
     const snapshot = current.history.present.state
     if (!isDirty(snapshot, current.saved)) return
+    // A drag still under the pointer is not part of what is saved, so the canvas stops showing it.
+    cancelDrag()
     savingRef.current = true
     setSaving(true)
     setSaveError(null)

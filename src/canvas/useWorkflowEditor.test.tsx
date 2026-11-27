@@ -229,7 +229,9 @@ describe('useWorkflowEditor: undo across a save and edits during one', () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve
     })
+    const counter = { applies: 0 }
     store.applyChange = async (change) => {
+      counter.applies += 1
       await gate
       if (fail) throw new StudioError('io', 'disk full')
       return real(change)
@@ -238,7 +240,7 @@ describe('useWorkflowEditor: undo across a save and edits during one', () => {
     act(() => {
       saving = hook.result.current.save()
     })
-    return { release, saving: () => saving }
+    return { release, saving: () => saving, counter }
   }
 
   it('ignores an edit, undo, redo, drag and second save while a save is in flight, and is clean after it', async () => {
@@ -253,6 +255,8 @@ describe('useWorkflowEditor: undo across a save and edits during one', () => {
       hook.result.current.redo()
       hook.result.current.drag(0, { x: 1, y: 1 })
     })
+    await act(() => hook.result.current.save())
+    expect(held.counter.applies).toBe(1)
     expect(refusal).toMatchObject({ code: 'locked' })
     expect(hook.result.current.state.definition.name).toBe('First')
     expect(hook.result.current.positionsForView).toBe(hook.result.current.state.positions)
@@ -262,6 +266,18 @@ describe('useWorkflowEditor: undo across a save and edits during one', () => {
     expect(hook.result.current.dirty).toBe(false)
     expect((JSON.parse(store.files()['b/w.json']) as { name: string }).name).toBe('First')
     expect(hook.result.current.apply((s) => setWorkflowName(s, 'Third'))).toBeNull()
+  })
+
+  it('draws the saved position, not a drag still under the pointer, once a save starts', async () => {
+    const { hook } = await setup()
+    const at = hook.result.current.state.positions.get('start')!
+    act(() => {
+      hook.result.current.apply((s) => setWorkflowName(s, 'Renamed'))
+    })
+    act(() => hook.result.current.drag(0, { x: at.x + 80, y: at.y }))
+    await waitFor(() => expect(hook.result.current.positionsForView.get('start')?.x).toBe(at.x + 80))
+    await act(() => hook.result.current.save())
+    expect(hook.result.current.positionsForView.get('start')?.x).toBe(at.x)
   })
 
   it('is editable again and still unsaved after a save that fails', async () => {

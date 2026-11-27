@@ -166,12 +166,22 @@ export function WorkflowEditor({
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // Undo and redo end an Alt+arrow run: the run's end-of-run snap must not record a move the user didn't make.
+  function undo(): void {
+    moving.current = null
+    editor.undo()
+  }
+  function redo(): void {
+    moving.current = null
+    editor.redo()
+  }
+
   function onRootKeyDown(event: KeyboardEvent<HTMLElement>): void {
     const action = commandKeyAction(event.nativeEvent)
     if ((action !== 'undo' && action !== 'redo') || isTextEntry(event.target)) return
     event.preventDefault()
-    if (action === 'undo') editor.undo()
-    else editor.redo()
+    if (action === 'undo') undo()
+    else redo()
   }
 
   function place(entry: PaletteEntry, at?: Centre): void {
@@ -199,10 +209,11 @@ export function WorkflowEditor({
 
   // The node an Alt+arrow run is moving; when the run ends it is moved clear of its neighbours, as a drop is.
   const moving = useRef<string | null>(null)
-  function settleMoves(): void {
+  function settleMoves(stillOn: CanvasSelection = null): void {
     const id = moving.current
+    // Selecting the node being moved is part of the run, not its end.
+    if (id === null || (stillOn?.element === 'node' && stillOn.id === id)) return
     moving.current = null
-    if (id === null) return
     const at = state.positions.get(id)
     const i = state.definition.nodes.findIndex((n) => n.id === id)
     const kind = graph.nodeAt(i)?.kind
@@ -211,12 +222,12 @@ export function WorkflowEditor({
     if (snapped.x !== at.x || snapped.y !== at.y) editor.apply((s) => moveNode(s, i, snapped))
   }
   // A click on another element ends the run.
-  const settle = useRef(settleMoves)
+  const settle = useRef<(on: CanvasSelection) => void>(settleMoves)
   useEffect(() => {
     settle.current = settleMoves
   })
   useEffect(() => {
-    settle.current()
+    settle.current(given)
   }, [given])
 
   function onEditKey(action: EditKeyAction, target: Chosen): void {
@@ -294,8 +305,8 @@ export function WorkflowEditor({
           saving={editor.saving}
           justSaved={editor.justSaved}
           problemCount={editor.problems.length}
-          onUndo={editor.undo}
-          onRedo={editor.redo}
+          onUndo={undo}
+          onRedo={redo}
           onSave={() => saveNow.current()}
         />
         {draftRefusal !== null && hasDraft && (

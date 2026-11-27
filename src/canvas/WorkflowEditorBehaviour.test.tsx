@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
-import { parseEditorMeta } from '@/domain/editorMeta'
+import { parseEditorMeta, serializeEditorMeta } from '@/domain/editorMeta'
 import { nodeSize } from '@/canvas/graph/layout'
 import { centreOf, node, inspector } from '@/test/acceptance/canvasApp'
 import {
@@ -72,6 +72,35 @@ describe('WorkflowEditor behaviour', () => {
       expect(calls).toHaveLength(0)
       expect(field('Node id')).toHaveAttribute('aria-invalid', 'true')
       expect(within(inspector()).getByLabelText('Node id')).toBeInTheDocument()
+    },
+    UI,
+  )
+
+  it(
+    'does not record a move when an Alt+arrow run ends by an undo',
+    async () => {
+      const { user, canvas } = await openEditable('workspace-npqs', 'npqs', 'npqs_visual_sample_draw', {
+        edit: (files) => {
+          // The stored layout already has END on top of review_application.
+          files[LAYOUT] = serializeEditorMeta(
+            {
+              nodes: new Map([
+                ['start', { x: 0, y: 0 }],
+                ['review_application', { x: 300, y: 0 }],
+                ['end', { x: 300, y: 10 }],
+              ]),
+            },
+            ['start', 'review_application', 'end'],
+          )
+        },
+      })
+      node(canvas, 'END end').focus()
+      await user.keyboard('{Alt>}{ArrowDown}{/Alt}')
+      await waitFor(() => expect(toolbarButton('Undo')).toBeEnabled())
+      await user.keyboard('{Control>}z{/Control}')
+      await selectNode(user, canvas, 'START start')
+      expect(toolbarButton('Undo')).toBeDisabled()
+      expect(toolbarButton('Redo')).toBeEnabled()
     },
     UI,
   )

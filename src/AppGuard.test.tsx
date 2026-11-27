@@ -2,10 +2,19 @@ import { describe, expect, it } from 'vitest'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryStore, type MemoryStore } from '@/domain/memoryStore'
 import type { Change, ChangeResult } from '@/domain/storage'
-import { centreOf, loadFixture, node, openWorkflow, renderOpenedApp, waitForNodes } from '@/test/acceptance/canvasApp'
-import { crumbButton } from '@/test/acceptance/drilldownApp'
+import {
+  breadcrumb,
+  centreOf,
+  loadFixture,
+  node,
+  openWorkflow,
+  renderOpenedApp,
+  textOf,
+  waitForNodes,
+} from '@/test/acceptance/canvasApp'
+import { crumbButton, findTaskPanel } from '@/test/acceptance/drilldownApp'
 import { fixtureFiles } from '@/test/acceptance/fixtureFiles'
-import { commitField, field, showsDirty, toolbarButton } from '@/test/acceptance/editorApp'
+import { commitField, field, selectNode, showsDirty, toolbarButton } from '@/test/acceptance/editorApp'
 import { spyStore } from '@/test/acceptance/spyStore'
 
 const UI = 30_000
@@ -66,6 +75,33 @@ describe('App while a save runs', () => {
           name: 'Edited',
         },
       )
+    },
+    UI,
+  )
+})
+
+describe('App navigation asked for during a save', () => {
+  it(
+    'acts once for two requests, after the save',
+    async () => {
+      const inner = createMemoryStore(fixtureFiles('workspace-npqs'))
+      const { store, release } = gatedStore(inner)
+      const { user } = await renderOpenedApp(store, 'npqs')
+      const canvas = await openWorkflow(user, 'npqs_visual_sample_draw')
+      await waitForNodes(canvas, 'START start')
+      await commitField(user, 'Workflow name', 'Edited')
+      await selectNode(user, canvas, 'TASK review_application')
+      await user.click(toolbarButton('Save'))
+      await waitFor(() => expect(within(screen.getByRole('status')).getByText('Saving…')).toBeInTheDocument())
+
+      node(canvas, 'TASK review_application').focus()
+      await user.keyboard('{Enter}{Enter}')
+      await act(async () => {
+        release()
+        await Promise.resolve()
+      })
+      await findTaskPanel()
+      expect(textOf(breadcrumb()).match(/review_application \(/g)).toHaveLength(1)
     },
     UI,
   )
