@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
+import { KIND_RULES } from '@/domain/artifacts/kinds'
 import { detectGenericShape, loadErrorFromParse, parseArtifact } from '@/domain/artifacts/parse'
 import { checkBeforeSave } from '@/domain/checkBeforeSave'
 
@@ -81,6 +82,14 @@ describe('parseArtifact', () => {
     })
     expect(parseArtifact('future_kind', 'b/f.md', '# hi')).toEqual({ model: { kind: 'opaque_text', text: '# hi' } })
     expect(parseArtifact('future_kind', 'b/f.json', '{')).toMatchObject({ error: { code: 'invalid_json' } })
+  })
+
+  it('never loads a known JSON kind as opaque', () => {
+    for (const [kind, rules] of Object.entries(KIND_RULES)) {
+      if (rules.format !== 'json') continue
+      const r = parseArtifact(kind, 'b/f.json', '{"id": "x", "data": 1, "nodes": [], "edges": []}')
+      expect(r).toMatchObject({ model: { kind } })
+    }
   })
 
   it('names the file, line and column of a JSON error', () => {

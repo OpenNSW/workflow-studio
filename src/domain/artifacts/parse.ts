@@ -1,6 +1,7 @@
 import { rulesFor, type KindRules } from '@/domain/artifacts/kinds'
 import { parseJson, type JsonParseError, type JsonValue } from '@/domain/json/parse'
 import type {
+  ArtifactKind,
   ArtifactModel,
   GenericShape,
   LoadError,
@@ -143,35 +144,49 @@ export function parseArtifact(
   const rules = rulesFor(kind)
   if (rules?.format === 'text') return { model: { kind: 'html_template', text } }
   if (rules === undefined && !path.endsWith('.json')) return { model: { kind: 'opaque_text', text } }
+  if (rules === undefined) return parseOpaqueJson(path, text)
 
   const parsed = parseJson(text)
   if (!parsed.ok) return { error: loadErrorFromParse(path, parsed.error) }
   const value = parsed.value
 
-  switch (kind) {
+  // `rules` is defined, so `kind` is an ArtifactKind. A kind added to KIND_RULES without a case fails the `never` check.
+  const known = kind as ArtifactKind
+  switch (known) {
     case 'workflow': {
       if (!isJsonObject(value)) return invalid(path, problem('', 'a workflow must be an object'))
       const found = checkId(rules, value) ?? checkWorkflow(value)
-      return found ? invalid(path, found) : { model: { kind, value: value as unknown as WorkflowDefinition } }
+      return found ? invalid(path, found) : { model: { kind: known, value: value as unknown as WorkflowDefinition } }
     }
     case 'task_template': {
       if (!isJsonObject(value)) return invalid(path, problem('', 'a task_template must be an object'))
       const found = checkId(rules, value) ?? checkTaskTemplate(value)
-      return found ? invalid(path, found) : { model: { kind, value: value as TaskTemplate } }
+      return found ? invalid(path, found) : { model: { kind: known, value: value as TaskTemplate } }
     }
     case 'subtask_template': {
       if (!isJsonObject(value)) return invalid(path, problem('', 'a subtask_template must be an object'))
       const found = checkId(rules, value) ?? checkStepTemplate(value)
-      return found ? invalid(path, found) : { model: { kind, value: value as StepTemplate } }
+      return found ? invalid(path, found) : { model: { kind: known, value: value as StepTemplate } }
     }
     case 'generic_template':
-      return { model: { kind, shape: detectGenericShape(value), value } }
+      return { model: { kind: known, shape: detectGenericShape(value), value } }
     case 'static_data': {
       if (!isJsonObject(value)) return invalid(path, problem('', 'static data must be an object'))
       if (!Object.hasOwn(value, 'data')) return invalid(path, problem('/data', 'must be present'))
-      return { model: { kind, value: value as { data: JsonValue; [extra: string]: JsonValue } } }
+      return { model: { kind: known, value: value as { data: JsonValue; [extra: string]: JsonValue } } }
     }
-    default:
+    case 'html_template':
+      return { model: { kind: known, text } }
+    default: {
+      known satisfies never
       return { model: { kind: 'opaque_json', value } }
+    }
   }
+}
+
+function parseOpaqueJson(path: string, text: string): { model: ArtifactModel } | { error: LoadError } {
+  const parsed = parseJson(text)
+  return parsed.ok
+    ? { model: { kind: 'opaque_json', value: parsed.value } }
+    : { error: loadErrorFromParse(path, parsed.error) }
 }

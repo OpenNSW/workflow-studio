@@ -83,9 +83,11 @@ export interface LoadError {
   column?: number
 }
 
+/** `id_mismatch`: the file's `id` differs from its manifest row's. */
+export type ArtifactWarningCode = 'id_mismatch'
+
 export interface ArtifactWarning {
-  /** `id_mismatch`: the file's `id` differs from its manifest row's. */
-  code: string
+  code: ArtifactWarningCode
   message: string
   /** JSON pointer to the value the warning concerns. */
   pointer?: string
