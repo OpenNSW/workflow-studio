@@ -1,15 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Theme } from '@radix-ui/themes'
-import type { EditRefusal } from '@/domain/workflowEdit/ops'
-import { CommitField } from '@/ui/CommitField'
+import { CommitField, type Refusal } from '@/ui/CommitField'
 import { FieldCommitContext } from '@/ui/fieldCommitContext'
 
 const refusal = { code: 'empty_id' as const, field: 'id' as const, message: 'Node id can’t be empty' }
 
 function show(
-  onCommit: (text: string) => EditRefusal | null = vi.fn(() => null),
+  onCommit: (text: string) => Refusal | null = vi.fn(() => null),
   value = 'one',
   extra: { caption?: string } = {},
 ) {
@@ -91,6 +90,36 @@ describe('CommitField', () => {
     const run = register.mock.calls.at(-1)?.[0] as () => void
     run()
     expect(onCommit).toHaveBeenCalledWith('onex')
+  })
+
+  it('passes data attributes to the input', () => {
+    render(
+      <Theme>
+        <CommitField label="Name" value="a" onCommit={() => null} inputProps={{ 'data-problem-target': '/name' }} />
+      </Theme>,
+    )
+    expect(screen.getByLabelText('Name')).toHaveAttribute('data-problem-target', '/name')
+  })
+
+  it('tells a registered commit whether its draft was already refused, and hands back the refusal', async () => {
+    const register = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <Theme>
+        <FieldCommitContext.Provider value={{ register }}>
+          <CommitField label="Name" value="one" onCommit={() => ({ message: 'no' })} />
+        </FieldCommitContext.Provider>
+      </Theme>,
+    )
+    await user.type(screen.getByLabelText('Name'), 'x')
+    expect(register.mock.calls.at(-1)?.[1]).toBe(false)
+    const run = register.mock.calls.at(-1)?.[0] as () => { message: string } | null
+    let refused: { message: string } | null = null
+    act(() => {
+      refused = run()
+    })
+    expect(refused).toEqual({ message: 'no' })
+    expect(register.mock.calls.at(-1)?.[1]).toBe(true)
   })
 
   it('names its field by aria-label when the label is hidden, and shows a caption', () => {

@@ -1,29 +1,40 @@
 import { useContext, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Text, TextField } from '@radix-ui/themes'
-import type { EditRefusal } from '@/domain/workflowEdit/ops'
-import { FieldCommitContext } from '@/ui/fieldCommitContext'
+import { FieldCommitContext, type Refusal } from '@/ui/fieldCommitContext'
+
+export type { Refusal }
 
 export interface CommitFieldProps {
   label: string
   value: string
   /** Returns why the text was refused, or null when it was taken. */
-  onCommit: (text: string) => EditRefusal | null
+  onCommit: (text: string) => Refusal | null
   /** The id of a `<datalist>` that suggests values. */
   listId?: string
   /** Leaves out the visible label; the field keeps it as its accessible name. */
   hideLabel?: boolean
   /** The JSON key the field edits, shown small beside the label. */
   caption?: string
+  /** `data-*` attributes for the input, such as the marker a problems list uses to find its field. */
+  inputProps?: { [name: `data-${string}`]: string }
 }
 
 /**
  * A text field that commits on Enter or blur and reverts on Escape. A refusal keeps the draft and shows why. The draft
  * resets whenever `value` changes. Give it a key that doesn't contain the id of what it edits, so a rename keeps focus.
  */
-export function CommitField({ label, value, onCommit, listId, hideLabel = false, caption }: CommitFieldProps) {
+export function CommitField({
+  label,
+  value,
+  onCommit,
+  listId,
+  hideLabel = false,
+  caption,
+  inputProps,
+}: CommitFieldProps) {
   const [draft, setDraft] = useState(value)
   const [seen, setSeen] = useState(value)
-  const [refusal, setRefusal] = useState<EditRefusal | null>(null)
+  const [refusal, setRefusal] = useState<Refusal | null>(null)
   const id = useId()
   const messageId = `${id}-message`
   const commitContext = useContext(FieldCommitContext)
@@ -33,12 +44,14 @@ export function CommitField({ label, value, onCommit, listId, hideLabel = false,
     setRefusal(null)
   }
 
-  function commit(text: string = draft): void {
+  function commit(text: string = draft): Refusal | null {
     if (text === value) {
       setRefusal(null)
-      return
+      return null
     }
-    setRefusal(onCommit(text))
+    const refused = onCommit(text)
+    setRefusal(refused)
+    return refused
   }
 
   // The latest commit is what Ctrl/Cmd+S runs, whatever the draft was when the field was focused.
@@ -49,9 +62,9 @@ export function CommitField({ label, value, onCommit, listId, hideLabel = false,
   const changed = draft !== value
   useEffect(() => {
     if (!changed || commitContext === null) return undefined
-    commitContext.register(() => latest.current())
+    commitContext.register(() => latest.current(), refusal !== null)
     return () => commitContext.register(null)
-  }, [changed, commitContext])
+  }, [changed, commitContext, refusal])
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
     if (event.key === 'Enter') {
@@ -85,6 +98,7 @@ export function CommitField({ label, value, onCommit, listId, hideLabel = false,
         value={draft}
         list={listId}
         aria-label={hideLabel ? label : undefined}
+        {...inputProps}
         spellCheck={false}
         autoComplete="off"
         aria-invalid={refusal !== null ? true : undefined}

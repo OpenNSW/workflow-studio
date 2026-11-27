@@ -197,6 +197,7 @@ function swap(rows: MappingRow[], a: number, b: number): MappingRow[] {
 }
 
 /**
+ * TODO(#21): have #2's tests read input values, then drop this hidden copy.
  * The cell's value as text, which the input beside it doesn't give: the browser's find-in-page and a copy of the table
  * read text, not input values. Screen readers read the input.
  */

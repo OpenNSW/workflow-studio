@@ -48,13 +48,36 @@ interface GuardApi {
   registrations(): GuardRegistration[]
   hasDirty(): boolean
   drop(keys: readonly string[]): void
+  /** Marks a registration's view as busy (a save is under way) or idle. */
+  setBusy(key: string, busy: boolean): void
+  busy(): boolean
+  /** Resolves once nothing is busy; at once when nothing is. */
+  whenIdle(): Promise<void>
   upsert(registration: Omit<GuardRegistration, 'holders'>, holder: GuardRegistration['holders'][number]): void
   release(key: string, keepIfDirty: boolean): void
 }
 
 function createGuard(): GuardApi {
   const map = new Map<string, GuardRegistration>()
+  const busy = new Set<string>()
+  let waiting: (() => void)[] = []
   return {
+    setBusy: (key, on) => {
+      if (on) busy.add(key)
+      else busy.delete(key)
+      if (busy.size === 0) {
+        const done = waiting
+        waiting = []
+        done.forEach((resolve) => resolve())
+      }
+    },
+    busy: () => busy.size > 0,
+    whenIdle: () =>
+      busy.size === 0
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => {
+            waiting.push(resolve)
+          }),
     registrations: () => [...map.values()],
     hasDirty: () => [...map.values()].some((r) => r.dirty),
     drop: (keys) => {
@@ -75,7 +98,10 @@ function createGuard(): GuardApi {
 const GuardContext = createContext<GuardApi>(createGuard())
 
 /** The registrations to ask `discardedBy` about, and the means to drop the ones a change discarded. */
-export function useUnsavedGuardState(): Pick<GuardApi, 'registrations' | 'hasDirty' | 'drop'> {
+export function useUnsavedGuardState(): Pick<
+  GuardApi,
+  'registrations' | 'hasDirty' | 'drop' | 'setBusy' | 'busy' | 'whenIdle'
+> {
   return useContext(GuardContext)
 }
 

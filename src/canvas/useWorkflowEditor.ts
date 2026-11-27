@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { EditorSessionsContext, type EditorSession } from '@/app/editorSessions'
-import { useUnsavedGuard } from '@/app/unsavedGuard'
+import { useUnsavedGuard, useUnsavedGuardState } from '@/app/unsavedGuard'
 import type { Artifact, ArtifactRef, WorkflowDefinition } from '@/domain/artifacts/types'
 import { applyPrepared, mergeWritten, prepareChain, type AppliedChange, type PrepareStep } from '@/domain/change'
 import { loadEditorMeta, type LoadedEditorMeta, type NodePosition } from '@/domain/editorMeta'
@@ -35,7 +35,14 @@ export interface WorkflowEditSeam {
    */
   saveStepsWith(nodeId: string, templateId: string): PrepareStep[]
   /**
-   * Records that edit as one history step, takes it as the saved baseline, sets the base etag from
+   * Makes the editor read-only (edits, drags, undo, redo and save are ignored, the toolbar says "Saving…" and navigation
+   * waits) until the returned function is called. A flow that writes through `saveStepsWith` holds it from before it
+   * builds the steps until it has called `commitSaved` or failed.
+   */
+  lock(): () => void
+  /**
+   * Takes the state `saveStepsWith` built as the saved baseline, records the same edit on the current state as one
+   * history step (so an edit made in between stays unsaved), sets the base etag from
    * `applied.workspace` and the layout source from `applied.layouts`, and breaks coalescing.
    */
   commitSaved(applied: AppliedChange, nodeId: string, templateId: string): void
@@ -58,12 +65,15 @@ export interface WorkflowEditorApi {
   canUndo: boolean
   canRedo: boolean
   dirty: boolean
+  /** A save, or a flow holding the seam's lock, is under way: the editor is read-only. */
   saving: boolean
   /** True from a successful save until the next edit. */
   justSaved: boolean
   saveError: SaveError | null
-  /** Problems the last save check found; the blocking ones are the reason the save was refused. */
+  /** The problems that made the last save refuse: errors in the files it would have written. */
   problems: SaveProblem[]
+  /** What the check found that didn't block the last save, known once that save completed. */
+  notes: SaveProblem[]
   /** Applies an edit and records it; returns why it was refused, or null. */
   apply(op: (s: EditorState) => EditOutcome, coalesceKey?: string): EditRefusal | null
   undo: () => void
@@ -95,6 +105,7 @@ function definitionOf(artifact: Artifact): WorkflowDefinition {
 /** Every drawn node's centre: the stored ones, and an automatic layout's for the rest. */
 function filledPositions(definition: WorkflowDefinition, stored: ReadonlyMap<string, NodePosition>) {
   const graph = buildWorkflowGraph(definition)
+  // TODO(#21): this layout fallback is also in WorkflowView and WorkflowEditor — one `layoutOrFallback`.
   try {
     return fillPositions(stored, centresOf(layoutWorkflow(graph, stored)))
   } catch {
@@ -120,6 +131,12 @@ function startSession(
     layoutReadError: failed ? loaded.readFailed : null,
     baseEtag: artifact.source?.etag ?? '',
   }
+}
+
+const LOCKED: EditRefusal = {
+  code: 'locked',
+  field: 'element',
+  message: 'The workflow is being saved; edit it again when that is done',
 }
 
 function sameSelection(a: EditSelection, b: EditSelection): boolean {
@@ -157,6 +174,14 @@ export function useWorkflowEditor(args: WorkflowEditorArgs): WorkflowEditorApi {
   useEffect(() => {
     if (sessions.get(path) !== initial) sessions.set(path, initial)
   }, [sessions, path, initial])
+  // A session with nothing unsaved ends with its view: its undo history is not kept for the next time it is opened.
+  useEffect(
+    () => () => {
+      const ended = sessions.get(path)
+      if (ended !== undefined && !isDirty(ended.history.present.state, ended.saved)) sessions.drop(path)
+    },
+    [sessions, path],
+  )
   const session = stored ?? initial
   const latest = useCallback((): EditorSession => sessions.get(path) ?? initial, [sessions, path, initial])
 
@@ -168,11 +193,22 @@ export function useWorkflowEditor(args: WorkflowEditorArgs): WorkflowEditorApi {
   useEffect(() => {
     selectionRef.current = selection
   })
+  // Locked while a save runs, and while a flow holds the seam's lock; nothing edits meanwhile.
+  const [holds, setHolds] = useState(0)
+  const holdsRef = useRef(0)
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
+  const locked = saving || holds > 0
+  const isLocked = () => savingRef.current || holdsRef.current > 0
+  const guard = useUnsavedGuardState()
+  useEffect(() => {
+    guard.setBusy(path, locked)
+    return () => guard.setBusy(path, false)
+  }, [guard, path, locked])
   const [justSaved, setJustSaved] = useState(false)
   const [saveError, setSaveError] = useState<SaveError | null>(null)
   const [problems, setProblems] = useState<SaveProblem[]>([])
+  const [notes, setNotes] = useState<SaveProblem[]>([])
   const [reloadError, setReloadError] = useState<string | null>(null)
   const [dragged, setDragged] = useState<{ id: string; centre: Centre } | null>(null)
   const frame = useRef<number | null>(null)
@@ -190,6 +226,7 @@ export function useWorkflowEditor(args: WorkflowEditorArgs): WorkflowEditorApi {
     setJustSaved(false)
     setSaveError(null)
     setProblems([])
+    setNotes([])
   }
 
   function select(next: EditSelection): void {
@@ -199,6 +236,7 @@ export function useWorkflowEditor(args: WorkflowEditorArgs): WorkflowEditorApi {
   }
 
   function apply(op: (s: EditorState) => EditOutcome, coalesceKey?: string): EditRefusal | null {
+    if (isLocked()) return LOCKED
     const current = latest()
     const out = op(current.history.present.state)
     if (!out.ok) return out.refusal
@@ -218,6 +256,7 @@ export function useWorkflowEditor(args: WorkflowEditorArgs): WorkflowEditorApi {
   }
 
   function step(move: (h: EditHistory) => EditHistory): void {
+    if (isLocked()) return
     const current = latest()
     const history = move(current.history)
     if (history === current.history) return
@@ -228,6 +267,7 @@ export function useWorkflowEditor(args: WorkflowEditorArgs): WorkflowEditorApi {
   }
 
   function drag(index: number, centre: Centre | null): void {
+    if (centre !== null && isLocked()) return
     if (centre === null) {
       if (frame.current !== null) cancelAnimationFrame(frame.current)
       frame.current = null
@@ -263,7 +303,7 @@ export function useWorkflowEditor(args: WorkflowEditorArgs): WorkflowEditorApi {
   }
 
   async function save(options: { overwriteInvalidLayout?: boolean } = {}): Promise<void> {
-    if (savingRef.current) return
+    if (isLocked()) return
     const current = latest()
     const snapshot = current.history.present.state
     if (!isDirty(snapshot, current.saved)) return
@@ -271,6 +311,7 @@ export function useWorkflowEditor(args: WorkflowEditorArgs): WorkflowEditorApi {
     setSaving(true)
     setSaveError(null)
     setProblems([])
+    setNotes([])
     try {
       const steps = workflowSaveSteps({
         ref: artifact.ref,
@@ -284,7 +325,8 @@ export function useWorkflowEditor(args: WorkflowEditorArgs): WorkflowEditorApi {
       })
       const parts = await prepareChain(workspace, steps)
       const pins = new Map<string, 'macro' | 'task'>(current.meta.level ? [[path, current.meta.level]] : [])
-      setProblems(gateSave(parts, { pins }))
+      // Kept until the change is applied: a failed apply saved nothing, so there is nothing to add notes to.
+      const found = gateSave(parts, { pins })
       const applied = await applyPrepared(store, parts, `Edit workflow ${artifact.ref.id}`)
       onWorkspaceChange((c) => mergeWritten(c, parts, applied))
       const after = latest()
@@ -295,6 +337,7 @@ export function useWorkflowEditor(args: WorkflowEditorArgs): WorkflowEditorApi {
         layoutSource: applied.layouts.get(path) ?? after.layoutSource,
         baseEtag: findArtifact(applied.workspace, artifact.ref)?.source?.etag ?? after.baseEtag,
       })
+      setNotes(found)
       setJustSaved(true)
     } catch (e) {
       if (e instanceof SaveCheckError) setProblems(e.problems)
@@ -327,8 +370,21 @@ export function useWorkflowEditor(args: WorkflowEditorArgs): WorkflowEditorApi {
     }
   }
 
+  // The state each `saveStepsWith` built its steps from, so `commitSaved` takes exactly what was written as saved.
+  const built = useRef(new Map<string, EditorState>())
   const seam: WorkflowEditSeam = {
     ref: artifact.ref,
+    lock() {
+      holdsRef.current += 1
+      setHolds((n) => n + 1)
+      let released = false
+      return () => {
+        if (released) return
+        released = true
+        holdsRef.current -= 1
+        setHolds((n) => n - 1)
+      }
+    },
     saveStepsWith(nodeId, templateId) {
       const current = latest()
       const state = current.history.present.state
@@ -339,6 +395,7 @@ export function useWorkflowEditor(args: WorkflowEditorArgs): WorkflowEditorApi {
       if (matches.length === 0) throw new StudioError('invalid_value', `There is no node with id "${nodeId}"`)
       const out = setNodeText(state, matches[0], 'task_template_id', templateId)
       if (!out.ok) throw new StudioError('invalid_value', out.refusal.message)
+      built.current.set(`${nodeId}\0${templateId}`, out.state)
       return workflowSaveSteps({
         ref: artifact.ref,
         present: out.state,
@@ -350,8 +407,16 @@ export function useWorkflowEditor(args: WorkflowEditorArgs): WorkflowEditorApi {
       })
     },
     commitSaved(applied, nodeId, templateId) {
+      const key = `${nodeId}\0${templateId}`
+      const written = built.current.get(key)
+      if (written === undefined) {
+        throw new StudioError('invalid_value', `commitSaved was called for "${nodeId}" without saveStepsWith`)
+      }
+      built.current.delete(key)
       const current = latest()
       const state = current.history.present.state
+      // The edit goes onto what the editor holds now, as its own step; anything edited since the steps were built
+      // stays unsaved against `written`.
       const index = state.definition.nodes.findIndex((n) => n.id === nodeId)
       const out = index < 0 ? null : setNodeText(state, index, 'task_template_id', templateId)
       const next = out?.ok ? out.state : state
@@ -359,7 +424,7 @@ export function useWorkflowEditor(args: WorkflowEditorArgs): WorkflowEditorApi {
       write({
         ...current,
         history: breakCoalescing(record(current.history, next, kept, kept)),
-        saved: next,
+        saved: written,
         layoutSource: applied.layouts.get(path) ?? current.layoutSource,
         baseEtag: findArtifact(applied.workspace, artifact.ref)?.source?.etag ?? current.baseEtag,
       })
@@ -374,10 +439,11 @@ export function useWorkflowEditor(args: WorkflowEditorArgs): WorkflowEditorApi {
     canUndo: canUndo(session.history),
     canRedo: canRedo(session.history),
     dirty,
-    saving,
+    saving: locked,
     justSaved,
     saveError,
     problems,
+    notes,
     apply,
     undo: () => step(undo),
     redo: () => step(redo),

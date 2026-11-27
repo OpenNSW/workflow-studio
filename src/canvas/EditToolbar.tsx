@@ -4,6 +4,8 @@ export interface EditToolbarProps {
   canUndo: boolean
   canRedo: boolean
   dirty: boolean
+  /** Save is available: there are edits, or a field holds a draft that Save commits first. */
+  canSave?: boolean
   saving: boolean
   justSaved: boolean
   /** How many problems the last save check blocked on. */
@@ -29,6 +31,7 @@ export function EditToolbar({
   canUndo,
   canRedo,
   dirty,
+  canSave = dirty,
   saving,
   justSaved,
   problemCount,
@@ -49,7 +52,7 @@ export function EditToolbar({
       <Button size="2" variant="soft" color="gray" disabled={!canRedo} onClick={onRedo} title="Redo (Ctrl+Shift+Z)">
         Redo
       </Button>
-      <Button size="2" disabled={!dirty || saving} loading={saving} onClick={onSave} title="Save (Ctrl+S)">
+      <Button size="2" disabled={!canSave || saving} loading={saving} onClick={onSave} title="Save (Ctrl+S)">
         Save
       </Button>
       <span role="status" className="ml-2 flex items-center">

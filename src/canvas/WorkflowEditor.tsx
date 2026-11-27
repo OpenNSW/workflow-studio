@@ -18,10 +18,11 @@ import { CanvasErrorBoundary } from '@/canvas/CanvasErrorBoundary'
 import { EditToolbar } from '@/canvas/EditToolbar'
 import { Inspector, type InspectorEditApi } from '@/canvas/Inspector'
 import { Palette } from '@/canvas/Palette'
+import { SaveErrorNotice } from '@/canvas/SaveErrorNotice'
 import { SaveProblems } from '@/canvas/SaveProblems'
 import { WorkflowCanvas, type CanvasEditHandlers } from '@/canvas/WorkflowCanvas'
 import { useWorkflowEditor } from '@/canvas/useWorkflowEditor'
-import { FieldCommitContext, type FieldCommitApi } from '@/ui/fieldCommitContext'
+import { FieldCommitContext, type FieldCommitApi, type Refusal } from '@/ui/fieldCommitContext'
 import type { ViewOrigin } from '@/workspace/viewStack'
 
 export interface WorkflowEditorProps {
@@ -37,8 +38,12 @@ export interface WorkflowEditorProps {
   shownBy?: ArtifactRef
   /** Notices shown above the toolbar. */
   header?: ReactNode
+  /** Moves the roving focus to an element and pans it into view; see `WorkflowCanvasProps`. */
+  focusRequest?: Chosen | null
 }
 
+// TODO(#21): the "layout, else automatic layout" rule is also in WorkflowView and useWorkflowEditor — one
+// `layoutOrFallback(graph, positions)` beside `layoutWorkflow` that all three call.
 function placeNodes(graph: WorkflowGraph, positions: ReadonlyMap<string, { x: number; y: number }>) {
   try {
     return { layout: layoutWorkflow(graph, positions), failure: null }
@@ -72,6 +77,7 @@ export function WorkflowEditor({
   autoFocus,
   shownBy,
   header,
+  focusRequest: requested,
 }: WorkflowEditorProps) {
   const editor = useWorkflowEditor({
     workspace,
@@ -88,7 +94,13 @@ export function WorkflowEditor({
   const placed = useMemo(() => placeNodes(graph, editor.positionsForView), [graph, editor.positionsForView])
   const layout: WorkflowLayout = placed.layout
   const selection = reconcileSelection(graph, given)
-  const [focusRequest, setFocusRequest] = useState<Chosen | null>(null)
+  // The editor asks for focus itself after an add, a delete or a problem; a request from the caller replaces it.
+  const [focusRequest, setFocusRequest] = useState<Chosen | null>(requested ?? null)
+  const [seenRequest, setSeenRequest] = useState(requested)
+  if (requested !== seenRequest) {
+    setSeenRequest(requested)
+    setFocusRequest(requested ?? null)
+  }
 
   const preview = useMemo(
     () => previewWorkspace(workspace, artifact.ref, state.definition),
@@ -98,6 +110,7 @@ export function WorkflowEditor({
     () => new Map<string, 'macro' | 'task'>(editor.pinnedLevel ? [[path, editor.pinnedLevel]] : []),
     [editor.pinnedLevel, path],
   )
+  // TODO(#21): this rebuilds the index over every bundle for each edit; patch the one workflow's references instead.
   const index = useMemo(() => buildReferenceIndex(preview, pins), [preview, pins])
   const level = index.levelOf(artifact.ref).level
   const shown = findArtifact(preview, artifact.ref) ?? artifact
@@ -114,20 +127,32 @@ export function WorkflowEditor({
     [state.definition.nodes],
   )
 
-  const commit = useRef<(() => void) | null>(null)
+  const commit = useRef<(() => Refusal | null) | null>(null)
+  const [hasDraft, setHasDraft] = useState(false)
+  const [draftPending, setDraftPending] = useState(false)
+  const [draftRefusal, setDraftRefusal] = useState<string | null>(null)
   const commitApi = useMemo<FieldCommitApi>(
     () => ({
-      register: (fn) => {
+      register: (fn, refused) => {
         commit.current = fn
+        setHasDraft(fn !== null)
+        setDraftPending(fn !== null && refused !== true)
       },
     }),
     [],
   )
   const saveNow = useRef(() => {})
   useEffect(() => {
-    // The focused field commits first, so Save writes what is on screen.
+    // The focused field commits first, so Save writes what is on screen; a draft that is refused stops the save.
     saveNow.current = () => {
-      commit.current?.()
+      if (editor.saving) return
+      const refused = commit.current?.() ?? null
+      if (refused !== null) {
+        setDraftRefusal(`Not saved: ${refused.message}`)
+        return
+      }
+      setDraftRefusal(null)
+      settleMoves()
       void editor.save()
     }
   })
@@ -172,6 +197,28 @@ export function WorkflowEditor({
     if (next !== null) setFocusRequest(neighbour(graph, next, element, at))
   }
 
+  // The node an Alt+arrow run is moving; when the run ends it is moved clear of its neighbours, as a drop is.
+  const moving = useRef<string | null>(null)
+  function settleMoves(): void {
+    const id = moving.current
+    moving.current = null
+    if (id === null) return
+    const at = state.positions.get(id)
+    const i = state.definition.nodes.findIndex((n) => n.id === id)
+    const kind = graph.nodeAt(i)?.kind
+    if (at === undefined || kind === undefined) return
+    const snapped = snapAway(layout, kind, i, at)
+    if (snapped.x !== at.x || snapped.y !== at.y) editor.apply((s) => moveNode(s, i, snapped))
+  }
+  // A click on another element ends the run.
+  const settle = useRef(settleMoves)
+  useEffect(() => {
+    settle.current = settleMoves
+  })
+  useEffect(() => {
+    settle.current()
+  }, [given])
+
   function onEditKey(action: EditKeyAction, target: Chosen): void {
     if (action.kind === 'delete') {
       remove(target.element, target.index)
@@ -180,6 +227,7 @@ export function WorkflowEditor({
     if (target.element !== 'node') return
     const at = state.positions.get(target.id)
     if (at === undefined) return
+    moving.current = target.id
     editor.apply(
       (s) => moveNode(s, target.index, { x: at.x + action.dx, y: at.y + action.dy }),
       `move:${target.index}:${target.id}`,
@@ -211,6 +259,7 @@ export function WorkflowEditor({
     seam: editor.seam,
   }
 
+  // TODO(#21): the same node-activation handler is in WorkflowView — one shared function for both.
   const activate = onOpen
     ? (chosen: Chosen) => {
         if (chosen.element !== 'node') return
@@ -238,26 +287,34 @@ export function WorkflowEditor({
           </p>
         )}
         <EditToolbar
-          canUndo={editor.canUndo}
-          canRedo={editor.canRedo}
+          canUndo={editor.canUndo && !editor.saving}
+          canRedo={editor.canRedo && !editor.saving}
           dirty={editor.dirty}
+          canSave={editor.dirty || draftPending}
           saving={editor.saving}
           justSaved={editor.justSaved}
-          problemCount={editor.problems.filter((p) => p.severity === 'error').length}
+          problemCount={editor.problems.length}
           onUndo={editor.undo}
           onRedo={editor.redo}
           onSave={() => saveNow.current()}
         />
-        <SaveProblems
-          problems={editor.problems}
+        {draftRefusal !== null && hasDraft && (
+          <p
+            role="alert"
+            className="m-0 border-b border-(--gray-a5) px-4 py-2 text-(length:--font-size-2) text-(--red-11)"
+          >
+            {draftRefusal}
+          </p>
+        )}
+        <SaveProblems blocking={editor.problems} notes={editor.notes} path={path} onShow={showProblem} />
+        <SaveErrorNotice
           saveError={editor.saveError}
           reloadError={editor.reloadError}
-          path={path}
-          onShow={showProblem}
           onCopy={() => navigator.clipboard.writeText(JSON.stringify(state.definition, null, 2))}
           onDiscard={() => void editor.discardAndReload()}
           onReplaceLayout={() => void editor.save({ overwriteInvalidLayout: true })}
         />
+        {/* TODO(#21): this canvas + right-panel shell is also in WorkflowView — one shell with toolbar, canvas and panel slots. */}
         <div className="flex min-h-0 flex-1">
           <div className="min-w-0 flex-1">
             <CanvasErrorBoundary resetKey={graph}>
@@ -268,12 +325,16 @@ export function WorkflowEditor({
                 onSelect={onSelectionChange}
                 onActivate={activate}
                 autoFocus={autoFocus}
-                edit={edit}
+                edit={editor.saving ? undefined : edit}
                 focusRequest={focusRequest}
               />
             </CanvasErrorBoundary>
           </div>
-          <div className="flex w-96 max-w-[45%] shrink-0 flex-col overflow-y-auto border-l border-(--gray-a5) bg-(--color-panel-solid)">
+          {/* While a save runs the panel is inert: no field, button or palette entry takes input. */}
+          <div
+            inert={editor.saving}
+            className="flex w-96 max-w-[45%] shrink-0 flex-col overflow-y-auto border-l border-(--gray-a5) bg-(--color-panel-solid)"
+          >
             <Palette groups={groups} onAdd={(entry) => place(entry)} />
             <Inspector
               className="w-full"

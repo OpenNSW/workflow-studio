@@ -106,6 +106,7 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
   function confirmDiscard(): void {
     if (pending === null) return
     guard.drop(pending.discarded.map((r) => r.key))
+    // TODO(#21): a guard's key is assumed to be a workflow session's path; `useUnsavedGuard` should take `onDiscard`.
     for (const r of pending.discarded) sessions.drop(r.key)
     pending.commit()
     setPending(null)
@@ -116,9 +117,18 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
    * the canvas of the new view takes focus.
    */
   function navigate(change: (stack: StudioView[]) => StudioView[], focus?: boolean): void {
+    // A save in flight finishes first, so the view it belongs to isn't left while it can still fail.
+    if (guard.busy()) {
+      void guard.whenIdle().then(() => navigate(change, focus))
+      return
+    }
     guarded(discardedBy(guard.registrations(), stack, change(stack), false), () => commitStack(change, focus))
   }
   function changeOpened(next: OpenedWorkspace | null): void {
+    if (guard.busy()) {
+      void guard.whenIdle().then(() => changeOpened(next))
+      return
+    }
     guarded(discardedBy(guard.registrations(), stack, [WORKSPACE_VIEW], true), () => {
       setOpened(next)
       setSessions(createEditorSessions())

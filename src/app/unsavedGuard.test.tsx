@@ -63,3 +63,33 @@ describe('useUnsavedGuard', () => {
     expect(hook.result.current.registrations()).toEqual([])
   })
 })
+
+describe('the guard’s busy state', () => {
+  it('is busy while a view marks itself busy, and whenIdle resolves when it lets go', async () => {
+    const hook = setup({ dirty: false })
+    const guard = hook.result.current
+    expect(guard.busy()).toBe(false)
+    await guard.whenIdle()
+    guard.setBusy('a', true)
+    expect(guard.busy()).toBe(true)
+    let idle = false
+    const waiting = guard.whenIdle().then(() => {
+      idle = true
+    })
+    await Promise.resolve()
+    expect(idle).toBe(false)
+    guard.setBusy('a', false)
+    await waiting
+    expect(idle).toBe(true)
+  })
+
+  it('stays busy until every busy view is idle', () => {
+    const guard = setup({ dirty: false }).result.current
+    guard.setBusy('a', true)
+    guard.setBusy('b', true)
+    guard.setBusy('a', false)
+    expect(guard.busy()).toBe(true)
+    guard.setBusy('b', false)
+    expect(guard.busy()).toBe(false)
+  })
+})

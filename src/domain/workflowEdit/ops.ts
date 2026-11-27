@@ -17,6 +17,7 @@ export interface EditRefusal {
     | 'not_a_string_map'
     | 'not_a_split'
     | 'no_such_element'
+    | 'locked'
   message: string
   field:
     | 'id'
@@ -160,7 +161,8 @@ function renamePosition(positions: ReadonlyMap<string, NodePosition>, from: stri
   const entry = positions.get(from)
   if (entry === undefined) return positions
   const out = new Map<string, NodePosition>()
-  for (const [id, p] of positions) out.set(id === from ? to : id, p)
+  // A stale entry already under the new id must not take the renamed node's place.
+  for (const [id, p] of positions) if (id === from || id !== to) out.set(id === from ? to : id, p)
   return out
 }
 

@@ -125,6 +125,16 @@ describe('renameNode', () => {
     expect(out.state.positions.get('job')?.extra).toEqual({ pinned: true })
   })
 
+  it('does not let a leftover layout entry under the new id replace the renamed node’s position', () => {
+    const stale: EditorState = {
+      ...state,
+      positions: new Map([['gone', { x: 999, y: 999 }], ...positions]),
+    }
+    const out = ok(renameNode(stale, 1, 'gone'))
+    expect(out.state.positions.get('gone')).toEqual({ x: 100, y: 0, extra: { pinned: true } })
+    expect(out.state.positions.size).toBe(positions.size)
+  })
+
   it('returns the same state when the id does not change, and refuses a missing node', () => {
     expect(ok(renameNode(state, 1, 'work')).state).toBe(state)
     expect(refusal(renameNode(state, 99, 'x')).code).toBe('no_such_element')

@@ -38,6 +38,8 @@ export interface WorkflowViewProps {
    * workspace as the app holds it into the one after a save. Without it the view is read-only.
    */
   onWorkspaceChange?: (update: (current: Workspace) => Workspace) => void
+  /** Moves the roving focus to an element and pans it into view; see `WorkflowCanvasProps`. */
+  focusRequest?: Chosen | null
 }
 
 /** What reading the layout file gave: its content, or why the read failed. */
@@ -77,6 +79,7 @@ function LoadedWorkflow({
   autoFocus,
   shownBy,
   onWorkspaceChange,
+  focusRequest,
 }: WorkflowViewProps) {
   const definition = artifact.model?.kind === 'workflow' ? artifact.model.value : null
   const [read, setRead] = useState<LayoutRead | null>(null)
@@ -109,6 +112,7 @@ function LoadedWorkflow({
   const nodes = meta?.nodes
   const placed = useMemo(() => {
     if (!graph || !ready) return null
+    // TODO(#21): this layout fallback is also in WorkflowEditor and useWorkflowEditor — one `layoutOrFallback`.
     try {
       return { layout: layoutWorkflow(graph, nodes), failure: null }
     } catch (error) {
@@ -169,10 +173,12 @@ function LoadedWorkflow({
         autoFocus={autoFocus}
         shownBy={shownBy}
         header={header}
+        focusRequest={focusRequest}
       />
     )
   }
   const selection = reconcileSelection(graph, raw)
+  // TODO(#21): the same node-activation handler is in WorkflowEditor — one shared function for both.
   const activate = onOpen
     ? (chosen: Chosen) => {
         if (chosen.element !== 'node') return
@@ -185,6 +191,7 @@ function LoadedWorkflow({
   return (
     <div className="flex h-full min-h-0 flex-col">
       {header}
+      {/* TODO(#21): this canvas + right-panel shell is also in WorkflowEditor — one shell with toolbar, canvas and panel slots. */}
       <div className="flex min-h-0 flex-1">
         <div className="min-w-0 flex-1">
           <CanvasErrorBoundary resetKey={graph}>
@@ -195,6 +202,7 @@ function LoadedWorkflow({
               onSelect={setRaw}
               onActivate={activate}
               autoFocus={autoFocus}
+              focusRequest={focusRequest}
             />
           </CanvasErrorBoundary>
         </div>
