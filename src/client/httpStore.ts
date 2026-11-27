@@ -1,7 +1,11 @@
 import { StudioError, type Change, type ChangeResult, type WorkspaceStore } from '@/domain/storage'
-import { SESSION_TOKEN_HEADER, type ApiErrorBody, type OpenResponse, type ReadResult } from '@/shared/wire'
-
-const MAX_READ_PATHS = 5000
+import {
+  MAX_READ_PATHS,
+  SESSION_TOKEN_HEADER,
+  type ApiErrorBody,
+  type OpenResponse,
+  type ReadResult,
+} from '@/shared/wire'
 
 export interface ApiOptions {
   token: string

@@ -1,8 +1,8 @@
 import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
-import type { Change, FileWrite } from '../shared/wire.ts'
+import { MAX_READ_PATHS, type Change, type FileWrite } from '../shared/wire.ts'
 import { ApiError } from './errors.ts'
-import { createFsStore, DEFAULT_MAX_FILE_BYTES, MAX_READ_PATHS, type FsStore } from './fsStore.ts'
+import { createFsStore, DEFAULT_MAX_FILE_BYTES, type FsStore } from './fsStore.ts'
 import { checkRequest, type PeerInfo } from './requestGuard.ts'
 import { prepareNewWorkspace, resolveRoot } from './rootPolicy.ts'
 
@@ -16,7 +16,8 @@ export interface ApiHandlerOptions {
   maxFileBytes?: number
 }
 
-const MAX_BODY_BYTES = 64 * 1024 * 1024
+/** The largest request body the API accepts. */
+export const MAX_BODY_BYTES = 64 * 1024 * 1024
 const MAX_WRITES = 1000
 
 function json(status: number, body: unknown): Response {

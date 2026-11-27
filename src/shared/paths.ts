@@ -85,3 +85,16 @@ export function checkReadablePath(path: string): PathRuleResult {
   if (path === PRETTIERRC) return { ok: true, segments: [PRETTIERRC] }
   return checkWritablePath(path)
 }
+
+/**
+ * The first pair of paths in a change where one equals the other or lies beneath it (`a.json` and `a.json/b.json`),
+ * or null when they are all distinct.
+ */
+export function overlappingPaths(paths: readonly string[]): [string, string] | null {
+  for (const [i, path] of paths.entries()) {
+    for (const other of paths.slice(i + 1)) {
+      if (path === other || other.startsWith(`${path}/`) || path.startsWith(`${other}/`)) return [path, other]
+    }
+  }
+  return null
+}

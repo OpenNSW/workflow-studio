@@ -2,7 +2,7 @@ import { realpathSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Connect, Plugin, ResolvedConfig } from 'vite'
-import { createApiHandler } from './apiHandler.ts'
+import { createApiHandler, MAX_BODY_BYTES } from './apiHandler.ts'
 import { ApiError } from './errors.ts'
 import { checkRequest } from './requestGuard.ts'
 import { sessionToken } from './sessionToken.ts'
@@ -20,8 +20,6 @@ export function apiDisabledReason(options: { host: unknown; https: unknown }): s
 
 const API_PREFIX = '/api/'
 
-const MAX_BODY_BYTES = 64 * 1024 * 1024
-
 function jsonResponse(status: number, error: ApiError): Response {
   return new Response(JSON.stringify(error.toBody()), {
     status,
@@ -38,18 +36,33 @@ function headersOf(req: IncomingMessage): Headers {
   return headers
 }
 
-/** Buffers the body up to the cap; null when it is larger. */
-async function readBody(req: IncomingMessage): Promise<Buffer<ArrayBuffer> | null> {
-  if (Number(req.headers['content-length'] ?? '0') > MAX_BODY_BYTES) return null
-  const chunks: Buffer[] = []
-  let size = 0
-  for await (const chunk of req) {
-    const buffer = chunk as Buffer
-    size += buffer.length
-    if (size > MAX_BODY_BYTES) return null
-    chunks.push(buffer)
+/**
+ * Buffers the body up to the cap; null as soon as it is larger. The rest of an oversized body is read and dropped, so
+ * the answer reaches the client instead of a reset connection.
+ */
+function readBody(req: IncomingMessage): Promise<Buffer<ArrayBuffer> | null> {
+  if (Number(req.headers['content-length'] ?? '0') > MAX_BODY_BYTES) {
+    req.resume()
+    return Promise.resolve(null)
   }
-  return Buffer.concat(chunks)
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    let size = 0
+    let over = false
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length
+      if (over) return
+      if (size > MAX_BODY_BYTES) {
+        over = true
+        chunks.length = 0
+        resolve(null)
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => resolve(Buffer.concat(chunks)))
+    req.on('error', reject)
+  })
 }
 
 async function send(res: ServerResponse, response: Response): Promise<void> {

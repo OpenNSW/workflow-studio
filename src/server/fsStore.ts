@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { link, lstat, mkdir, open, readdir, rename, rmdir, unlink } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { PRETTIERRC } from '../shared/paths.ts'
-import type { Change, ChangeResult, ReadResult } from '../shared/wire.ts'
+import { PRETTIERRC, overlappingPaths } from '../shared/paths.ts'
+import { MAX_READ_PATHS, type Change, type ChangeResult, type ReadResult } from '../shared/wire.ts'
 import { ApiError, fsApiError } from './errors.ts'
 import { checkReadPath, checkWriteTarget } from './pathPolicy.ts'
 import { DEFAULT_MAX_FILE_BYTES, readBytes } from './safeRead.ts'
@@ -10,7 +10,6 @@ import { DEFAULT_MAX_FILE_BYTES, readBytes } from './safeRead.ts'
 export { DEFAULT_MAX_FILE_BYTES }
 
 export const MAX_PRETTIERRC_BYTES = 64 * 1024
-export const MAX_READ_PATHS = 5000
 const STALE_TEMP_MS = 10 * 60 * 1000
 const TEMP_NAME = /^\..+\.studio-tmp-[0-9a-f]{16}$/
 
@@ -54,13 +53,9 @@ interface Applied {
 }
 
 function checkDistinct(change: Change): void {
-  const paths = change.writes.map((w) => w.path)
-  for (const [i, path] of paths.entries()) {
-    for (const other of paths.slice(i + 1)) {
-      if (path === other || other.startsWith(`${path}/`) || path.startsWith(`${other}/`)) {
-        throw new ApiError('bad_request', `a change must not write ${path} and ${other} together`, path)
-      }
-    }
+  const clash = overlappingPaths(change.writes.map((w) => w.path))
+  if (clash) {
+    throw new ApiError('bad_request', `a change must not write ${clash[0]} and ${clash[1]} together`, clash[0])
   }
 }
 
@@ -176,6 +171,31 @@ export function createFsStore(root: string, options: FsStoreOptions = {}): FsSto
     return temp
   }
 
+  /** Hard links are refused by some file systems (exFAT, SMB, NFS); those get an exclusive create instead. */
+  const NO_HARD_LINKS = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EXDEV', 'ENOSYS'])
+
+  async function placeNew(entry: Applied, p: Planned): Promise<void> {
+    const temp = entry.temp
+    if (temp === null) return
+    try {
+      await link(temp, p.abs)
+    } catch (e) {
+      if (!NO_HARD_LINKS.has((e as { code?: string }).code ?? '')) throw e
+      const handle = await open(p.abs, 'wx', p.mode ?? 0o644)
+      entry.placed = true
+      try {
+        await handle.writeFile(p.text)
+        await handle.sync()
+      } finally {
+        await handle.close()
+      }
+      await unlink(temp)
+      return
+    }
+    entry.placed = true
+    await unlink(temp)
+  }
+
   async function rollBack(applied: Applied[], created: string[]): Promise<void> {
     const report = (what: string, e: unknown) => console.error(`studio: rollback could not ${what}: ${String(e)}`)
     for (const { planned, temp, placed } of applied.reverse()) {
@@ -210,10 +230,8 @@ export function createFsStore(root: string, options: FsStoreOptions = {}): FsSto
         try {
           entry.temp = await writeTemp(p.abs, p.text, p.mode)
           if (p.before === null) {
-            // link fails with EEXIST when the file appeared since the check, so a new file never replaces one.
-            await link(entry.temp, p.abs)
-            entry.placed = true
-            await unlink(entry.temp)
+            // A new file is never allowed to replace one that appeared since the check.
+            await placeNew(entry, p)
           } else {
             await rename(entry.temp, p.abs)
             entry.placed = true

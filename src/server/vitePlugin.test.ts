@@ -186,6 +186,41 @@ describe('workspaceApiPlugin', () => {
       expect(JSON.parse(answer.body)).toMatchObject({ error: { code: 'too_large' } })
     })
 
+    it('answers 413 too_large to an oversized body sent without Content-Length, instead of resetting the connection', async () => {
+      const url = await serve({})
+      const answer = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+        const req = request(
+          url + '/api/fs/read',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Origin: url, 'X-Studio-Token': sessionToken() },
+          },
+          (res) => {
+            let body = ''
+            res.on('data', (d: Buffer) => (body += d.toString()))
+            res.on('end', () => resolve({ status: res.statusCode ?? 0, body }))
+          },
+        )
+        req.on('error', reject)
+        const chunk = Buffer.alloc(1024 * 1024, 120)
+        let sent = 0
+        const total = 66
+        const pump = () => {
+          while (sent < total) {
+            sent += 1
+            if (!req.write(chunk)) {
+              req.once('drain', pump)
+              return
+            }
+          }
+          req.end()
+        }
+        pump()
+      })
+      expect(answer.status).toBe(413)
+      expect(JSON.parse(answer.body)).toMatchObject({ error: { code: 'too_large' } })
+    }, 30_000)
+
     it('answers 503 api_disabled when the host is not local', async () => {
       const url = await serve({ host: '0.0.0.0' })
       const res = await fetch(`${url}/api/fs/read`, { method: 'POST', body: '{}' })

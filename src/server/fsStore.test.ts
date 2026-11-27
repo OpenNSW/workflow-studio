@@ -16,9 +16,17 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { link } from 'node:fs/promises'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFsStore, etagOfBytes, type FsStore } from './fsStore.ts'
 import { execFileSync } from 'node:child_process'
+
+let actual: typeof import('node:fs/promises')
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:fs/promises')>()
+  return { ...original, link: vi.fn(original.link) }
+})
 
 let base: string
 let root: string
@@ -50,7 +58,8 @@ async function failure(p: Promise<unknown>): Promise<{ code: string; message: st
   throw new Error('expected a failure')
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
   base = realpathSync(mkdtempSync(join(tmpdir(), 'fs-store-')))
   root = join(base, 'ws')
   mkdirSync(root)
@@ -359,28 +368,65 @@ describe('applyChange under concurrency and races', () => {
     expect(existsSync(join(root, 'b/ok.json'))).toBe(true)
   })
 
-  it('does not replace a file that appears between the check and the write, and leaves it alone on rollback', async () => {
-    const racing = createFsStore(root)
-    const original = racing.applyChange.bind(racing)
-    // A queued change runs after this one: simulate the outside file landing between plan and link by creating it in
-    // the temp-file hook of a first, blocking change.
-    const path = join(root, 'b/race.json')
-    const promise = original({
-      writes: [{ path: 'b/race.json', text: '{ "mine": 1 }\n', ifMatch: null }],
-      summary: 's',
+  /** Makes the next `link` see `theirs` at the target first, as a file created after the change was checked. */
+  function raceOnLink(target: string, theirs: string, failWith?: string): void {
+    vi.mocked(link).mockImplementationOnce(async (existing, newPath) => {
+      writeFileSync(target, theirs)
+      if (failWith) throw Object.assign(new Error('no hard links'), { code: failWith })
+      return actual.link(existing, newPath)
     })
-    writeFileSync(path, '{ "theirs": 1 }\n')
-    const outcome = await promise.then(
-      () => 'applied',
-      (e: { code: string }) => e.code,
+  }
+
+  it('does not replace a file that appears after the check, and leaves it alone on rollback', async () => {
+    const target = join(root, 'b/race.json')
+    raceOnLink(target, '{ "theirs": 1 }\n')
+    const e = await failure(
+      store.applyChange({
+        writes: [
+          { path: 'b/new-dir/x.json', text: '{}\n', ifMatch: null },
+          { path: 'b/race.json', text: '{ "mine": 1 }\n', ifMatch: null },
+        ],
+        summary: 's',
+      }),
     )
-    const text = readFileSync(path, 'utf8')
-    // Either order is a valid outcome, but nothing is lost silently: a file that was there first is never replaced.
-    if (outcome === 'applied') expect(text).toBe('{ "mine": 1 }\n')
-    else {
-      expect(outcome).toBe('exists')
-      expect(text).toBe('{ "theirs": 1 }\n')
-    }
+    expect(e.code).toBe('exists')
+    expect(readFileSync(target, 'utf8')).toBe('{ "theirs": 1 }\n')
+    // the first write and the directory it created are rolled back; no temporary file is left
+    expect(existsSync(join(root, 'b/new-dir'))).toBe(false)
+    expect(tree()).toEqual(['b/a.json', 'b/manifest.json', 'b/race.json'])
+  })
+
+  it('creates a new file with an exclusive write when the file system has no hard links', async () => {
+    vi.mocked(link).mockRejectedValueOnce(Object.assign(new Error('not supported'), { code: 'ENOTSUP' }))
+    await store.applyChange({ writes: [{ path: 'b/plain.json', text: '{ "id": 1 }\n', ifMatch: null }], summary: 's' })
+    expect(readFileSync(join(root, 'b/plain.json'), 'utf8')).toBe('{ "id": 1 }\n')
+    expect(tree()).toEqual(['b/a.json', 'b/manifest.json', 'b/plain.json'])
+  })
+
+  it.each(['EPERM', 'EOPNOTSUPP', 'EXDEV'])('falls back on %s too', async (code) => {
+    vi.mocked(link).mockRejectedValueOnce(Object.assign(new Error('x'), { code }))
+    await store.applyChange({ writes: [{ path: 'b/plain.json', text: '{}\n', ifMatch: null }], summary: 's' })
+    expect(existsSync(join(root, 'b/plain.json'))).toBe(true)
+  })
+
+  it('keeps the no-overwrite rule on the fallback path', async () => {
+    const target = join(root, 'b/race.json')
+    raceOnLink(target, '{ "theirs": 1 }\n', 'EPERM')
+    const e = await failure(
+      store.applyChange({ writes: [{ path: 'b/race.json', text: '{ "mine": 1 }\n', ifMatch: null }], summary: 's' }),
+    )
+    expect(e.code).toBe('exists')
+    expect(readFileSync(target, 'utf8')).toBe('{ "theirs": 1 }\n')
+    expect(tree()).toEqual(['b/a.json', 'b/manifest.json', 'b/race.json'])
+  })
+
+  it('reports other link failures by their cause', async () => {
+    vi.mocked(link).mockRejectedValueOnce(Object.assign(new Error('full'), { code: 'ENOSPC' }))
+    const e = await failure(
+      store.applyChange({ writes: [{ path: 'b/x.json', text: '{}\n', ifMatch: null }], summary: 's' }),
+    )
+    expect(e.code).toBe('disk_full')
+    expect(existsSync(join(root, 'b/x.json'))).toBe(false)
   })
 
   it('reading a FIFO answers not_a_file instead of blocking', async () => {
