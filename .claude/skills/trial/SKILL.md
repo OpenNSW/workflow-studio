@@ -1,7 +1,7 @@
 ---
 name: trial
-description: Run the agent-trial pipeline for one ticket (architect → design critic → human design approval → QA → engineer → gates → reviewer) and log the trial metrics. Use only when the user types /trial.
-argument-hint: 'new <issue> <type> <slug> | design <issue> | approve <issue> <minutes> <problems-critic-missed> | build <issue> | pr <issue> | merged <issue> <review-minutes> | rework <issue> <note> | cap <issue> <note> | report'
+description: Run the agent-trial pipeline for one ticket (architect → design critic → human design approval → QA → engineer → gates → reviewer → debt reviewer → human sign-off) and log the trial metrics. Use only when the user types /trial.
+argument-hint: 'new <issue> <type> <slug> | design <issue> | approve <issue> <minutes> <problems-critic-missed> | build <issue> | signoff <issue> | pr <issue> | merged <issue> <review-minutes> | rework <issue> <note> | cap <issue> <note> | report'
 disable-model-invocation: true
 ---
 
@@ -9,12 +9,12 @@ disable-model-invocation: true
 
 Arguments: `$ARGUMENTS`
 
-You are the orchestrator. You run the role subagents (`architect`, `design-critic`, `qa`, `engineer`, `reviewer`), pass files between them, run the gates and keep the log. You never write the design, tests or code yourself, and you never pass one agent's reasoning to another: only the files named below.
+You are the orchestrator. You run the role subagents (`architect`, `design-critic`, `qa`, `engineer`, `reviewer`, `debt-reviewer`), pass files between them, run the gates and keep the log. You never write the design, tests or code yourself, and you never pass one agent's reasoning to another: only the files named below.
 
 Paths, from the repo root (the main checkout):
 
 - Ticket dir `T` = `.agent-trial/tickets/<issue>-<slug>/` (find it by the `<issue>-` prefix).
-- `T/meta.env`: `issue`, `slug`, `branch`, `worktree`, `qa_commit`, `approved`.
+- `T/meta.env`: `issue`, `slug`, `branch`, `worktree`, `qa_commit`, `approved`, `signed_off`.
 - Log: append rows to `.agent-trial/log.csv` as `<UTC timestamp>,<issue>,<event>,<value>,<note>`. Use `date -u +%FT%TZ`. Quote a note that contains a comma.
 
 Pass every subagent absolute paths for `T` and the worktree.
@@ -51,12 +51,21 @@ Refuse unless `approved=yes`.
    c. Run `.agent-trial/gates.sh <worktree> <qa_commit>`. Log `gates` with `pass` or `fail`. If it fails, carry the output to the next round and skip the review.
    d. If the gates pass, run `reviewer` with `T`, the worktree, r and the gate output. Log `review_blocking` with the BLOCKING count. If the verdict is APPROVE, leave the loop.
 4. If round 3 ends without APPROVE, log `escalated` and stop: show the user the open findings.
-5. On APPROVE, log `ready_for_human`. Show: `git diff --stat origin/main...HEAD`, the reviewer's "For the human" section, the drift table's "no" rows, declared shortcuts from `build-notes.md`, and the gate INFO lines. Sort the files into tiers: **must review** (artifact model, parsing and serialization, validation, workspace file access, plugin descriptors, `package.json`), **skim** (everything else), and pick one in five low-risk tickets for a full **spot-check**. Ask the user to time their review.
+5. **Debt review.** On APPROVE, loop for debt rounds d = 1, 2, 3:
+   a. Run `debt-reviewer` with `T`, the worktree and d. Log `debt_blocking` with the BLOCKING count from `T/debt-review-d.md`. If the verdict is SOUND, leave the loop.
+   b. Otherwise log `engineer_round` with the next round number and run `engineer` with the debt review's BLOCKING findings (copied out of the file). Then run the gates; on a failure, carry the output back to the engineer. When the gates pass, run `reviewer` again (correctness), then return to 5a.
+   c. If debt round 3 ends without SOUND, log `escalated` and stop: show the user the open debt findings and ask whether to accept them as tracked debt.
+6. On SOUND, log `ready_for_human`. Show the debt reviewer's "Summary for the human" first. Then show: `git diff --stat origin/main...HEAD`, the reviewer's "For the human" section, the drift table's "no" rows, declared shortcuts from `build-notes.md`, and the gate INFO lines. Sort the files into tiers: **must review** (artifact model, parsing and serialization, validation, workspace file access, plugin descriptors, `package.json`), **skim** (everything else), and pick one in five low-risk tickets for a full **spot-check**. Ask the user to time their review, then to run `/trial signoff <issue>` or to send back what to change.
 
 If a subagent stops because of a usage limit, log `cap_hit` with the role and stop. Tell the user which stage to resume from; re-running `build` resumes, because the QA commit and worktree are kept.
 
+## `signoff <issue>`
+
+The human has read the debt reviewer's summary and accepts the code. Set `signed_off=yes` in `meta.env` and log `signed_off`. If they send changes back instead, run another engineer round with their notes, then the gates, `reviewer` and `debt-reviewer` again, as in `build` step 5.
+
 ## `pr <issue>`
 
+Refuse unless `signed_off=yes`.
 From the worktree, fill in `.github/pull_request_template.md` (Testing lists the acceptance test IDs and the gate results; add screenshots for UI changes). Ask the user before pushing, then open the PR as a draft with `gh pr create --draft`. Log `pr_opened` with the PR number.
 
 ## `merged <issue> <review-minutes>`
