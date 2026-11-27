@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryStore } from '@/domain/memoryStore'
+import { layoutPathFor } from '@/shared/paths'
 import { StudioError } from '@/domain/storage'
 import { openWorkspace } from '@/domain/workspace'
 import type { OpenedWorkspace, StudioClient } from '@/client/studioClient'
@@ -270,5 +271,35 @@ describe('WorkspaceScreen', () => {
       await new Promise((r) => setTimeout(r, 20))
       expect(onOpenedChange).not.toHaveBeenCalled()
     })
+  })
+
+  it('groups a workflow by its pinned level once the layout files are read', async () => {
+    const files = {
+      ...FILES,
+      [layoutPathFor('demo/w.json')]: JSON.stringify({ schema: 'workflow-studio/layout@1', level: 'macro', nodes: [] }),
+    }
+    render(<WorkspaceScreen client={fakeClient()} opened={await opened(files)} />)
+    expect(await screen.findByRole('heading', { level: 4, name: /Macro workflows/ })).toBeInTheDocument()
+  })
+
+  it('warns when the level pins cannot be read and keeps the inferred grouping', async () => {
+    const o = await opened(FILES)
+    const store = { ...o.store, read: () => Promise.reject(new Error('server gone')) }
+    render(<WorkspaceScreen client={fakeClient()} opened={{ ...o, store }} />)
+    expect(await screen.findByText(/Couldn't read level pins: server gone/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 4, name: /Other workflows/ })).toBeInTheDocument()
+  })
+
+  it('drops pins that arrive after the workspace was closed', async () => {
+    const o = await opened(FILES)
+    let release: () => void = () => {}
+    const store = {
+      ...o.store,
+      read: () => new Promise<never[]>((resolve) => (release = () => resolve([]))),
+    }
+    const { unmount } = render(<WorkspaceScreen client={fakeClient()} opened={{ ...o, store }} />)
+    unmount()
+    release()
+    await waitFor(() => expect(screen.queryByText(/level pins/)).not.toBeInTheDocument())
   })
 })

@@ -149,4 +149,36 @@ describe('BundleList onSelect', () => {
     render(<BundleList workspace={await twoBundles()} selectedBundle="alpha" />)
     expect(screen.queryByRole('button', { name: 'wf-1' })).not.toBeInTheDocument()
   })
+
+  it('lists workflows under a sub-heading per level with counts and who runs a task workflow', async () => {
+    const task = JSON.stringify({ id: 'tt-1', workflow_id: 'wf-task' })
+    const ws = await workspaceOf({
+      'a/manifest.json': manifest([
+        { id: 'wf-task', kind: 'workflow', version: '', path: 'wt.json' },
+        { id: 'wf-x', kind: 'workflow', version: '', path: 'wx.json' },
+        { id: 'tt-1', kind: 'task_template', version: '', path: 'tt.json' },
+      ]),
+      'a/wt.json': JSON.stringify({ id: 'wf-task', nodes: [], edges: [] }),
+      'a/wx.json': JSON.stringify({ id: 'wf-x', nodes: [], edges: [] }),
+      'a/tt.json': task,
+    })
+    render(<BundleList workspace={ws} />)
+    expect(screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent?.trim())).toEqual([
+      'Task workflows 1',
+      'Other workflows 1',
+    ])
+    expect(screen.getByText('Run by task template tt-1')).toBeInTheDocument()
+    expect(screen.getByText("Its level can't be told from its links.")).toBeInTheDocument()
+  })
+
+  it('moves a workflow to its pinned group', async () => {
+    const ws = await workspaceOf({
+      'a/manifest.json': manifest([{ id: 'wf-1', kind: 'workflow', version: '', path: 'w.json' }]),
+      'a/w.json': WORKFLOW,
+    })
+    const { rerender } = render(<BundleList workspace={ws} />)
+    expect(screen.getByRole('heading', { level: 4 })).toHaveTextContent('Other workflows')
+    rerender(<BundleList workspace={ws} pins={new Map([['a/w.json', 'macro' as const]])} />)
+    expect(screen.getByRole('heading', { level: 4 })).toHaveTextContent('Macro workflows')
+  })
 })
