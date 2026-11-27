@@ -1,5 +1,5 @@
 import { Button, Code, Text } from '@radix-ui/themes'
-import type { OpenTarget } from '@/domain/drilldown'
+import { taskTarget, type OpenTarget } from '@/domain/drilldown'
 import type { Reference } from '@/domain/references'
 import { findArtifact, type Workspace } from '@/domain/workspace'
 
@@ -29,7 +29,7 @@ export function UsedByRow({ workspace, reference, onOpen }: UsedByRowProps) {
           size="1"
           variant="soft"
           aria-label={`Open task ${from.id}`}
-          onClick={() => onOpen({ screen: 'task', bundle: from.bundle, templateId: from.id, kinds: ['task_template'] })}
+          onClick={() => onOpen(taskTarget(from.bundle, from.id))}
         >
           Open task
         </Button>

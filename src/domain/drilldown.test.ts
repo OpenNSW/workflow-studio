@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import type { Artifact } from '@/domain/artifacts/types'
 import {
   assignFieldReferences,
+  danglingTemplateKind,
   linkState,
   loadErrorText,
   nodeDrill,
   notFoundMessage,
   referenceAt,
   targetOf,
+  taskTarget,
   usedBy,
 } from '@/domain/drilldown'
 import { buildReferenceIndex, type Reference } from '@/domain/references'
@@ -292,5 +294,25 @@ describe('usedBy', () => {
     const users = usedBy(index, get(workspace, 'b', 'workflow', 'task-wf').ref)
     expect(users.map((r) => r.from.id)).toEqual(['tt'])
     expect(usedBy(index, get(workspace, 'b', 'workflow', 'macro').ref)).toEqual([])
+  })
+})
+
+describe('taskTarget', () => {
+  it('looks among task templates unless told otherwise', () => {
+    expect(taskTarget('b', 't')).toEqual({ screen: 'task', bundle: 'b', templateId: 't', kinds: ['task_template'] })
+    expect(taskTarget('b', 't', ['task_template', 'subtask_template']).kinds).toEqual([
+      'task_template',
+      'subtask_template',
+    ])
+  })
+})
+
+describe('danglingTemplateKind', () => {
+  it('is a step template in a task-level workflow and a task template anywhere else', async () => {
+    const { workspace } = await taskWorkspace()
+    const index = buildReferenceIndex(workspace)
+    expect(danglingTemplateKind(index, get(workspace, 'b', 'workflow', 'task-wf').ref)).toBe('subtask_template')
+    expect(danglingTemplateKind(index, get(workspace, 'b', 'workflow', 'macro').ref)).toBe('task_template')
+    expect(danglingTemplateKind(index, get(workspace, 'c', 'workflow', 'other').ref)).toBe('task_template')
   })
 })

@@ -20,6 +20,15 @@ export const KIND_LABELS: Record<ArtifactKind, string> = {
   html_template: 'HTML template',
 }
 
+/** The target that opens a task: the template `templateId` in `bundle`, looked for among `kinds`. */
+export function taskTarget(
+  bundle: string,
+  templateId: string,
+  kinds: ArtifactKind[] = ['task_template'],
+): Extract<OpenTarget, { screen: 'task' }> {
+  return { screen: 'task', bundle, templateId, kinds }
+}
+
 function kindLabel(kind: string): string {
   return Object.hasOwn(KIND_LABELS, kind) ? KIND_LABELS[kind as ArtifactKind] : kind
 }
@@ -85,8 +94,7 @@ function resolvedState(reference: Reference, artifact: Artifact): LinkState {
     return { state: 'resolved', artifact, open: { screen: 'workflow', ref }, openLabel }
   }
   if (ref.kind === 'task_template') {
-    const open: OpenTarget = { screen: 'task', bundle: ref.bundle, templateId: ref.id, kinds: ['task_template'] }
-    return { state: 'resolved', artifact, open, openLabel: 'Open task' }
+    return { state: 'resolved', artifact, open: taskTarget(ref.bundle, ref.id), openLabel: 'Open task' }
   }
   return { state: 'resolved', artifact, open: null, openLabel: null }
 }
@@ -136,6 +144,17 @@ export function assignFieldReferences(
   return { byField, other }
 }
 
+/**
+ * What a TASK node's template is when it names nothing in the workspace: a step template in a task-level workflow, a
+ * task template anywhere else.
+ */
+export function danglingTemplateKind(
+  index: ReferenceIndex,
+  workflow: ArtifactRef,
+): 'task_template' | 'subtask_template' {
+  return index.levelOf(workflow).level === 'task' ? 'subtask_template' : 'task_template'
+}
+
 export type NodeDrill =
   /** Always openable, even when the template is missing or failed to load. */
   | { kind: 'task'; reference: Reference; open: OpenTarget }
@@ -171,19 +190,18 @@ export function nodeDrill(ws: Workspace, index: ReferenceIndex, workflow: Artifa
 
   const target = targetOf(ws, reference)
   if (target?.ref.kind === 'subtask_template') return { kind: 'step', reference, step: target }
-  if (target === undefined && index.levelOf(workflow.ref).level === 'task') {
+  if (target === undefined && danglingTemplateKind(index, workflow.ref) === 'subtask_template') {
     return { kind: 'step', reference, step: null }
   }
   if (target !== undefined && target.ref.kind !== 'task_template') return { kind: 'none' }
   return {
     kind: 'task',
     reference,
-    open: {
-      screen: 'task',
-      bundle: reference.targetBundle ?? workflow.ref.bundle,
-      templateId: reference.targetId,
-      kinds: target ? ['task_template'] : reference.targetKinds,
-    },
+    open: taskTarget(
+      reference.targetBundle ?? workflow.ref.bundle,
+      reference.targetId,
+      target ? ['task_template'] : reference.targetKinds,
+    ),
   }
 }
 

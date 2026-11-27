@@ -1,6 +1,6 @@
 import { Button, Code, Heading, Text } from '@radix-ui/themes'
 import type { Artifact } from '@/domain/artifacts/types'
-import { nodeDrill, referenceAt, type NodeDrill, type OpenTarget } from '@/domain/drilldown'
+import { linkState, nodeDrill, referenceAt, type NodeDrill, type OpenTarget } from '@/domain/drilldown'
 import type { ReferenceIndex } from '@/domain/references'
 import type { Workspace } from '@/domain/workspace'
 import { isJsonObject } from '@/domain/artifacts/parse'
@@ -33,6 +33,13 @@ function Target({
   onOpen?: (t: OpenTarget) => void
 }) {
   const reference = referenceAt(index, artifact.ref, `/nodes/${node.index}/task_template_id`)
+  // A resolved link carries its own button; one that failed to load has none, so the node offers it.
+  const brokenWorkflow =
+    drill.kind === 'workflow' && drill.open !== null && reference !== undefined
+      ? linkState(workspace, reference).state === 'broken'
+        ? drill.open
+        : null
+      : null
   return (
     <span className="flex flex-col items-start gap-2">
       <ReferenceLink
@@ -49,6 +56,16 @@ function Target({
           onClick={() => onOpen(drill.open)}
         >
           Open task
+        </Button>
+      )}
+      {onOpen && brokenWorkflow && (
+        <Button
+          size="1"
+          variant="soft"
+          aria-label={`Open workflow ${reference?.targetId ?? ''}`}
+          onClick={() => onOpen(brokenWorkflow)}
+        >
+          Open workflow
         </Button>
       )}
     </span>

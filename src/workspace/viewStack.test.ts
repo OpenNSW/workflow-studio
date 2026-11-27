@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { backTo, breadcrumbTrail, openView, setSelection, viewFor, type StudioView } from '@/workspace/viewStack'
+import {
+  assertNever,
+  backTo,
+  breadcrumbTrail,
+  openView,
+  setSelection,
+  viewFor,
+  viewKey,
+  type StudioView,
+} from '@/workspace/viewStack'
 
 const workspace: StudioView = { screen: 'workspace' }
 const workflow: StudioView = { screen: 'workflow', ref: { bundle: 'b', kind: 'workflow', id: 'w', version: '' } }
@@ -107,5 +116,31 @@ describe('breadcrumbTrail', () => {
       { screen: 'workflow', ref: ref('a', 'x'), from: { workflow: ref('a', 'w'), nodeId: 'n' } },
     ]
     expect(breadcrumbTrail(stack).map((c) => c.label)).toEqual(['a', 'w', 'n', 'x'])
+  })
+})
+
+describe('viewKey', () => {
+  it('names what a view shows, whatever its place in the stack or selection', () => {
+    const task = { screen: 'task' as const, bundle: 'b', templateId: 't', kinds: ['task_template' as const] }
+    expect(viewKey(workspace)).toBe('workspace')
+    expect(viewKey(task)).toBe('task:b/t')
+    expect(viewKey({ ...task, from: { workflow: ref('b', 'w'), nodeId: 'n' } })).toBe(viewKey(task))
+    expect(viewKey(workflow)).toBe('workflow:b/w/')
+  })
+
+  it('tells apart views of different artifacts, versions and kinds', () => {
+    const keys = [
+      viewKey({ screen: 'workflow', ref: ref('b', 'w') }),
+      viewKey({ screen: 'workflow', ref: ref('b', 'x') }),
+      viewKey({ screen: 'workflow', ref: { ...ref('b', 'w'), version: '2' } }),
+      viewKey({ screen: 'task', bundle: 'b', templateId: 'w', kinds: [] }),
+    ]
+    expect(new Set(keys).size).toBe(4)
+  })
+})
+
+describe('assertNever', () => {
+  it('throws, naming the value, when a case slipped through', () => {
+    expect(() => assertNever({ screen: 'unknown' } as never)).toThrow('unhandled screen: {"screen":"unknown"}')
   })
 })

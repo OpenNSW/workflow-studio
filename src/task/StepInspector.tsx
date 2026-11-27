@@ -8,6 +8,7 @@ import type { Reference, ReferenceIndex } from '@/domain/references'
 import type { Workspace } from '@/domain/workspace'
 import { otherFields, plainValue } from '@/canvas/fieldValues'
 import { FieldList, OtherFields, Section } from '@/canvas/inspectorParts'
+import { ArtifactNotices } from '@/task/ArtifactNotices'
 import { LoadErrorNote } from '@/task/LoadErrorNote'
 import { ReferenceLink } from '@/task/ReferenceLink'
 
@@ -155,13 +156,17 @@ function Plugin({ description, namespace }: { description: StepDescription; name
 
 /** A step template as its plugin's descriptor reads it: the plugin, each declared field with its links, and the rest. */
 export function StepInspector({ workspace, index, step, onOpen }: StepInspectorProps) {
-  if (step.loadError !== null || step.model?.kind !== 'subtask_template') {
+  if (step.model?.kind !== 'subtask_template') {
     return (
       <section aria-label="Step template" className="flex flex-col gap-3">
         <Text size="1" color="gray" weight="medium">
           Step template
         </Text>
-        <LoadErrorNote artifact={step} />
+        {step.loadError === null ? (
+          <Text size="2" color="amber">{`${step.ref.id} is not a step template`}</Text>
+        ) : (
+          <LoadErrorNote artifact={step} />
+        )}
       </section>
     )
   }
@@ -186,6 +191,7 @@ export function StepInspector({ workspace, index, step, onOpen }: StepInspectorP
           {step.path}
         </Text>
       </div>
+      <ArtifactNotices artifact={step} />
       <Plugin description={description} namespace={namespace} />
       {description.fields.length > 0 && (
         <Section title="Fields">

@@ -16,6 +16,7 @@ import {
 import type { Workspace } from '@/domain/workspace'
 import { plainValue } from '@/canvas/fieldValues'
 import { FieldList, OtherFields, Section } from '@/canvas/inspectorParts'
+import { ArtifactNotices } from '@/task/ArtifactNotices'
 import { ReferenceLink } from '@/task/ReferenceLink'
 
 export interface RenderConfigSummaryProps {
@@ -242,6 +243,7 @@ export function RenderConfigSummary({ workspace, index, renderConfig }: RenderCo
           {renderConfig.path}
         </Text>
       </div>
+      <ArtifactNotices artifact={renderConfig} />
       {summary === null || isRaw(summary) ? (
         <>
           <Text size="2" color="amber">

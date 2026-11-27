@@ -76,3 +76,10 @@ describe('RenderConfigSummary', () => {
     expect(within(panel).queryByRole('listitem')).not.toBeInTheDocument()
   })
 })
+
+describe('RenderConfigSummary warnings', () => {
+  it('shows the warnings of the render config file', async () => {
+    const panel = await setup({ id: 'another-id', sections: {} })
+    expect(panel.textContent).toContain('another-id')
+  })
+})

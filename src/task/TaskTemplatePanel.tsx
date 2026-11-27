@@ -6,6 +6,7 @@ import type { ReferenceIndex } from '@/domain/references'
 import type { Workspace } from '@/domain/workspace'
 import { otherFields, plainValue } from '@/canvas/fieldValues'
 import { FieldList, OtherFields } from '@/canvas/inspectorParts'
+import { ArtifactNotices } from '@/task/ArtifactNotices'
 import { ReferenceLink } from '@/task/ReferenceLink'
 
 export interface TaskTemplatePanelProps {
@@ -66,9 +67,10 @@ export function TaskTemplatePanel({ workspace, index, template }: TaskTemplatePa
           {template.path}
         </Text>
       </div>
+      <ArtifactNotices artifact={template} />
       <FieldList
         rows={[
-          { label: 'id', value: <Value value={template.ref.id} /> },
+          { label: 'id', value: <Value value={value.id} /> },
           {
             label: 'type',
             value: value.type === undefined ? <Text color="gray">not set</Text> : <Value value={value.type} />,

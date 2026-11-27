@@ -62,3 +62,17 @@ describe('TaskTemplatePanel', () => {
     expect(screen.queryByRole('region')).not.toBeInTheDocument()
   })
 })
+
+describe('TaskTemplatePanel warnings', () => {
+  it('shows the file’s own id and the warning when it differs from the manifest row', async () => {
+    const panel = await setup((files) => {
+      files['b/tt.json'] = JSON.stringify({ id: 'file-id', workflow_id: 'task-wf' })
+    })
+    expect(within(panel).getByText('file-id')).toBeInTheDocument()
+    const { workspace } = await taskWorkspace((files) => {
+      files['b/tt.json'] = JSON.stringify({ id: 'file-id', workflow_id: 'task-wf' })
+    })
+    const warning = findArtifact(workspace, { bundle: 'b', kind: 'task_template', id: 'tt' })?.warnings[0]
+    expect(panel.textContent).toContain(warning?.message)
+  })
+})

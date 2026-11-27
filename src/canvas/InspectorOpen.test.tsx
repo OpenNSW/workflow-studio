@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Theme } from '@radix-ui/themes'
-import type { Artifact } from '@/domain/artifacts/types'
+import type { Artifact, ArtifactRef } from '@/domain/artifacts/types'
 import { buildReferenceIndex } from '@/domain/references'
 import { findArtifact } from '@/domain/workspace'
 import type { CanvasSelection } from '@/canvas/graph/selection'
@@ -10,8 +10,14 @@ import { buildWorkflowGraph } from '@/canvas/graph/workflowGraph'
 import { Inspector } from '@/canvas/Inspector'
 import { taskWorkspace } from '@/test/taskWorkspace'
 
-async function setup(id: string, selection: CanvasSelection, withOpen = true) {
-  const { workspace } = await taskWorkspace()
+async function setup(
+  id: string,
+  selection: CanvasSelection,
+  withOpen = true,
+  edit?: (files: Record<string, string>) => void,
+  shownBy?: ArtifactRef,
+) {
+  const { workspace } = await taskWorkspace(edit)
   const artifact = findArtifact(workspace, { bundle: 'b', kind: 'workflow', id }) as Artifact
   if (artifact.model?.kind !== 'workflow') throw new Error('not a workflow')
   const onOpen = vi.fn()
@@ -26,6 +32,7 @@ async function setup(id: string, selection: CanvasSelection, withOpen = true) {
         selection={selection}
         onSelect={vi.fn()}
         onOpen={withOpen ? onOpen : undefined}
+        shownBy={shownBy}
       />
     </Theme>,
   )
@@ -97,5 +104,27 @@ describe('Inspector open actions', () => {
   it('lists no users for a workflow no task template runs', async () => {
     await setup('macro', null)
     expect(screen.queryByRole('heading', { name: 'Used by' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the task template that shows the workflow out of "Used by"', async () => {
+    await setup('task-wf', null, true, undefined, { bundle: 'b', kind: 'task_template', id: 'tt', version: '' })
+    expect(screen.queryByRole('heading', { name: 'Used by' })).not.toBeInTheDocument()
+  })
+
+  it('offers "Open workflow" for a split whose target failed to load', async () => {
+    const { onOpen, artifact } = await setup('macro', node(3, 'same'), true, (files) => {
+      files['b/sub.json'] = '{'
+    })
+    expect(screen.getByText(/failed to load/)).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Open workflow sub' }))
+    expect(onOpen).toHaveBeenCalledWith(
+      { screen: 'workflow', ref: { bundle: 'b', kind: 'workflow', id: 'sub', version: '' } },
+      { workflow: artifact.ref, nodeId: 'same' },
+    )
+  })
+
+  it('offers no open button for a split whose target is missing', async () => {
+    await setup('macro', node(4, 'lost-split'))
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 })

@@ -37,11 +37,37 @@ export function backTo(stack: StudioView[], depth: number): StudioView[] {
 
 /** The view that shows `target`, remembering the node it was opened from. */
 export function viewFor(target: OpenTarget, from: ViewOrigin | null): StudioView {
-  const view: StudioView =
-    target.screen === 'task'
-      ? { screen: 'task', bundle: target.bundle, templateId: target.templateId, kinds: target.kinds }
-      : { screen: 'workflow', ref: target.ref }
+  let view: StudioView
+  switch (target.screen) {
+    case 'task':
+      view = { screen: 'task', bundle: target.bundle, templateId: target.templateId, kinds: target.kinds }
+      break
+    case 'workflow':
+      view = { screen: 'workflow', ref: target.ref }
+      break
+    default:
+      return assertNever(target)
+  }
   return from === null ? view : { ...view, from }
+}
+
+/** Marks a `switch` over a `screen` that must name every case, so a new screen fails to compile there. */
+export function assertNever(value: never): never {
+  throw new Error(`unhandled screen: ${JSON.stringify(value)}`)
+}
+
+/** Names what a view shows, without its place in the stack: two views with the same key show the same thing. */
+export function viewKey(view: StudioView): string {
+  switch (view.screen) {
+    case 'workspace':
+      return 'workspace'
+    case 'task':
+      return `task:${view.bundle}/${view.templateId}`
+    case 'workflow':
+      return `workflow:${view.ref.bundle}/${view.ref.id}/${view.ref.version}`
+    default:
+      return assertNever(view)
+  }
 }
 
 /** The stack with the view at `depth` holding `selection`; a depth with no such view, or the workspace, changes nothing. */
@@ -56,12 +82,25 @@ export interface TrailCrumb {
 }
 
 function bundleOf(view: ArtifactView): string {
-  return view.screen === 'task' ? view.bundle : view.ref.bundle
+  switch (view.screen) {
+    case 'task':
+      return view.bundle
+    case 'workflow':
+      return view.ref.bundle
+    default:
+      return assertNever(view)
+  }
 }
 
 function labelOf(view: ArtifactView): string {
-  if (view.screen === 'workflow') return view.ref.id
-  return view.from === undefined ? view.templateId : `${view.from.nodeId} (${view.templateId})`
+  switch (view.screen) {
+    case 'workflow':
+      return view.ref.id
+    case 'task':
+      return view.from === undefined ? view.templateId : `${view.from.nodeId} (${view.templateId})`
+    default:
+      return assertNever(view)
+  }
 }
 
 /**

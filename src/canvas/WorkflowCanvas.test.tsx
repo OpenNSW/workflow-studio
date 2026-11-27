@@ -221,4 +221,27 @@ describe('WorkflowCanvas double-click and focus', () => {
     await canvas()
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('END end', { selector: '[data-x]' })))
   })
+
+  it('focuses once per mount: a later change in the nodes leaves focus where it is', async () => {
+    const bigger = buildWorkflowGraph({
+      ...definition,
+      nodes: [...definition.nodes, { id: 'extra', type: 'END' }],
+    })
+    const view = (g: typeof graph) => (
+      <Theme>
+        <button>elsewhere</button>
+        <div style={{ width: 800, height: 600 }}>
+          <WorkflowCanvas graph={g} layout={layoutWorkflow(g)} selection={null} onSelect={vi.fn()} autoFocus />
+        </div>
+      </Theme>
+    )
+    const { rerender } = render(view(graph))
+    const region = await canvas()
+    await waitFor(() => expect(region.contains(document.activeElement)).toBe(true))
+    const outside = screen.getByRole('button', { name: 'elsewhere' })
+    outside.focus()
+    rerender(view(bigger))
+    await screen.findByLabelText('END extra', { selector: '[data-x]' })
+    expect(document.activeElement).toBe(outside)
+  })
 })

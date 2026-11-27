@@ -1,5 +1,5 @@
 import { Badge, Code, Heading, Text } from '@radix-ui/themes'
-import type { Artifact, WorkflowDefinition } from '@/domain/artifacts/types'
+import type { Artifact, ArtifactRef, WorkflowDefinition } from '@/domain/artifacts/types'
 import { usedBy, type OpenTarget } from '@/domain/drilldown'
 import type { ReferenceIndex } from '@/domain/references'
 import type { Workspace } from '@/domain/workspace'
@@ -23,6 +23,7 @@ export function WorkflowDetails({
   graph,
   index,
   onOpen,
+  shownBy,
 }: {
   workspace: Workspace
   artifact: Artifact
@@ -30,8 +31,11 @@ export function WorkflowDetails({
   graph: WorkflowGraph
   index: ReferenceIndex
   onOpen?: (t: OpenTarget) => void
+  shownBy?: ArtifactRef
 }) {
-  const users = usedBy(index, artifact.ref)
+  const users = usedBy(index, artifact.ref).filter(
+    (r) => !(shownBy && r.from.bundle === shownBy.bundle && r.from.id === shownBy.id),
+  )
   const level = index.levelOf(artifact.ref)
   const name = typeof definition.name === 'string' && definition.name !== '' ? definition.name : null
   return (

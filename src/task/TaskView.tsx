@@ -68,12 +68,19 @@ export function TaskView({
       </Centered>
     )
   }
-  if (template.loadError !== null || template.model?.kind !== 'task_template') {
+  if (template.loadError !== null) {
     return (
       <Centered>
         <Problem alert>
           <LoadErrorNote artifact={template} />
         </Problem>
+      </Centered>
+    )
+  }
+  if (template.model?.kind !== 'task_template') {
+    return (
+      <Centered>
+        <Problem alert>{`${template.ref.id} is not a task template`}</Problem>
       </Centered>
     )
   }
@@ -115,6 +122,7 @@ export function TaskView({
             onSelectionChange={onSelectionChange}
             onOpen={onOpen}
             autoFocus={autoFocus}
+            shownBy={template.ref}
           />
         ) : (
           <Centered>

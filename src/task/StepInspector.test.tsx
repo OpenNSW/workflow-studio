@@ -121,3 +121,21 @@ describe('StepInspector', () => {
     })
   })
 })
+
+describe('StepInspector warnings and wrong kinds', () => {
+  it('shows the warnings of the step file', async () => {
+    const panel = await setup(step({ id: 'other-id', task_type: 'USER_INPUT' }))
+    expect(panel.textContent).toContain('other-id')
+  })
+
+  it('says an artifact that is not a step template is not one', async () => {
+    const { workspace } = await taskWorkspace()
+    const macro = findArtifact(workspace, { bundle: 'b', kind: 'workflow', id: 'macro' }) as Artifact
+    render(
+      <Theme>
+        <StepInspector workspace={workspace} index={buildReferenceIndex(workspace)} step={macro} />
+      </Theme>,
+    )
+    expect(screen.getByText('macro is not a step template')).toBeInTheDocument()
+  })
+})

@@ -21,7 +21,7 @@ describe('LoadErrorNote', () => {
     expect(screen.getByText('b/tt.json')).toBeInTheDocument()
   })
 
-  it('says the artifact failed to load when it has no error to show', async () => {
+  it('shows nothing for an artifact that loaded', async () => {
     const { workspace } = await taskWorkspace()
     const loaded = findArtifact(workspace, { bundle: 'b', kind: 'task_template', id: 'tt' }) as Artifact
     render(
@@ -29,6 +29,6 @@ describe('LoadErrorNote', () => {
         <LoadErrorNote artifact={loaded} />
       </Theme>,
     )
-    expect(screen.getByText('This artifact failed to load.')).toBeInTheDocument()
+    expect(document.body.textContent).toBe('')
   })
 })

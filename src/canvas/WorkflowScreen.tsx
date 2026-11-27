@@ -6,7 +6,7 @@ import { WorkflowView } from '@/canvas/WorkflowView'
 import type { CanvasSelection } from '@/canvas/graph/selection'
 import { TaskView } from '@/task/TaskView'
 import { Breadcrumbs, type Crumb } from '@/workspace/Breadcrumbs'
-import type { ArtifactView, ViewOrigin } from '@/workspace/viewStack'
+import { assertNever, type ArtifactView, type ViewOrigin } from '@/workspace/viewStack'
 
 export interface WorkflowScreenProps {
   opened: OpenedWorkspace
@@ -22,15 +22,12 @@ export interface WorkflowScreenProps {
 export function WorkflowScreen({ opened, view, crumbs, autoFocus, onOpen, onSelectionChange }: WorkflowScreenProps) {
   const { workspace, store } = opened
   const selection = view.selection ?? null
-  const artifact = view.screen === 'workflow' ? findArtifact(workspace, view.ref) : undefined
-  return (
-    <div className="flex h-screen flex-col">
-      <header className="flex items-center gap-6 border-b border-(--gray-a5) bg-(--color-panel-solid) px-5 py-2.5">
-        <Heading size="3">Workflow Studio</Heading>
-        <Breadcrumbs crumbs={crumbs} />
-      </header>
-      <main className="min-h-0 flex-1">
-        {view.screen === 'task' ? (
+  const body = screenBody()
+
+  function screenBody() {
+    switch (view.screen) {
+      case 'task':
+        return (
           <TaskView
             workspace={workspace}
             store={store}
@@ -42,7 +39,10 @@ export function WorkflowScreen({ opened, view, crumbs, autoFocus, onOpen, onSele
             onOpen={onOpen}
             autoFocus={autoFocus}
           />
-        ) : artifact ? (
+        )
+      case 'workflow': {
+        const artifact = findArtifact(workspace, view.ref)
+        return artifact ? (
           <WorkflowView
             key={artifact.path}
             workspace={workspace}
@@ -57,8 +57,19 @@ export function WorkflowScreen({ opened, view, crumbs, autoFocus, onOpen, onSele
           <div className="p-6">
             <Text color="gray">This workflow is no longer in the workspace.</Text>
           </div>
-        )}
-      </main>
+        )
+      }
+      default:
+        return assertNever(view)
+    }
+  }
+  return (
+    <div className="flex h-screen flex-col">
+      <header className="flex items-center gap-6 border-b border-(--gray-a5) bg-(--color-panel-solid) px-5 py-2.5">
+        <Heading size="3">Workflow Studio</Heading>
+        <Breadcrumbs crumbs={crumbs} />
+      </header>
+      <main className="min-h-0 flex-1">{body}</main>
     </div>
   )
 }

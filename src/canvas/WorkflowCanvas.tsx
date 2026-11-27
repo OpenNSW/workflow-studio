@@ -79,13 +79,17 @@ function Canvas({ graph, layout, selection, onSelect, onActivate, autoFocus }: W
   const nodes = useMemo(() => toFlowNodes(graph, layout, current, focus, NO_PAN), [graph, layout, current, focus])
   const edges = useMemo(() => toFlowEdges(graph, layout, current, focus, NO_PAN), [graph, layout, current, focus])
 
-  // Runs again once React Flow has taken the nodes, so focus moves from the canvas to the node that holds the roving
+  // Focuses once per mount: the canvas first, then, once React Flow has taken the nodes, the node that holds the roving
   // focus.
   const taken = useStore((s) => s.nodeLookup.size)
+  const focusedNode = useRef(false)
   useEffect(() => {
-    if (!autoFocus) return
+    if (!autoFocus || focusedNode.current) return
     const root = section.current
-    ;(root?.querySelector<HTMLElement>('[data-id][tabindex="0"]') ?? root)?.focus()
+    const node = root?.querySelector<HTMLElement>('[data-id][tabindex="0"]')
+    ;(node ?? root)?.focus()
+    // Later changes to the nodes never move focus again.
+    focusedNode.current = node !== null && node !== undefined
   }, [autoFocus, taken])
 
   useEffect(() => {

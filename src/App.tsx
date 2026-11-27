@@ -4,11 +4,22 @@ import { browserSessionStorage, rememberSessionToken, takeSessionToken } from '@
 import { createStudioClient, type StudioClient, type OpenedWorkspace } from '@/client/studioClient'
 import { ScreenErrorBoundary } from '@/workspace/ScreenErrorBoundary'
 import type { WorkflowScreenProps } from '@/canvas/WorkflowScreen'
+import type { OpenTarget } from '@/domain/drilldown'
+import type { CanvasSelection } from '@/canvas/graph/selection'
 import type { Crumb } from '@/workspace/Breadcrumbs'
 import { SessionTokenPrompt } from '@/workspace/SessionTokenPrompt'
 import { WorkspaceScreen } from '@/workspace/WorkspaceScreen'
 import { readWorkspaceParam } from '@/workspace/initialPath'
-import { backTo, breadcrumbTrail, openView, setSelection, viewFor, type StudioView } from '@/workspace/viewStack'
+import {
+  backTo,
+  breadcrumbTrail,
+  openView,
+  setSelection,
+  viewFor,
+  viewKey,
+  type StudioView,
+  type ViewOrigin,
+} from '@/workspace/viewStack'
 
 function readToken(): string | null {
   return takeSessionToken(window.location, browserSessionStorage(), (url) => window.history.replaceState(null, '', url))
@@ -27,13 +38,6 @@ function workflowScreenFor(attempt: number): ComponentType<WorkflowScreenProps> 
 
 const WORKSPACE_VIEW: StudioView = { screen: 'workspace' }
 
-/** Names a stack entry, so a screen for another view or another depth starts fresh. */
-function viewKey(view: StudioView, depth: number): string {
-  if (view.screen === 'task') return `${depth}\0task\0${view.bundle}\0${view.templateId}`
-  if (view.screen === 'workflow') return `${depth}\0workflow\0${view.ref.bundle}\0${view.ref.id}\0${view.ref.version}`
-  return `${depth}\0workspace`
-}
-
 /**
  * Without a `client`, the app takes the session token from the URL fragment (or session storage) and builds one; it
  * sends no request until the user opens or creates a workspace.
@@ -49,15 +53,23 @@ export function App({ client, initialPath }: { client?: StudioClient; initialPat
   const path = initialPath ?? readWorkspaceParam(window.location.search)
   const depth = stack.length - 1
   const top = stack[depth] ?? WORKSPACE_VIEW
+  /**
+   * Every change to the stack goes through here, as a function of the current stack so that two changes in one event
+   * (select, then open) compose. `focus` says whether the canvas of the new view takes focus.
+   */
+  function navigate(change: (stack: StudioView[]) => StudioView[], focus?: boolean): void {
+    if (focus !== undefined) setFocusOnOpen(focus)
+    setStack(change)
+  }
+  function openTarget(target: OpenTarget, from: ViewOrigin | null): void {
+    navigate((s) => openView(s, viewFor(target, from)), true)
+  }
+  function selectIn(selection: CanvasSelection): void {
+    navigate((s) => setSelection(s, depth, selection))
+  }
   const crumbs: Crumb[] = breadcrumbTrail(stack).map(({ label, depth: to }) => ({
     label,
-    onActivate:
-      to === null
-        ? undefined
-        : () => {
-            setFocusOnOpen(true)
-            setStack((s) => backTo(s, to))
-          },
+    onActivate: to === null ? undefined : () => navigate((s) => backTo(s, to), true),
   }))
 
   return (
@@ -68,7 +80,7 @@ export function App({ client, initialPath }: { client?: StudioClient; initialPat
           onRetry={() => setAttempt((n) => n + 1)}
           onBack={() => {
             setAttempt((n) => n + 1)
-            setStack((s) => backTo(s, 0))
+            navigate((s) => backTo(s, 0))
           }}
         >
           <Suspense
@@ -79,16 +91,13 @@ export function App({ client, initialPath }: { client?: StudioClient; initialPat
             }
           >
             {createElement(workflowScreenFor(attempt), {
-              key: viewKey(top, depth),
+              key: `${depth}:${viewKey(top)}`,
               opened,
               view: top,
               crumbs,
               autoFocus: focusOnOpen,
-              onOpen: (target, from) => {
-                setFocusOnOpen(true)
-                setStack((s) => openView(s, viewFor(target, from)))
-              },
-              onSelectionChange: (selection) => setStack((s) => setSelection(s, depth, selection)),
+              onOpen: openTarget,
+              onSelectionChange: selectIn,
             })}
           </Suspense>
         </ScreenErrorBoundary>
@@ -105,12 +114,9 @@ export function App({ client, initialPath }: { client?: StudioClient; initialPat
               opened={opened}
               onOpenedChange={(next) => {
                 setOpened(next)
-                setStack([WORKSPACE_VIEW])
+                navigate(() => [WORKSPACE_VIEW])
               }}
-              onSelect={(artifact) => {
-                setFocusOnOpen(false)
-                setStack((s) => openView(s, { screen: 'workflow', ref: artifact.ref }))
-              }}
+              onSelect={(artifact) => navigate((s) => openView(s, { screen: 'workflow', ref: artifact.ref }), false)}
             />
           ) : (
             <SessionTokenPrompt
