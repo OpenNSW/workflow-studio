@@ -1,0 +1,16 @@
+node_modules
+dist
+coverage
+*.tsbuildinfo
+.DS_Store
+.env
+.env.*
+!.env.example
+# Local workspaces created while running the studio
+/workspaces/
+.claude/worktrees/
+.claude/settings.local.json
+
+# Agent pipeline: per-ticket working files stay local
+/.agent-trial/tickets/
+/.agent-trial/log.csv
