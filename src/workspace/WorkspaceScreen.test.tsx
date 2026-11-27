@@ -312,7 +312,8 @@ describe('WorkspaceScreen', () => {
     const heldRead = a.store.read.bind(a.store)
     const storeA = {
       ...a.store,
-      read: (paths: string[]) => new Promise((resolve) => (release = () => resolve(heldRead(paths)))),
+      read: (paths: string[]) =>
+        new Promise<Awaited<ReturnType<typeof heldRead>>>((resolve) => (release = () => resolve(heldRead(paths)))),
     }
     const client = fakeClient()
     const { rerender } = render(<WorkspaceScreen client={client} opened={{ ...a, store: storeA }} />)
