@@ -403,7 +403,7 @@ describe('applyChange under concurrency and races', () => {
     expect(tree()).toEqual(['b/a.json', 'b/manifest.json', 'b/plain.json'])
   })
 
-  it.each(['EPERM', 'EOPNOTSUPP', 'EXDEV'])('falls back on %s too', async (code) => {
+  it.each(['EPERM', 'EOPNOTSUPP', 'EXDEV', 'ENOSYS'])('falls back on %s too', async (code) => {
     vi.mocked(link).mockRejectedValueOnce(Object.assign(new Error('x'), { code }))
     await store.applyChange({ writes: [{ path: 'b/plain.json', text: '{}\n', ifMatch: null }], summary: 's' })
     expect(existsSync(join(root, 'b/plain.json'))).toBe(true)

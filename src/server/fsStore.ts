@@ -59,6 +59,9 @@ function checkDistinct(change: Change): void {
   }
 }
 
+/** Hard links are refused by some file systems (exFAT, SMB, NFS); those get an exclusive create instead. */
+const NO_HARD_LINKS = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EXDEV', 'ENOSYS'])
+
 /** The local store over a workspace root, which must be a realpath the caller has already accepted. */
 export function createFsStore(root: string, options: FsStoreOptions = {}): FsStore {
   const maxBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES
@@ -170,9 +173,6 @@ export function createFsStore(root: string, options: FsStoreOptions = {}): FsSto
     await handle.close()
     return temp
   }
-
-  /** Hard links are refused by some file systems (exFAT, SMB, NFS); those get an exclusive create instead. */
-  const NO_HARD_LINKS = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EXDEV', 'ENOSYS'])
 
   async function placeNew(entry: Applied, p: Planned): Promise<void> {
     const temp = entry.temp

@@ -20,10 +20,15 @@ export function apiDisabledReason(options: { host: unknown; https: unknown }): s
 
 const API_PREFIX = '/api/'
 
-function jsonResponse(status: number, error: ApiError): Response {
+/** A refusal that leaves the body unread closes the connection; `close` false keeps it for a body that is drained. */
+function jsonResponse(status: number, error: ApiError, close = true): Response {
   return new Response(JSON.stringify(error.toBody()), {
     status,
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Connection: 'close' },
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+      ...(close ? { Connection: 'close' } : {}),
+    },
   })
 }
 
@@ -37,8 +42,9 @@ function headersOf(req: IncomingMessage): Headers {
 }
 
 /**
- * Buffers the body up to the cap; null as soon as it is larger. The rest of an oversized body is read and dropped, so
- * the answer reaches the client instead of a reset connection.
+ * Buffers the body up to the cap. A body over the cap is read to its end and dropped, so memory stays bounded and the
+ * client has finished sending when the 413 goes out; the result is then null. An announced length over the cap is
+ * answered at once, and the stream is left to drain.
  */
 function readBody(req: IncomingMessage): Promise<Buffer<ArrayBuffer> | null> {
   if (Number(req.headers['content-length'] ?? '0') > MAX_BODY_BYTES) {
@@ -48,19 +54,12 @@ function readBody(req: IncomingMessage): Promise<Buffer<ArrayBuffer> | null> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = []
     let size = 0
-    let over = false
     req.on('data', (chunk: Buffer) => {
       size += chunk.length
-      if (over) return
-      if (size > MAX_BODY_BYTES) {
-        over = true
-        chunks.length = 0
-        resolve(null)
-        return
-      }
-      chunks.push(chunk)
+      if (size <= MAX_BODY_BYTES) chunks.push(chunk)
+      else chunks.length = 0
     })
-    req.on('end', () => resolve(Buffer.concat(chunks)))
+    req.on('end', () => resolve(size > MAX_BODY_BYTES ? null : Buffer.concat(chunks)))
     req.on('error', reject)
   })
 }
@@ -91,7 +90,7 @@ function middleware(
       const refused = checkRequest(new Request(url, { method: req.method, headers }), { remoteAddress }, sessionToken)
       if (refused) return jsonResponse(refused.status, new ApiError(refused.code, refused.message))
       const body = await readBody(req)
-      if (body === null) return jsonResponse(413, new ApiError('too_large', 'the request body is too large'))
+      if (body === null) return jsonResponse(413, new ApiError('too_large', 'the request body is too large'), false)
       return handle(new Request(url, { method: req.method, headers, body }), remoteAddress)
     }
     run()
