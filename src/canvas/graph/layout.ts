@@ -117,8 +117,13 @@ interface Placement {
   boxes: NodeBox[]
 }
 
+function hasPosition(position: NodePosition | undefined): position is NodePosition {
+  return position !== undefined && Number.isFinite(position.x) && Number.isFinite(position.y)
+}
+
 function placeNodes(graph: WorkflowGraph, stored: ReadonlyMap<string, NodePosition>): Placement {
-  const dagre = runDagre(graph)
+  // Dagre only places the nodes with no stored centre, so it is not run when every node has one.
+  const dagre = graph.nodes.every((n) => hasPosition(stored.get(n.id))) ? null : runDagre(graph)
   const boxes = new Map<number, NodeBox>()
   const box = (index: number, id: string, kind: NodeKind, at: Point, placed: NodeBox['placed']): NodeBox => ({
     index,
@@ -129,7 +134,7 @@ function placeNodes(graph: WorkflowGraph, stored: ReadonlyMap<string, NodePositi
   })
   for (const n of graph.nodes) {
     const position = stored.get(n.id)
-    if (position && Number.isFinite(position.x) && Number.isFinite(position.y)) {
+    if (hasPosition(position)) {
       boxes.set(n.index, box(n.index, n.id, n.kind, { x: position.x, y: position.y }, 'stored'))
     }
   }

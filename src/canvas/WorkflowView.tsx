@@ -13,6 +13,7 @@ import { buildWorkflowGraph } from '@/canvas/graph/workflowGraph'
 import { CanvasErrorBoundary } from '@/canvas/CanvasErrorBoundary'
 import { Inspector } from '@/canvas/Inspector'
 import { WorkflowCanvas } from '@/canvas/WorkflowCanvas'
+import { WorkflowEditor } from '@/canvas/WorkflowEditor'
 import { ArtifactNotices, Notice } from '@/task/ArtifactNotices'
 import type { ViewOrigin } from '@/workspace/viewStack'
 
@@ -32,6 +33,11 @@ export interface WorkflowViewProps {
   autoFocus?: boolean
   /** The task template whose view shows this workflow; "Used by" leaves it out. */
   shownBy?: ArtifactRef
+  /**
+   * With it, and a workspace whose format config is usable, the view is an editor; the update it is given turns the
+   * workspace as the app holds it into the one after a save. Without it the view is read-only.
+   */
+  onWorkspaceChange?: (update: (current: Workspace) => Workspace) => void
 }
 
 /** What reading the layout file gave: its content, or why the read failed. */
@@ -70,6 +76,7 @@ function LoadedWorkflow({
   onOpen,
   autoFocus,
   shownBy,
+  onWorkspaceChange,
 }: WorkflowViewProps) {
   const definition = artifact.model?.kind === 'workflow' ? artifact.model.value : null
   const [read, setRead] = useState<LayoutRead | null>(null)
@@ -111,6 +118,8 @@ function LoadedWorkflow({
   }, [graph, ready, nodes])
   const layout = placed?.layout ?? null
   const readNotice = ready ? layoutNotice(ready) : null
+  const formatError = onWorkspaceChange !== undefined ? workspace.format.error : null
+  const editable = onWorkspaceChange !== undefined && formatError === null
   const notice =
     readNotice ??
     (placed?.failure
@@ -130,6 +139,39 @@ function LoadedWorkflow({
       </div>
     )
   }
+  const header =
+    notice !== null || formatError !== null || artifact.warnings.length > 0 ? (
+      <div className="flex flex-col gap-2 border-b border-(--gray-a4) px-4 py-2">
+        {formatError !== null && (
+          <Notice color="amber" icon="info">
+            {`Editing is off: ${formatError.message}`}
+          </Notice>
+        )}
+        {notice !== null && (
+          <Notice color="amber" icon="info">
+            {notice}
+          </Notice>
+        )}
+        <ArtifactNotices artifact={artifact} />
+      </div>
+    ) : null
+  if (editable) {
+    return (
+      <WorkflowEditor
+        workspace={workspace}
+        store={store}
+        artifact={artifact}
+        loaded={'loaded' in ready ? ready.loaded : { readFailed: ready.readFailed }}
+        selection={raw}
+        onSelectionChange={setRaw}
+        onWorkspaceChange={onWorkspaceChange}
+        onOpen={onOpen}
+        autoFocus={autoFocus}
+        shownBy={shownBy}
+        header={header}
+      />
+    )
+  }
   const selection = reconcileSelection(graph, raw)
   const activate = onOpen
     ? (chosen: Chosen) => {
@@ -142,16 +184,7 @@ function LoadedWorkflow({
     : undefined
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {(notice !== null || artifact.warnings.length > 0) && (
-        <div className="flex flex-col gap-2 border-b border-(--gray-a4) px-4 py-2">
-          {notice !== null && (
-            <Notice color="amber" icon="info">
-              {notice}
-            </Notice>
-          )}
-          <ArtifactNotices artifact={artifact} />
-        </div>
-      )}
+      {header}
       <div className="flex min-h-0 flex-1">
         <div className="min-w-0 flex-1">
           <CanvasErrorBoundary resetKey={graph}>
@@ -181,7 +214,7 @@ function LoadedWorkflow({
   )
 }
 
-/** A workflow as a canvas with an inspector beside it. Nothing here writes to the workspace. */
+/** A workflow as a canvas with an inspector beside it: an editor when `onWorkspaceChange` is given, else read-only. */
 export function WorkflowView(props: WorkflowViewProps) {
   if (props.artifact.loadError || props.artifact.model?.kind !== 'workflow') {
     return <LoadFailure artifact={props.artifact} />

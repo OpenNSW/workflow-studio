@@ -5,6 +5,8 @@ import type { Artifact } from '@/domain/artifacts/types'
 import type { OpenedWorkspace, StudioClient } from '@/client/studioClient'
 import { reloadPlugins } from '@/domain/plugins/catalogue'
 import { BundleList } from '@/workspace/BundleList'
+import { creatableBundles } from '@/workspace/creatableBundles'
+import { NewWorkflowDialog, type CreatedWorkflow } from '@/workspace/NewWorkflowDialog'
 import { PluginCatalogue } from '@/workspace/PluginCatalogue'
 
 type Mode = 'open' | 'create'
@@ -45,13 +47,16 @@ function WorkspaceView({
   onClose,
   onSelect,
   onReloadPlugins,
+  onCreated,
 }: {
   opened: OpenedWorkspace
   onClose: () => void
   onSelect?: (artifact: Artifact) => void
   onReloadPlugins: () => Promise<void>
+  onCreated?: (created: CreatedWorkflow) => void
 }) {
   const { workspace } = opened
+  const [creating, setCreating] = useState(false)
   return (
     <Flex direction="column" gap="4">
       <Flex align="center" justify="between" gap="3" wrap="wrap">
@@ -63,10 +68,30 @@ function WorkspaceView({
             {opened.root}
           </Code>
         </Flex>
-        <Button variant="soft" color="gray" onClick={onClose}>
-          Switch workspace
-        </Button>
+        <Flex gap="2">
+          {onCreated && (
+            <Button
+              variant="soft"
+              disabled={workspace.format.error !== null || creatableBundles(workspace).length === 0}
+              onClick={() => setCreating(true)}
+            >
+              New workflow
+            </Button>
+          )}
+          <Button variant="soft" color="gray" onClick={onClose}>
+            Switch workspace
+          </Button>
+        </Flex>
       </Flex>
+      {creating && onCreated && (
+        <NewWorkflowDialog
+          workspace={workspace}
+          store={opened.store}
+          defaultBundle={opened.selectedBundle}
+          onClose={() => setCreating(false)}
+          onCreated={onCreated}
+        />
+      )}
       {workspace.format.error && (
         <Callout.Root color="amber" size="1">
           <Callout.Icon>
@@ -105,6 +130,8 @@ export interface WorkspaceScreenProps {
   onOpenedChange?: (opened: OpenedWorkspace | null) => void
   /** Called with the workflow a user picks from the bundle list. */
   onSelect?: (artifact: Artifact) => void
+  /** Offers "New workflow" and is called with the workflow it created. */
+  onCreated?: (created: CreatedWorkflow) => void
 }
 
 /** Opens or creates a workspace through the client, then lists its bundles and artifacts. */
@@ -114,6 +141,7 @@ export function WorkspaceScreen({
   opened: controlled,
   onOpenedChange,
   onSelect,
+  onCreated,
 }: WorkspaceScreenProps) {
   const [mode, setMode] = useState<Mode>('open')
   const [openPath, setOpenPath] = useState(initialPath ?? '')
@@ -179,6 +207,7 @@ export function WorkspaceScreen({
         onClose={() => setOpened(null)}
         onSelect={onSelect}
         onReloadPlugins={reloadDescriptors}
+        onCreated={onCreated}
       />
     )
   }

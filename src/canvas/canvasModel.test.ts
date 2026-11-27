@@ -29,12 +29,10 @@ const layout = layoutWorkflow(
 )
 
 describe('toFlowNodes', () => {
-  const nodes = toFlowNodes(
-    graph,
-    layout,
-    { element: 'node', index: 2, id: 't' },
-    { element: 'node', index: 1, id: 'g' },
-  )
+  const nodes = toFlowNodes(graph, layout, {
+    selection: { element: 'node', index: 2, id: 't' },
+    focus: { element: 'node', index: 1, id: 'g' },
+  })
 
   it('places each node by its top-left corner and carries its centre', () => {
     const start = nodes[0]
@@ -56,7 +54,7 @@ describe('toFlowNodes', () => {
 })
 
 describe('toFlowEdges', () => {
-  const edges = toFlowEdges(graph, layout, { element: 'edge', index: 1, id: 'e1' }, null)
+  const edges = toFlowEdges(graph, layout, { selection: { element: 'edge', index: 1, id: 'e1' }, focus: null })
 
   it('draws only edges with both ends, keyed by file index, with the raw ends as attributes', () => {
     expect(edges.map((e) => e.id)).toEqual(['e0', 'e1', 'e2'].map((_, i) => `e${i}`))
@@ -81,9 +79,10 @@ describe('toFlowEdges', () => {
 
 describe('class names and colour mode', () => {
   it('puts the given class on every node and edge, and none by default', () => {
-    expect(toFlowNodes(graph, layout, null, null, 'nopan').every((n) => n.className === 'nopan')).toBe(true)
-    expect(toFlowEdges(graph, layout, null, null, 'nopan').every((e) => e.className === 'nopan')).toBe(true)
-    expect(toFlowNodes(graph, layout, null, null).every((n) => n.className === undefined)).toBe(true)
+    const none = { selection: null, focus: null }
+    expect(toFlowNodes(graph, layout, { ...none, className: 'nopan' }).every((n) => n.className === 'nopan')).toBe(true)
+    expect(toFlowEdges(graph, layout, { ...none, className: 'nopan' }).every((e) => e.className === 'nopan')).toBe(true)
+    expect(toFlowNodes(graph, layout, none).every((n) => n.className === undefined)).toBe(true)
   })
 
   it('maps a Radix appearance to a React Flow colour mode', () => {

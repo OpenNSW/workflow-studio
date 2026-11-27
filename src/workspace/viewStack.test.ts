@@ -123,9 +123,9 @@ describe('viewKey', () => {
   it('names what a view shows, whatever its place in the stack or selection', () => {
     const task = { screen: 'task' as const, bundle: 'b', templateId: 't', kinds: ['task_template' as const] }
     expect(viewKey(workspace)).toBe('workspace')
-    expect(viewKey(task)).toBe('task:b/t')
+    expect(viewKey(task)).toBe('task:b\0t')
     expect(viewKey({ ...task, from: { workflow: ref('b', 'w'), nodeId: 'n' } })).toBe(viewKey(task))
-    expect(viewKey(workflow)).toBe('workflow:b/w/')
+    expect(viewKey(workflow)).toBe('workflow:b\0workflow\0w\0')
   })
 
   it('tells apart views of different artifacts, versions and kinds', () => {
@@ -136,6 +136,12 @@ describe('viewKey', () => {
       viewKey({ screen: 'task', bundle: 'b', templateId: 'w', kinds: [] }),
     ]
     expect(new Set(keys).size).toBe(4)
+  })
+
+  it('never gives two different views one key, whatever slashes the ids hold', () => {
+    const a = viewKey({ screen: 'workflow', ref: ref('a/b', 'c') })
+    const b = viewKey({ screen: 'workflow', ref: ref('a', 'b/c') })
+    expect(a).not.toBe(b)
   })
 })
 

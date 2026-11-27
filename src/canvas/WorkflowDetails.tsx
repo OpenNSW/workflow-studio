@@ -5,6 +5,8 @@ import type { ReferenceIndex } from '@/domain/references'
 import type { Workspace } from '@/domain/workspace'
 import type { WorkflowGraph } from '@/canvas/graph/workflowGraph'
 import { FieldList, OtherFields, Section } from '@/canvas/inspectorParts'
+import type { InspectorEditApi } from '@/canvas/inspector/editApi'
+import { WorkflowEditFields } from '@/canvas/inspector/WorkflowEditFields'
 import { otherFields } from '@/canvas/fieldValues'
 import { UsedByRow } from '@/task/UsedByRow'
 
@@ -24,6 +26,7 @@ export function WorkflowDetails({
   index,
   onOpen,
   shownBy,
+  edit,
 }: {
   workspace: Workspace
   artifact: Artifact
@@ -32,6 +35,8 @@ export function WorkflowDetails({
   index: ReferenceIndex
   onOpen?: (t: OpenTarget) => void
   shownBy?: ArtifactRef
+  /** Turns the name into a field. */
+  edit?: InspectorEditApi
 }) {
   const users = usedBy(index, artifact.ref).filter(
     (r) => !(shownBy && r.from.bundle === shownBy.bundle && r.from.id === shownBy.id),
@@ -48,10 +53,11 @@ export function WorkflowDetails({
           {name ?? artifact.ref.id}
         </Heading>
       </div>
+      {edit && <WorkflowEditFields definition={definition} edit={edit} />}
       <FieldList
         rows={[
           { label: 'ID', value: <Code variant="ghost">{artifact.ref.id}</Code> },
-          ...(name === null ? [] : [{ label: 'Name', value: name }]),
+          ...(edit || name === null ? [] : [{ label: 'Name', value: name }]),
           { label: 'Path', value: <Code variant="ghost">{artifact.path}</Code> },
           { label: 'Bundle', value: artifact.ref.bundle },
           {

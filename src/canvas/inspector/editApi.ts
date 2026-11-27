@@ -1,0 +1,16 @@
+import type { EditOutcome, EditRefusal } from '@/domain/workflowEdit/ops'
+import type { TemplateChoice } from '@/domain/workflowEdit/palette'
+import type { EditorState } from '@/domain/workflowEdit/state'
+import type { WorkflowEditSeam } from '@/canvas/useWorkflowEditor'
+
+/** What the inspector's fields call to edit the workflow. */
+export interface InspectorEditApi {
+  /** Applies an edit and records it; returns why it was refused, or null. */
+  apply(op: (s: EditorState) => EditOutcome): EditRefusal | null
+  /** Deletes a node or edge and moves focus to a neighbour. */
+  remove(element: 'node' | 'edge', index: number): void
+  /** The templates a TASK node of this workflow's level can name. */
+  templateChoices: readonly TemplateChoice[]
+  nodeIds: readonly string[]
+  seam: WorkflowEditSeam
+}
