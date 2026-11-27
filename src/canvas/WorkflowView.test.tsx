@@ -61,8 +61,7 @@ describe('WorkflowView', () => {
     const store = createMemoryStore(FILES)
     const workspace = await openWorkspace(store)
     const failing: WorkspaceStore = {
-      listBundles: () => store.listBundles(),
-      applyChange: (change) => store.applyChange(change),
+      ...store,
       read: () => Promise.reject(new StudioError('io', 'disk gone')),
     }
     const artifact = findArtifact(workspace, { bundle: 'b', kind: 'workflow', id: 'w' })
