@@ -58,11 +58,12 @@ describe('AT-7: a workspace descriptor works like a built-in', () => {
     const root = workspaceFrom('workspace-trade-split', { 'plugins/HSCODE_SPLIT_BUILDER.json': HSCODE_DESCRIPTOR })
     const api = startApi(home)
 
+    // The local API answers file routes only for a root that open or create accepted.
+    const { workspace: ws } = await api.client.open(root)
+
     const listing = await post(api.fetch, '/api/fs/descriptors', { root })
     expect(listing.status).toBe(200)
     expect(listing.json).toEqual({ files: ['plugins/HSCODE_SPLIT_BUILDER.json'] })
-
-    const { workspace: ws } = await api.client.open(root)
 
     expect(ws.plugins.problems).toEqual([])
     const entry = findEntry(ws.plugins, 'HSCODE_SPLIT_BUILDER')
