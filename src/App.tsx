@@ -1,4 +1,4 @@
-import { createElement, lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
+import { createElement, lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from 'react'
 import { Theme, Heading, Text, Flex } from '@radix-ui/themes'
 import { browserSessionStorage, rememberSessionToken, takeSessionToken } from '@/client/sessionToken'
 import { createStudioClient, type StudioClient, type OpenedWorkspace } from '@/client/studioClient'
@@ -94,15 +94,6 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
     return () => window.removeEventListener('beforeunload', warn)
   }, [guard])
 
-  // What was asked while a save ran: only the latest request is kept, so two clicks or two Enters act once.
-  const queued = useRef<(() => void) | null>(null)
-  function waitForSave(): void {
-    void guard.whenIdle().then(() => {
-      const run = queued.current
-      queued.current = null
-      run?.()
-    })
-  }
   function commitStack(change: (stack: StudioView[]) => StudioView[], focus?: boolean): void {
     if (focus !== undefined) setFocusOnOpen(focus)
     setStack(change)
@@ -128,16 +119,14 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
   function navigate(change: (stack: StudioView[]) => StudioView[], focus?: boolean): void {
     // A save in flight finishes first, so the view it belongs to isn't left while it can still fail.
     if (guard.busy()) {
-      queued.current = () => navigate(change, focus)
-      waitForSave()
+      guard.afterBusy(() => navigate(change, focus))
       return
     }
     guarded(discardedBy(guard.registrations(), stack, change(stack), false), () => commitStack(change, focus))
   }
   function changeOpened(next: OpenedWorkspace | null): void {
     if (guard.busy()) {
-      queued.current = () => changeOpened(next)
-      waitForSave()
+      guard.afterBusy(() => changeOpened(next))
       return
     }
     guarded(discardedBy(guard.registrations(), stack, [WORKSPACE_VIEW], true), () => {

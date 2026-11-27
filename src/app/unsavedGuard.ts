@@ -53,6 +53,8 @@ interface GuardApi {
   busy(): boolean
   /** Resolves once nothing is busy; at once when nothing is. */
   whenIdle(): Promise<void>
+  /** Runs `run` once nothing is busy. Only the latest request is kept, so two clicks or two Enters act once. */
+  afterBusy(run: () => void): void
   upsert(registration: Omit<GuardRegistration, 'holders'>, holder: GuardRegistration['holders'][number]): void
   release(key: string, keepIfDirty: boolean): void
 }
@@ -61,6 +63,7 @@ function createGuard(): GuardApi {
   const map = new Map<string, GuardRegistration>()
   const busy = new Set<string>()
   let waiting: (() => void)[] = []
+  let latest: (() => void) | null = null
   return {
     setBusy: (key, on) => {
       if (on) busy.add(key)
@@ -72,6 +75,14 @@ function createGuard(): GuardApi {
       }
     },
     busy: () => busy.size > 0,
+    afterBusy: (run) => {
+      latest = run
+      void (busy.size === 0 ? Promise.resolve() : new Promise<void>((resolve) => waiting.push(resolve))).then(() => {
+        const next = latest
+        latest = null
+        next?.()
+      })
+    },
     whenIdle: () =>
       busy.size === 0
         ? Promise.resolve()
@@ -100,7 +111,7 @@ const GuardContext = createContext<GuardApi>(createGuard())
 /** The registrations to ask `discardedBy` about, and the means to drop the ones a change discarded. */
 export function useUnsavedGuardState(): Pick<
   GuardApi,
-  'registrations' | 'hasDirty' | 'drop' | 'setBusy' | 'busy' | 'whenIdle'
+  'registrations' | 'hasDirty' | 'drop' | 'setBusy' | 'busy' | 'whenIdle' | 'afterBusy'
 > {
   return useContext(GuardContext)
 }
