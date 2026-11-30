@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import { findArtifact } from '@/domain/workspace'
 import {
-  breadcrumb,
   inspector,
   loadFixture,
   node,
@@ -75,7 +74,7 @@ describe('Decision: a broken SAME_TEMPLATE target opens #2’s load-error view',
     expect(textOf(alert)).toContain(broken!.loadError!.message)
     expect(textOf(document.body)).toContain(`tnsw/${BROKEN_PATH}`)
     expect(screen.queryByRole('region', { name: 'Workflow canvas' })).not.toBeInTheDocument()
-    expect(textOf(breadcrumb())).toMatch(
+    expect(trail()).toMatch(
       trailPattern(['tnsw', 'sltb-blendsheet-approval', 'customs_4_create_cdn', 'customs-cdn-branch-flow']),
     )
     await user.click(crumbButton('sltb-blendsheet-approval'))

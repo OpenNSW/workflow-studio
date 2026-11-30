@@ -181,7 +181,7 @@ describe('AT-6: keyboard only', () => {
 
     for (let i = 0; i < 30 && !macro.contains(document.activeElement); i++) await user.tab()
     expect(document.activeElement).toBe(node(macro, 'START start'))
-    await user.keyboard('{ArrowDown}')
+    await user.keyboard('{ArrowRight}')
     expect(document.activeElement).toBe(node(macro, 'TASK review_application'))
 
     // First Enter selects (#2's rule).

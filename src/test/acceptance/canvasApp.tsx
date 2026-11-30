@@ -62,13 +62,18 @@ export async function renderOpenedApp(
   return { user, client }
 }
 
-/** The bundle list's button for a workflow, named by its id. Opens the collapsed "Task workflows" groups when needed. */
+/** The bundle list's button for a workflow, found by `data-artifact-kind`/`data-artifact-id`. Opens the collapsed "Task
+ * workflows" groups only when no such button is there. */
 export function workflowButton(id: string): HTMLElement {
-  if (screen.queryByRole('button', { name: id }) === null) {
+  const matching = (): HTMLElement[] =>
+    screen.queryAllByRole('button').filter((b) => b.dataset.artifactKind === 'workflow' && b.dataset.artifactId === id)
+  if (matching().length === 0) {
     for (const group of document.querySelectorAll<HTMLElement>('[data-workflow-group="task"][aria-expanded="false"]'))
       fireEvent.click(group)
   }
-  return screen.getByRole('button', { name: id })
+  const found = matching()
+  if (found.length !== 1) throw new Error(`expected one workflow button for ${id}, found ${found.length}`)
+  return found[0]
 }
 
 /** Activates a workflow in the bundle list by clicking it, then waits for its canvas. */

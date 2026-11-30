@@ -18,14 +18,20 @@ export function findStepSection(): Promise<HTMLElement> {
   return within(inspector()).findByRole('region', { name: 'Step template' }, { timeout: 3000 })
 }
 
-/** The breadcrumb's text, crumbs joined by "›". */
+/** The breadcrumb's crumbs by their id label (`data-crumb`), joined by " › ". */
 export function trail(): string {
-  return textOf(breadcrumb())
+  return [...breadcrumb().querySelectorAll('[data-crumb]')].map((e) => e.getAttribute('data-crumb')).join(' › ')
 }
 
-/** A breadcrumb that is a button. */
+/** The button inside the one crumb whose `data-crumb` is `label`. */
 export function crumbButton(label: string): HTMLElement {
-  return within(breadcrumb()).getByRole('button', { name: label })
+  const crumbs = [...breadcrumb().querySelectorAll<HTMLElement>('[data-crumb]')].filter(
+    (e) => e.getAttribute('data-crumb') === label,
+  )
+  expect(crumbs, `one crumb ${label}`).toHaveLength(1)
+  const buttons = within(crumbs[0]).getAllByRole('button')
+  expect(buttons, `one button in crumb ${label}`).toHaveLength(1)
+  return buttons[0]
 }
 
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

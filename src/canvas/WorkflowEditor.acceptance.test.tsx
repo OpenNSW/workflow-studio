@@ -277,7 +277,7 @@ describe('AT-12: unsaved edits are not lost by navigation', () => {
       await user.click(crumbButton('npqs'))
       ask = await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })
       await user.click(within(ask).getByRole('button', { name: 'Discard changes' }))
-      expect(await screen.findByRole('button', { name: 'npqs_visual_sample_draw' })).toBeInTheDocument()
+      await waitFor(() => expect(workflowButton('npqs_visual_sample_draw')).toBeInTheDocument())
       expect(screen.queryByRole('region', { name: 'Workflow canvas' })).toBeNull()
       expect(calls).toHaveLength(0)
       expect(store.files()).toEqual(files)

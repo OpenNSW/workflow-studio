@@ -56,7 +56,7 @@ describe('AT-N1: the canvas writes nothing', () => {
       await waitForNodes(canvas, first)
       await exercise(user, canvas)
       await user.click(within(breadcrumb()).getByRole('button', { name: 'npqs' }))
-      await screen.findByRole('button', { name: id })
+      await waitFor(() => expect(workflowButton(id)).toBeInTheDocument())
     }
 
     expect(applyChange).not.toHaveBeenCalled()

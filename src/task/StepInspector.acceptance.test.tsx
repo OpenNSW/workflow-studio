@@ -177,7 +177,7 @@ describe('AT-9: an opaque plugin', () => {
     store.setFile('plugins/HSCODE_SPLIT_BUILDER.json', HSCODE_DESCRIPTOR)
     await user.click(crumbButton('tnsw'))
     await user.click(await screen.findByRole('tab', { name: 'Plugins' }))
-    await user.click(await screen.findByRole('button', { name: 'Reload descriptors' }))
+    await user.click(await screen.findByRole('button', { name: 'Reload plugins' }))
     await waitFor(() => expect(textOf(document.body)).toContain('HSCODE_SPLIT_BUILDER title'))
     await user.click(screen.getByRole('tab', { name: 'Artifacts' }))
     canvas = await openWorkflow(user, 'trade-prepare-split-items-flow')

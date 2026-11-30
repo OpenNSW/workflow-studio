@@ -23,6 +23,7 @@ import {
   waitForNodes,
   textOf,
   type User,
+  workflowButton,
 } from '@/test/acceptance/canvasApp'
 import { crumbButton, openReviewTask, trail, trailPattern } from '@/test/acceptance/drilldownApp'
 import { commitField, showsDirty, toolbarButton } from '@/test/acceptance/editorApp'
@@ -206,7 +207,7 @@ describe('Design: Back during a save', () => {
       expect(push).toHaveBeenCalledTimes(1)
       expect(window.location.href).toBe(macroUrl)
       await user.click(within(ask).getByRole('button', { name: 'Discard changes' }))
-      expect(await screen.findByRole('button', { name: MACRO })).toBeInTheDocument()
+      await waitFor(() => expect(workflowButton(MACRO)).toBeInTheDocument())
       expect(screen.queryByRole('region', { name: 'Workflow canvas' })).toBeNull()
       await waitFor(() => expect(parseStudioUrl(window.location).entries).toEqual([]))
       expect(push).toHaveBeenCalledTimes(1)
@@ -239,7 +240,7 @@ describe('Design: Back during a save', () => {
       act(() => window.history.back())
       await waitFor(() => expect(dialog()).toBeNull())
       act(() => finish('ok'))
-      expect(await screen.findByRole('button', { name: MACRO })).toBeInTheDocument()
+      await waitFor(() => expect(workflowButton(MACRO)).toBeInTheDocument())
       expect(dialog()).toBeNull()
       await waitFor(() => expect(parseStudioUrl(window.location).entries).toEqual([]))
       expect(calls).toHaveLength(1)

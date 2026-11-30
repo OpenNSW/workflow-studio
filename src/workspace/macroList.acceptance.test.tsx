@@ -4,7 +4,7 @@
 // Fixture: test/fixtures/acceptance/workspace-tnsw-workflows (see SOURCES.md there): the real tnsw bundle's 112 workflows
 // and 92 task templates. Only the StudioClient is faked.
 import { describe, expect, it } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { buildReferenceIndex } from '@/domain/references'
 import {
   filterWorkflows,
@@ -13,7 +13,14 @@ import {
   processFolder,
   type WorkflowRow,
 } from '@/workspace/workflowGroups'
-import { findCanvas, loadFixture, renderOpenedApp, textOf, waitForNodes } from '@/test/acceptance/canvasApp'
+import {
+  findCanvas,
+  loadFixture,
+  renderOpenedApp,
+  textOf,
+  waitForNodes,
+  workflowButton,
+} from '@/test/acceptance/canvasApp'
 import { crumbButton } from '@/test/acceptance/drilldownApp'
 
 const UI = 30_000
@@ -44,7 +51,9 @@ function heading(title: 'Macro workflows' | 'Task workflows' | 'Other workflows'
 
 const showTasks = (): HTMLElement => screen.getByRole('button', { name: 'Show task workflows' })
 const filterBox = (): HTMLInputElement => screen.getByRole<HTMLInputElement>('textbox', { name: 'Filter workflows' })
-const rowButton = (id: string): HTMLElement | null => screen.queryByRole('button', { name: id })
+const rowButton = (id: string): HTMLElement | null =>
+  screen.queryAllByRole('button').find((b) => b.dataset.artifactKind === 'workflow' && b.dataset.artifactId === id) ??
+  null
 
 describe('Decision (unit): process folders and the filter', () => {
   it('processFolder is the first segment of the manifest path, or empty at the bundle root', async () => {
@@ -95,8 +104,10 @@ describe('Decision: macro workflows first on the workspace screen', () => {
       const groups = screen.getAllByRole('group', { name: /^Folder / })
       expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(FOLDERS.map(([f]) => `Folder ${f}`))
       groups.forEach((g, i) => expect(textOf(g)).toContain(`${FOLDERS[i][0]} (${FOLDERS[i][1]})`))
-      expect(within(groups[0]).getByRole('button', { name: 'customs-workflow' })).toBeVisible()
-      expect(within(groups[1]).getByRole('button', { name: 'npqs-export-phytosanitary-reg' })).toBeVisible()
+      expect(groups[0]).toContainElement(rowButton('customs-workflow'))
+      expect(rowButton('customs-workflow')).toBeVisible()
+      expect(groups[1]).toContainElement(rowButton('npqs-export-phytosanitary-reg'))
+      expect(rowButton('npqs-export-phytosanitary-reg')).toBeVisible()
       for (const g of groups) expect(g.closest('li, h1, h2, h3, h4, h5, h6')).toBeNull()
 
       const taskHeading = heading('Task workflows')
@@ -163,7 +174,7 @@ describe('Decision: macro workflows first on the workspace screen', () => {
       const { store } = await loadFixture('workspace-tnsw-workflows')
       const { user } = await renderOpenedApp(store, 'tnsw')
       await user.type(filterBox(), 'trade')
-      await user.click(await screen.findByRole('button', { name: 'trade-export' }))
+      await user.click(await waitFor(() => workflowButton('trade-export')))
       const canvas = await findCanvas()
       await waitForNodes(canvas, 'START start')
       await user.click(crumbButton('tnsw'))
