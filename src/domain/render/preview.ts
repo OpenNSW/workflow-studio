@@ -69,9 +69,11 @@ function resolveLayout(
 ): { keys: string[] } | { message: string } | null {
   const order = state?.order
   if (order === undefined) return null
-  if (Array.isArray(order)) return { keys: order.filter((k): k is string => typeof k === 'string') }
+  if (Array.isArray(order)) {
+    return { message: 'order must be a {"$ref": "#/layouts/<name>"}, not a list of section keys' }
+  }
   if (!isJsonObject(order) || typeof order.$ref !== 'string') {
-    return { message: 'order must be a list of section keys or a {"$ref": "#/layouts/<name>"}' }
+    return { message: 'order must be a {"$ref": "#/layouts/<name>"}' }
   }
   const prefix = '#/layouts/'
   if (!order.$ref.startsWith(prefix)) return { message: `unsupported layout reference ${order.$ref}` }

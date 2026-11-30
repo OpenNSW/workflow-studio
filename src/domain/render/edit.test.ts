@@ -61,12 +61,31 @@ describe('states', () => {
     expect(removeState(config(), 'PENDING_USER').states).toEqual({})
   })
 
-  it('setStateActions keeps surviving action objects and their order, drops removed ones and appends new ones', () => {
-    const next = setStateActions(config(), 'PENDING_USER', ['save', 'submit', 'cancel'])
+  it('setStateActions retypes a command in place, keeping the action’s other members', () => {
+    const next = setStateActions(config(), 'PENDING_USER', ['send', 'save'])
     const state = (next.states as Obj).PENDING_USER as Obj
-    expect(state.actions).toEqual([{ command: 'submit', x: 1 }, { command: 'save' }, { command: 'cancel' }])
+    expect(state.actions).toEqual([{ command: 'send', x: 1 }, { command: 'save' }])
     expect(state.order).toEqual(['a'])
     expect(Object.keys(state)).toEqual(['actions', 'order'])
+  })
+
+  it('setStateActions appends a new command and removes the action that is gone', () => {
+    const appended = setStateActions(config(), 'PENDING_USER', ['submit', 'save', 'cancel'])
+    expect(((appended.states as Obj).PENDING_USER as Obj).actions).toEqual([
+      { command: 'submit', x: 1 },
+      { command: 'save' },
+      { command: 'cancel' },
+    ])
+    const removed = setStateActions(config(), 'PENDING_USER', ['save'])
+    expect(((removed.states as Obj).PENDING_USER as Obj).actions).toEqual([{ command: 'save' }])
+  })
+
+  it('setStateActions leaves an action that has no command, or isn’t an object, as it was', () => {
+    const odd: Obj = { states: { S: { actions: [5, { label: 'x' }, { command: 'a' }] } } }
+    const retyped = setStateActions(odd, 'S', [5, { label: 'x' }, 'b'])
+    expect(((retyped.states as Obj).S as Obj).actions).toEqual([5, { label: 'x' }, { command: 'b' }])
+    const removed = setStateActions(odd, 'S', [5, { label: 'x' }])
+    expect(((removed.states as Obj).S as Obj).actions).toEqual([5, { label: 'x' }])
   })
 
   it('setStateActions creates the state when it is absent', () => {

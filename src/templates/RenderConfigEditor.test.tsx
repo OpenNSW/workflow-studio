@@ -164,4 +164,124 @@ describe('RenderConfigEditor', () => {
     expect(within(form).getByRole('textbox', { name: 'sections' })).toBeInTheDocument()
     expect(within(form).getByRole('textbox', { name: 'states' })).toBeInTheDocument()
   })
+
+  async function typeBad(user: ReturnType<typeof userEvent.setup>, el: HTMLElement, text: string) {
+    await user.clear(el)
+    await user.click(el)
+    await user.paste(text)
+    await user.tab()
+  }
+
+  const saveWorks = async (calls: { writes: { text: string }[] }[], user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+  }
+
+  it('removing a section whose value field holds an error clears the error', async () => {
+    const { form, user, calls } = await open({ sections: { odd: 5, ok: { projector: 'RAW' } }, states: {} })
+    await typeBad(user, within(form).getByRole('textbox', { name: 'Section odd value' }), '{')
+    expect(form).toHaveTextContent(/line 1, column/)
+    await user.click(within(form).getByRole('button', { name: 'Remove section odd' }))
+    expect(form).not.toHaveTextContent(/line 1, column/)
+    await saveWorks(calls, user)
+  })
+
+  it('removing a state whose value field holds an error clears the error', async () => {
+    const { form, user, calls } = await open({ sections: {}, states: { A: 7, B: {} } })
+    await typeBad(user, within(form).getByRole('textbox', { name: 'State A value' }), '{')
+    await user.click(within(form).getByRole('button', { name: 'Remove state A' }))
+    expect(form).not.toHaveTextContent(/line 1, column/)
+    await saveWorks(calls, user)
+  })
+
+  it('removing a raw handle with an error, among [a, b, c], clears it and keeps the others', async () => {
+    const { form, user, calls } = await open({
+      sections: { s: { projector: 'RAW', handles: [1, 2, 3] } },
+      states: {},
+    })
+    await typeBad(user, within(form).getByRole('textbox', { name: 'Handle 2 value' }), '{')
+    await user.click(within(form).getByRole('button', { name: 'Remove handle 2 of s' }))
+    expect(form).not.toHaveTextContent(/line 1, column/)
+    const row = within(form).getByRole<HTMLTextAreaElement>('textbox', { name: 'Handle 2 value' })
+    expect(row.value).toBe('3')
+    await saveWorks(calls, user)
+    const out = JSON.parse(calls[0].writes[0].text) as { sections: { s: { handles: number[] } } }
+    expect(out.sections.s.handles).toEqual([1, 3])
+  })
+
+  it('has no move buttons for actions, and retyping a command keeps the action’s other members', async () => {
+    const { form, user, calls } = await open({
+      sections: {},
+      states: { S: { actions: [{ command: 'go', label: 'Go', kind: 'x' }, { command: 'stop' }] } },
+    })
+    const state = within(form).getByRole('group', { name: 'State S' })
+    expect(within(state).queryByRole('button', { name: /^Move / })).toBeNull()
+    const first = within(state).getByLabelText('actions 1')
+    await user.clear(first)
+    await user.type(first, 'send{Enter}')
+    await saveWorks(calls, user)
+    const out = JSON.parse(calls[0].writes[0].text) as { states: { S: { actions: object[] } } }
+    expect(out.states.S.actions).toEqual([{ command: 'send', label: 'Go', kind: 'x' }, { command: 'stop' }])
+  })
+
+  it('does not rewrite an action with no command when another action is edited', async () => {
+    const { form, user, calls } = await open({
+      sections: {},
+      states: { S: { actions: [{ label: 'odd' }, { command: 'stop' }] } },
+    })
+    const state = within(form).getByRole('group', { name: 'State S' })
+    const second = within(state).getByLabelText('actions 2')
+    await user.clear(second)
+    await user.type(second, 'halt{Enter}')
+    await saveWorks(calls, user)
+    const out = JSON.parse(calls[0].writes[0].text) as { states: { S: { actions: object[] } } }
+    expect(out.states.S.actions).toEqual([{ label: 'odd' }, { command: 'halt' }])
+  })
+
+  it('puts back an empty list or text the file had, when an edit ends empty', async () => {
+    const { form, user, calls } = await open({
+      title: 'T',
+      files: [],
+      sections: { s: { projector: 'RAW', visibleWhen: { states: [] } } },
+      states: {},
+    })
+    const box = within(within(form).getByRole('group', { name: 'Section s' })).getByRole('checkbox', {
+      name: 'COMPLETED',
+    })
+    await user.click(box)
+    await user.click(box)
+    await user.click(within(form).getByRole('button', { name: 'Add to files' }))
+    await user.click(within(form).getByRole('button', { name: 'Remove files 1' }))
+    await user.type(within(form).getAllByRole('textbox', { name: 'title' })[0], '!{Enter}')
+    await saveWorks(calls, user)
+    const out = JSON.parse(calls[0].writes[0].text) as {
+      files: unknown[]
+      sections: { s: { visibleWhen: { states: unknown[] } } }
+    }
+    expect(out.files).toEqual([])
+    expect(out.sections.s.visibleWhen.states).toEqual([])
+  })
+
+  it('marks fields with their pointers', async () => {
+    const { form } = await open()
+    const first = within(form).getByRole('group', { name: 'Section first' })
+    expect(within(first).getByLabelText('templateId')).toHaveAttribute('data-pointer', '/sections/first/templateId')
+    expect(within(within(first).getByRole('group', { name: 'Handle 1' })).getByLabelText('label')).toHaveAttribute(
+      'data-pointer',
+      '/sections/first/handles/0/label',
+    )
+  })
+
+  it('Ctrl+S commits a focused section value field', async () => {
+    const { form, user, calls } = await open({ sections: { odd: 5 }, states: {} })
+    const box = within(form).getByRole('textbox', { name: 'Section odd value' })
+    await user.clear(box)
+    await user.click(box)
+    await user.paste('{"projector": "RAW"}')
+    await user.keyboard('{Control>}s{/Control}')
+    await waitFor(() => expect(calls).toHaveLength(1))
+    expect((JSON.parse(calls[0].writes[0].text) as { sections: unknown }).sections).toEqual({
+      odd: { projector: 'RAW' },
+    })
+  })
 })

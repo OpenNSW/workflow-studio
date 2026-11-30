@@ -169,4 +169,46 @@ describe('TemplateView', () => {
     await show(TASK, undefined, drafts)
     expect(screen.getByRole('status')).toHaveTextContent('No changes')
   })
+
+  async function typeInOther(user: ReturnType<typeof userEvent.setup>, text: string) {
+    const other = screen.getByRole('textbox', { name: 'Other members' })
+    await user.clear(other)
+    await user.click(other)
+    await user.paste(text)
+  }
+
+  it('Ctrl+S commits a JSON field that still has focus, and writes its text', async () => {
+    const { user, calls } = await show(TASK)
+    await typeInOther(user, '{"x_new": true}')
+    await user.keyboard('{Control>}s{/Control}')
+    await waitFor(() => expect(calls).toHaveLength(1))
+    expect(JSON.parse(calls[0].writes[0].text)).toMatchObject({ id: TASK.id, x_new: true })
+  })
+
+  it('Ctrl+S refuses JSON that does not parse, with its line and column, and writes nothing', async () => {
+    const { user, calls } = await show(TASK)
+    await typeInOther(user, '{"x_new": ')
+    await user.keyboard('{Control>}s{/Control}')
+    expect(await screen.findByRole('alert')).toHaveTextContent(/line 1, column \d+/)
+    expect(calls).toHaveLength(0)
+  })
+
+  it('makes the fields read-only and says "Saving…" while a save is in flight', async () => {
+    const { user, memory } = await show(TASK)
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const original = memory.applyChange.bind(memory)
+    memory.applyChange = async (change) => {
+      await gate
+      return original(change)
+    }
+    await user.click(screen.getByRole('switch', { name: 'claimable' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saving…'))
+    expect(screen.getByRole('textbox', { name: 'type' })).toBeDisabled()
+    expect(screen.getByRole('switch', { name: 'claimable' })).toBeDisabled()
+    release()
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'))
+    expect(screen.getByRole('textbox', { name: 'type' })).toBeEnabled()
+  })
 })

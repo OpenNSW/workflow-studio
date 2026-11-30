@@ -58,4 +58,27 @@ describe('StringListField', () => {
     expect(within(group).getByLabelText<HTMLInputElement>('roles 1').value).toBe('3')
     expect(within(group).getByLabelText<HTMLInputElement>('roles 2').value).toBe('null')
   })
+
+  it('keeps an item that is not a string as it was when another item is edited, moved or removed', async () => {
+    const { group, user, onChange } = show(['a', null, 3])
+    const first = within(group).getByLabelText('roles 1')
+    await user.clear(first)
+    await user.type(first, 'z{Enter}')
+    expect(onChange).toHaveBeenLastCalledWith(['z', null, 3])
+    await user.click(within(group).getByRole('button', { name: 'Move roles 1 down' }))
+    expect(onChange).toHaveBeenLastCalledWith([null, 'a', 3])
+    await user.click(within(group).getByRole('button', { name: 'Remove roles 1' }))
+    expect(onChange).toHaveBeenLastCalledWith([null, 3])
+  })
+
+  it('leaves out the move buttons when asked', () => {
+    const onChange = vi.fn()
+    render(
+      <Theme>
+        <StringListField label="actions" value={['a', 'b']} onChange={onChange} movable={false} />
+      </Theme>,
+    )
+    expect(screen.queryByRole('button', { name: /^Move / })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Remove actions 1' })).toBeInTheDocument()
+  })
 })

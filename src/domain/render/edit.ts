@@ -1,6 +1,6 @@
 import { isJsonObject } from '@/domain/artifacts/parse'
 import { renameKey } from '@/domain/json/edit'
-import { setMember, type JsonValue } from '@/domain/json/parse'
+import { jsonEqual, setMember, type JsonValue } from '@/domain/json/parse'
 import { StudioError } from '@/domain/storage'
 
 type JsonObject = { [k: string]: JsonValue }
@@ -68,13 +68,39 @@ export function removeState(config: JsonObject, state: string): JsonObject {
   return withMember(config, 'states', states)
 }
 
-/** Action objects whose command survives keep their other members and relative order; new commands are appended. */
-export function setStateActions(config: JsonObject, state: string, commands: readonly string[]): JsonObject {
+/** What the editor shows of an action: its command, or the action itself when it has none. */
+export function actionItem(action: JsonValue): JsonValue {
+  return isJsonObject(action) && typeof action.command === 'string' ? action.command : action
+}
+
+/** `action` with its command set to `text`, keeping its other members in place. */
+function retype(action: JsonValue | undefined, text: JsonValue): JsonValue {
+  if (typeof text !== 'string') return text
+  if (!isJsonObject(action)) return { command: text }
+  const out: JsonObject = {}
+  for (const [k, v] of Object.entries(action)) setMember(out, k, k === 'command' ? text : v)
+  if (!Object.hasOwn(action, 'command')) setMember(out, 'command', text)
+  return out
+}
+
+/**
+ * Sets a state's `actions` from the list the editor shows (`actionItem` of each action) after one edit: a command
+ * retyped, a command appended, or an action removed. An action whose item is unchanged stays as it was, so an action
+ * the editor can't show (not an object, or with no command) is never rewritten; a retyped one keeps its other members.
+ */
+export function setStateActions(config: JsonObject, state: string, items: readonly JsonValue[]): JsonObject {
   const states = member(config, 'states')
   const current = member(states, state)
   const old = Array.isArray(current.actions) ? current.actions : []
-  const kept = old.filter((a) => isJsonObject(a) && typeof a.command === 'string' && commands.includes(a.command))
-  const have = kept.map((a) => (isJsonObject(a) ? a.command : null))
-  const added: JsonValue[] = commands.filter((c) => !have.includes(c)).map((command) => ({ command }))
-  return withMember(config, 'states', withMember(states, state, withMember(current, 'actions', [...kept, ...added])))
+  const shown = old.map(actionItem)
+  let actions: JsonValue[]
+  if (items.length < old.length) {
+    const removed = shown.findIndex((item, i) => i >= items.length || !jsonEqual(item, items[i]))
+    actions = old.filter((_, i) => i !== removed)
+  } else {
+    actions = items.map((item, i) =>
+      i < old.length ? (jsonEqual(item, shown[i]) ? old[i] : retype(old[i], item)) : retype(undefined, item),
+    )
+  }
+  return withMember(config, 'states', withMember(states, state, withMember(current, 'actions', actions)))
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getAt, renameKey, setAt, setSwitch } from '@/domain/json/edit'
+import { getAt, renameKey, setAt, setList, setSwitch, setText } from '@/domain/json/edit'
 import type { JsonValue } from '@/domain/json/parse'
 import { StudioError } from '@/domain/storage'
 
@@ -126,5 +126,20 @@ describe('setSwitch', () => {
     const base: JsonValue = { claimable: true }
     const off = setSwitch(base, ['claimable'], false, base)
     expect(setSwitch(off, ['claimable'], true, base)).toEqual(base)
+  })
+})
+
+describe('setText and setList', () => {
+  it('remove the member for empty input, unless loaded holds the empty value there', () => {
+    const withEmpty: JsonValue = { t: '', l: [], u: 'x' }
+    expect(setText({ t: 'a' }, ['t'], '', { t: 'a' })).toEqual({})
+    expect(setText({ t: 'a' }, ['t'], '', withEmpty)).toEqual({ t: '' })
+    expect(setList({ l: ['a'] }, ['l'], [], { l: ['a'] })).toEqual({})
+    expect(setList({ l: ['a'] }, ['l'], [], withEmpty)).toEqual({ l: [] })
+  })
+
+  it('write non-empty input as it is', () => {
+    expect(setText({}, ['t'], 'v', {})).toEqual({ t: 'v' })
+    expect(setList({}, ['l'], ['v'], {})).toEqual({ l: ['v'] })
   })
 })

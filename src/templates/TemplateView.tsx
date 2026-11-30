@@ -172,7 +172,7 @@ function Editing({
             Save
           </Button>
         </div>
-        <div className="flex flex-col gap-4 px-6 py-5">
+        <fieldset disabled={draft.saving} className="m-0 flex min-w-0 flex-col gap-4 border-0 px-6 py-5">
           {shown !== null && (
             <Notice alert>
               {shown.text}
@@ -193,7 +193,7 @@ function Editing({
             </Notice>
           )}
           <Editor workspace={workspace} artifact={artifact} draft={draft} />
-        </div>
+        </fieldset>
       </form>
     </FieldCommitContext.Provider>
   )

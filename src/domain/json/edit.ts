@@ -139,3 +139,19 @@ export function setSwitch(value: JsonValue, path: JsonPath, on: boolean, loaded:
   if (on) return setAt(value, path, true, loaded)
   return setAt(value, path, getAt(loaded, path) === undefined ? undefined : false, loaded)
 }
+
+/**
+ * `text` at `path`. Empty text removes the member, unless `loaded` holds an empty string there, which an edit that
+ * ends empty again puts back.
+ */
+export function setText(value: JsonValue, path: JsonPath, text: string, loaded: JsonValue): JsonValue {
+  const remove = text === '' && getAt(loaded, path) !== ''
+  return setAt(value, path, remove ? undefined : text, loaded)
+}
+
+/** `list` at `path`. An empty list removes the member, unless `loaded` holds an empty list there. */
+export function setList(value: JsonValue, path: JsonPath, list: JsonValue[], loaded: JsonValue): JsonValue {
+  const was = getAt(loaded, path)
+  const remove = list.length === 0 && !(Array.isArray(was) && was.length === 0)
+  return setAt(value, path, remove ? undefined : list, loaded)
+}

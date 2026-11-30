@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Theme } from '@radix-ui/themes'
 import type { JsonParseError, JsonValue } from '@/domain/json/parse'
+import { FieldCommitContext, type FieldCommitApi, type Refusal } from '@/ui/fieldCommitContext'
 import { JsonField } from '@/templates/JsonField'
 
 function show(initial: JsonValue | undefined, onChange = vi.fn(), onError = vi.fn()) {
@@ -76,5 +77,56 @@ describe('JsonField', () => {
     expect(onError).toHaveBeenLastCalledWith(null)
     await type(user, '[1]')
     expect(onChange).toHaveBeenCalledWith([1])
+  })
+})
+
+describe('JsonField and the editor’s save', () => {
+  function showWithContext(initial: JsonValue | undefined) {
+    let commit: (() => Refusal | null) | null = null
+    const api: FieldCommitApi = { register: (fn) => (commit = fn) }
+    const onChange = vi.fn()
+    const onError = vi.fn()
+    const view = render(
+      <Theme>
+        <FieldCommitContext.Provider value={api}>
+          <JsonField label="props" pointer="/p" value={initial} onChange={onChange} onError={onError} />
+        </FieldCommitContext.Provider>
+      </Theme>,
+    )
+    return { onChange, onError, user: userEvent.setup(), commit: () => commit, view }
+  }
+
+  it('registers a commit while it holds text it has not committed, and commits it', async () => {
+    const { user, commit, onChange } = showWithContext({ a: 1 })
+    expect(commit()).toBeNull()
+    const box = screen.getByRole('textbox', { name: 'props' })
+    await user.clear(box)
+    await user.click(box)
+    await user.paste('{"a": 2}')
+    expect(onChange).not.toHaveBeenCalled()
+    expect(commit()?.()).toBeNull()
+    expect(onChange).toHaveBeenCalledWith({ a: 2 })
+  })
+
+  it('refuses with the line and column when the pending text does not parse', async () => {
+    const { user, commit, onChange, onError } = showWithContext({ a: 1 })
+    const box = screen.getByRole('textbox', { name: 'props' })
+    await user.clear(box)
+    await user.click(box)
+    await user.paste('{"a": ')
+    expect(commit()?.()?.message).toMatch(/^\/p: line 1, column \d+: /)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onError).toHaveBeenLastCalledWith(expect.objectContaining({ line: 1 }))
+  })
+
+  it('clears its error when it unmounts', async () => {
+    const { user, view, onError } = showWithContext({ a: 1 })
+    const box = screen.getByRole('textbox', { name: 'props' })
+    await user.clear(box)
+    await user.click(box)
+    await user.paste('{')
+    await user.tab()
+    view.unmount()
+    expect(onError).toHaveBeenLastCalledWith(null)
   })
 })

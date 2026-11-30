@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { describe, expect, it } from 'vitest'
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { createTemplateDrafts, TemplateDraftsContext, type TemplateDrafts } from '@/app/templateDrafts'
 import type { Artifact, ArtifactRef } from '@/domain/artifacts/types'
 import { setAt } from '@/domain/json/edit'
@@ -158,5 +158,56 @@ describe('useTemplateDraft', () => {
     act(() => void result.current.edit((v) => setRole(v, 'x', result.current.loaded)))
     const other: TemplateDrafts = drafts
     expect(other.get('npqs/elsewhere.json')).toBeUndefined()
+  })
+
+  it('drops the errors of a field that an edit removed, and keeps the others', async () => {
+    const { artifact, wrapper } = await setup()
+    const { result } = renderHook(() => useTemplateDraft(artifact), { wrapper })
+    const error = { code: 'invalid_json' as const, message: 'bad', line: 1, column: 1 }
+    act(
+      () =>
+        void result.current.edit((v) => setAt(v, ['extensions'], [{ id: 'a' }, { id: 'b' }], result.current.loaded)),
+    )
+    act(() => result.current.setJsonError('/extensions/1/properties', error))
+    act(() => result.current.setJsonError('/other', error))
+    expect(result.current.jsonErrors.size).toBe(2)
+    act(() => void result.current.edit((v) => setAt(v, ['extensions'], undefined, result.current.loaded)))
+    expect([...result.current.jsonErrors.keys()]).toEqual(['/other'])
+  })
+
+  it('keeps only the value of an unsaved draft, not the errors of its JSON fields', async () => {
+    const { artifact, wrapper, drafts } = await setup()
+    const first = renderHook(() => useTemplateDraft(artifact), { wrapper })
+    act(() => first.result.current.setJsonError('/other', { code: 'invalid_json', message: 'bad', line: 1, column: 1 }))
+    expect(drafts.get(artifact.path)).toEqual({ draft: first.result.current.draft })
+    first.unmount()
+    const second = renderHook(() => useTemplateDraft(artifact), { wrapper })
+    expect(second.result.current.jsonErrors.size).toBe(0)
+  })
+
+  it('refuses edits while a save is in flight', async () => {
+    const { artifact, wrapper, workspace, store, memory } = await setup()
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const original = memory.applyChange.bind(memory)
+    memory.applyChange = async (change) => {
+      await gate
+      return original(change)
+    }
+    const { result } = renderHook(() => useTemplateDraft(artifact), { wrapper })
+    act(() => void result.current.edit((v) => setRole(v, 'supervisor', result.current.loaded)))
+    let saving: Promise<unknown> = Promise.resolve()
+    act(() => {
+      saving = result.current.save(workspace, store)
+    })
+    await waitFor(() => expect(result.current.saving).toBe(true))
+    let refusal: ReturnType<typeof result.current.edit> = null
+    act(() => {
+      refusal = result.current.edit((v) => setRole(v, 'other', result.current.loaded))
+    })
+    expect((refusal as { message: string } | null)?.message).toContain('being saved')
+    release()
+    await act(async () => void (await saving))
+    expect(JSON.stringify(result.current.draft)).toContain('supervisor')
   })
 })

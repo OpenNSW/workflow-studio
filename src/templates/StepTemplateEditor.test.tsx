@@ -165,4 +165,103 @@ describe('StepTemplateEditor and PluginPropertiesForm', () => {
     await user.type(command, 'save_as_draft{Enter}')
     expect(form).toHaveTextContent('/output_namespace')
   })
+
+  async function typeBad(user: ReturnType<typeof userEvent.setup>, el: HTMLElement, text: string) {
+    await user.clear(el)
+    await user.click(el)
+    await user.paste(text)
+    await user.tab()
+  }
+
+  const three = {
+    ...STEP,
+    extensions: [
+      { id: 'a', phase: 'PRE_RESUME', properties: { z: 1 } },
+      { id: 'b', phase: 'PRE_RESUME', properties: { z: 2 } },
+      { id: 'c', phase: 'PRE_RESUME', properties: { z: 3 } },
+    ],
+  }
+
+  it('removing an extension whose properties field holds an error clears the error, and Save works', async () => {
+    const { form, user, calls } = await open()
+    const second = within(form).getByRole('group', { name: 'Extension 2' })
+    await typeBad(user, within(second).getByRole('textbox', { name: 'properties' }), '{')
+    expect(form).toHaveTextContent(/line 1, column/)
+    await user.click(within(form).getByRole('button', { name: 'Remove extension 2' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    const saved = JSON.parse(calls[0].writes[0].text) as { extensions: { id: string }[] }
+    expect(saved.extensions.map((e) => e.id)).toEqual(['authz'])
+  })
+
+  it('removing b of [a, b, c] while b has a bad properties text leaves c’s properties as they were', async () => {
+    const { form, user, calls } = await open(three)
+    const b = within(form).getByRole('group', { name: 'Extension 2' })
+    await typeBad(user, within(b).getByRole('textbox', { name: 'properties' }), '{"bad":')
+    await user.click(within(form).getByRole('button', { name: 'Remove extension 2' }))
+    const c = within(form).getByRole('group', { name: 'Extension 2' })
+    expect(within(c).getByRole<HTMLTextAreaElement>('textbox', { name: 'properties' }).value).toContain('"z": 3')
+    // Typing and committing in the row that now shows c writes c's own properties.
+    await typeBad(user, within(c).getByRole('textbox', { name: 'properties' }), '{"z": 4}')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    const saved = JSON.parse(calls[0].writes[0].text) as { extensions: { id: string; properties: unknown }[] }
+    expect(saved.extensions).toEqual([
+      { id: 'a', phase: 'PRE_RESUME', properties: { z: 1 } },
+      { id: 'c', phase: 'PRE_RESUME', properties: { z: 4 } },
+    ])
+  })
+
+  it('moving an extension whose row holds an error leaves no error behind', async () => {
+    const { form, user, calls } = await open(three)
+    const b = within(form).getByRole('group', { name: 'Extension 2' })
+    await typeBad(user, within(b).getByRole('textbox', { name: 'properties' }), '{')
+    await user.click(within(form).getByRole('button', { name: 'Move extension 2 down' }))
+    const rows = ['Extension 2', 'Extension 3'].map((name) => within(form).getByRole('group', { name }))
+    for (const row of rows) {
+      expect(within(row).queryByText(/line 1, column/)).toBeNull()
+    }
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    const saved = JSON.parse(calls[0].writes[0].text) as { extensions: { id: string }[] }
+    expect(saved.extensions.map((e) => e.id)).toEqual(['a', 'c', 'b'])
+  })
+
+  it('changing task_type from an opaque plugin to a described one clears the opaque field’s pending error', async () => {
+    const { form, user, calls } = await open({ ...STEP, task_type: 'UNKNOWN_PLUGIN' }, true)
+    await typeBad(user, within(form).getByRole('textbox', { name: 'plugin_properties' }), '{')
+    expect(form).toHaveTextContent(/line 1, column/)
+    const type = within(form).getByLabelText('task_type')
+    await user.clear(type)
+    await user.type(type, 'SYNTHETIC{Enter}')
+    expect(form).not.toHaveTextContent(/line 1, column/)
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+  })
+
+  it('Ctrl+S commits the focused extension properties field', async () => {
+    const { form, user, calls } = await open()
+    const first = within(form).getByRole('group', { name: 'Extension 1' })
+    const box = within(first).getByRole('textbox', { name: 'properties' })
+    await user.clear(box)
+    await user.click(box)
+    await user.paste('{"x": 1}')
+    await user.keyboard('{Control>}s{/Control}')
+    await waitFor(() => expect(calls).toHaveLength(1))
+    const saved = JSON.parse(calls[0].writes[0].text) as { extensions: { properties: unknown }[] }
+    expect(saved.extensions[0].properties).toEqual({ x: 1 })
+  })
+
+  it('marks fields with their pointers', async () => {
+    const { form } = await open()
+    expect(within(form).getByLabelText('output_namespace')).toHaveAttribute('data-pointer', '/output_namespace')
+    expect(within(form).getByRole('textbox', { name: 'name' })).toHaveAttribute(
+      'data-pointer',
+      '/plugin_properties/name',
+    )
+    expect(within(within(form).getByRole('group', { name: 'Extension 2' })).getByLabelText('id')).toHaveAttribute(
+      'data-pointer',
+      '/extensions/1/id',
+    )
+  })
 })

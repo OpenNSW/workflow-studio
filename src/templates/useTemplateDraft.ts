@@ -3,6 +3,7 @@ import { TemplateDraftsContext } from '@/app/templateDrafts'
 import { checkModelValue } from '@/domain/artifacts/parse'
 import type { Artifact, ArtifactProblem } from '@/domain/artifacts/types'
 import { applyPrepared, type AppliedChange, type PreparedPart } from '@/domain/change'
+import { getAt } from '@/domain/json/edit'
 import { jsonEqual, type JsonParseError, type JsonValue } from '@/domain/json/parse'
 import { gateSave, SaveCheckError, type SaveProblem } from '@/domain/saveCheck'
 import { StudioError, type WorkspaceStore } from '@/domain/storage'
@@ -36,6 +37,37 @@ export function loadedValue(artifact: Artifact): JsonValue {
   return model !== null && 'value' in model ? (model.value as unknown as JsonValue) : null
 }
 
+type DraftState = { draft: JsonValue; jsonErrors: ReadonlyMap<string, JsonParseError> }
+
+const unescape = (segment: string): string => segment.replace(/~1/g, '/').replace(/~0/g, '~')
+
+/**
+ * The errors whose field still exists in `draft`: the container an error's pointer sits in is present. A field that
+ * unmounts clears its own error; this drops what an edit left behind when a list shifted or an owner was removed.
+ */
+function pruneErrors(
+  draft: JsonValue,
+  errors: ReadonlyMap<string, JsonParseError>,
+): ReadonlyMap<string, JsonParseError> {
+  const kept = new Map<string, JsonParseError>()
+  for (const [pointer, error] of errors) {
+    // The field for undeclared members is shown whether or not `plugin_properties` exists.
+    if (pointer === '/plugin_properties/other') {
+      kept.set(pointer, error)
+      continue
+    }
+    const parent = pointer.split('/').slice(1, -1).map(unescape)
+    if (
+      getAt(
+        draft,
+        parent.map((p) => (/^\d+$/.test(p) ? Number(p) : p)),
+      ) !== undefined
+    )
+      kept.set(pointer, error)
+  }
+  return kept.size === errors.size ? errors : kept
+}
+
 function pointerOf(error: JsonParseError, pointer: string): string {
   return `${pointer}: line ${error.line}, column ${error.column}: ${error.message}`
 }
@@ -48,10 +80,12 @@ export function useTemplateDraft(artifact: Artifact): TemplateDraft {
   const drafts = useContext(TemplateDraftsContext)
   const { path } = artifact
   const loaded = useMemo(() => loadedValue(artifact), [artifact])
-  const [state, setState] = useState(
-    () => drafts.get(path) ?? { draft: loaded, jsonErrors: new Map<string, JsonParseError>() },
-  )
+  const [state, setState] = useState((): DraftState => ({
+    draft: drafts.get(path)?.draft ?? loaded,
+    jsonErrors: new Map<string, JsonParseError>(),
+  }))
   const [saving, setSaving] = useState(false)
+  const savingNow = useRef(false)
   const current = useRef(state)
   useEffect(() => {
     current.current = state
@@ -59,14 +93,16 @@ export function useTemplateDraft(artifact: Artifact): TemplateDraft {
 
   const dirty = state.jsonErrors.size > 0 || !jsonEqual(state.draft, loaded)
   useEffect(() => {
-    if (dirty) drafts.set(path, state)
+    // Only the value is kept: the text of a JSON field that didn't parse lives in the field and goes with it.
+    if (dirty) drafts.set(path, { draft: state.draft })
     else drafts.drop(path)
   }, [drafts, path, state, dirty])
 
   const edit = useCallback((f: (value: JsonValue) => JsonValue): Refusal | null => {
+    if (savingNow.current) return { message: 'The file is being saved; edit it again when that is done' }
     try {
       const draft = f(current.current.draft)
-      current.current = { ...current.current, draft }
+      current.current = { draft, jsonErrors: pruneErrors(draft, current.current.jsonErrors) }
       setState(current.current)
       return null
     } catch (e) {
@@ -93,6 +129,7 @@ export function useTemplateDraft(artifact: Artifact): TemplateDraft {
     if (firstProblem !== undefined) {
       return { saved: false, refused: `${path}: ${firstProblem.pointer} ${firstProblem.message}` }
     }
+    savingNow.current = true
     setSaving(true)
     try {
       const part = await prepareArtifactSave(ws, artifact.ref, draft)
@@ -109,6 +146,7 @@ export function useTemplateDraft(artifact: Artifact): TemplateDraft {
       }
       return { saved: false, refused: `Couldn’t save: ${e instanceof Error ? e.message : String(e)}` }
     } finally {
+      savingNow.current = false
       setSaving(false)
     }
   }

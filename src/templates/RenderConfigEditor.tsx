@@ -2,10 +2,18 @@ import { useMemo, useState } from 'react'
 import { Button, Checkbox, IconButton, Text, TextField } from '@radix-ui/themes'
 import { Cross2Icon, PlusIcon } from '@radix-ui/react-icons'
 import { isJsonObject } from '@/domain/artifacts/parse'
-import { getAt, setAt } from '@/domain/json/edit'
+import { getAt, setAt, setList, setText } from '@/domain/json/edit'
 import type { JsonValue } from '@/domain/json/parse'
 import { buildReferenceIndex } from '@/domain/references'
-import { addSection, addState, removeSection, removeState, renameSection, setStateActions } from '@/domain/render/edit'
+import {
+  actionItem,
+  addSection,
+  addState,
+  removeSection,
+  removeState,
+  renameSection,
+  setStateActions,
+} from '@/domain/render/edit'
 import { projectorChoices, stateChoices } from '@/domain/render/preview'
 import { HANDLE_ELEMENTS } from '@/domain/render/vocabulary'
 import {
@@ -42,27 +50,19 @@ function Handle({
   section,
   handle,
   n,
+  onReshape,
 }: {
   ctx: Ctx
   section: SectionSummary
   handle: HandleSummary | Raw
   n: number
+  /** Called after the handles list lost an item, so the rows after it start afresh. */
+  onReshape: () => void
 }) {
   const { draft } = ctx
   const base = ['sections', section.key, 'handles', n - 1]
-  const set = (member: string, next: string) =>
-    draft.edit((v) => setAt(v, [...base, member], next === '' ? undefined : next, draft.loaded))
-  if (isRaw(handle)) {
-    return (
-      <JsonField
-        label={`Handle ${n} value`}
-        pointer={`${section.pointer}/handles/${n - 1}`}
-        value={handle.raw}
-        onChange={(next) => draft.edit((v) => setAt(v, base, next, draft.loaded))}
-        onError={(e) => draft.setJsonError(`${section.pointer}/handles/${n - 1}`, e)}
-      />
-    )
-  }
+  const set = (member: string, next: string) => draft.edit((v) => setText(v, [...base, member], next, draft.loaded))
+  const at = `${section.pointer}/handles/${n - 1}`
   return (
     <div
       role="group"
@@ -79,30 +79,55 @@ function Handle({
           aria-label={`Remove handle ${n} of ${section.key}`}
           onClick={() => {
             const list = getAt(draft.draft, ['sections', section.key, 'handles'])
-            if (Array.isArray(list)) {
-              draft.edit((v) =>
-                setAt(
-                  v,
-                  ['sections', section.key, 'handles'],
-                  list.filter((_, i) => i !== n - 1),
-                  draft.loaded,
-                ),
-              )
-            }
+            if (!Array.isArray(list)) return
+            const refused = draft.edit((v) =>
+              setAt(
+                v,
+                ['sections', section.key, 'handles'],
+                list.filter((_, i) => i !== n - 1),
+                draft.loaded,
+              ),
+            )
+            if (refused === null) onReshape()
           }}
         >
           <Cross2Icon />
         </IconButton>
       </div>
-      <TextRow name="command" title="Command" value={text(handle.command)} onCommit={(t) => set('command', t)} />
-      <TextRow name="label" title="Button label" value={text(handle.label)} onCommit={(t) => set('label', t)} />
-      <PickerField
-        name="element"
-        title="Placement"
-        value={text(handle.element)}
-        options={HANDLE_ELEMENTS}
-        onCommit={(t) => set('element', t)}
-      />
+      {isRaw(handle) ? (
+        <JsonField
+          label={`Handle ${n} value`}
+          pointer={at}
+          value={handle.raw}
+          onChange={(next) => draft.edit((v) => setAt(v, base, next, draft.loaded))}
+          onError={(e) => draft.setJsonError(at, e)}
+        />
+      ) : (
+        <>
+          <TextRow
+            name="command"
+            pointer={`${at}/command`}
+            title="Command"
+            value={text(handle.command)}
+            onCommit={(t) => set('command', t)}
+          />
+          <TextRow
+            name="label"
+            pointer={`${at}/label`}
+            title="Button label"
+            value={text(handle.label)}
+            onCommit={(t) => set('label', t)}
+          />
+          <PickerField
+            name="element"
+            pointer={`${at}/element`}
+            title="Placement"
+            value={text(handle.element)}
+            options={HANDLE_ELEMENTS}
+            onCommit={(t) => set('element', t)}
+          />
+        </>
+      )}
     </div>
   )
 }
@@ -112,8 +137,7 @@ function VisibleStates({ ctx, section }: { ctx: Ctx; section: SectionSummary }) 
   const when = section.visibleWhen
   const states = when !== null && !isRaw(when) && Array.isArray(when.states) ? when.states : []
   const path = ['sections', section.key, 'visibleWhen', 'states']
-  const write = (next: JsonValue[]) =>
-    draft.edit((v) => setAt(v, path, next.length === 0 ? undefined : next, draft.loaded))
+  const write = (next: JsonValue[]) => draft.edit((v) => setList(v, path, next, draft.loaded))
   const choices = [...new Set([...ctx.states, ...states.filter((s): s is string => typeof s === 'string')])]
   return (
     <Labelled title="Visible in states" name="visibleWhen.states" hint="None checked: shown in every state.">
@@ -137,7 +161,9 @@ function Section({ ctx, section }: { ctx: Ctx; section: SectionSummary }) {
   const bundle = artifact.ref.bundle
   const base = ['sections', section.key]
   const set = (path: (string | number)[], next: string) =>
-    draft.edit((v) => setAt(v, [...base, ...path], next === '' ? undefined : next, draft.loaded))
+    draft.edit((v) => setText(v, [...base, ...path], next, draft.loaded))
+  // A handle row is keyed by its place and this count, so removing a handle starts the rows after it afresh.
+  const [rev, setRev] = useState(0)
   const when = section.visibleWhen
   const rawWhen = when !== null && isRaw(when)
   const handles = section.handles
@@ -176,12 +202,14 @@ function Section({ ctx, section }: { ctx: Ctx; section: SectionSummary }) {
         <>
           <TextRow
             name="key"
+            pointer={`${section.pointer}/key`}
             title="Section key"
             value={section.key}
             onCommit={(t) => ctx.change((c) => renameSection(c, section.key, t))}
           />
           <PickerField
             name="templateId"
+            pointer={`${section.pointer}/templateId`}
             title="Template"
             value={text(section.templateId)}
             options={templates}
@@ -189,6 +217,7 @@ function Section({ ctx, section }: { ctx: Ctx; section: SectionSummary }) {
           />
           <PickerField
             name="projector"
+            pointer={`${section.pointer}/projector`}
             title="Projector"
             value={text(section.projector)}
             options={projectors}
@@ -196,11 +225,18 @@ function Section({ ctx, section }: { ctx: Ctx; section: SectionSummary }) {
           />
           <TextRow
             name="dataKey"
+            pointer={`${section.pointer}/dataKey`}
             title="Data key"
             value={text(section.dataKey)}
             onCommit={(t) => set(['dataKey'], t)}
           />
-          <TextRow name="title" title="Title" value={text(section.title)} onCommit={(t) => set(['title'], t)} />
+          <TextRow
+            name="title"
+            pointer={`${section.pointer}/title`}
+            title="Title"
+            value={text(section.title)}
+            onCommit={(t) => set(['title'], t)}
+          />
           {rawWhen ? (
             <Labelled title="Visibility" name="visibleWhen" hint="visibleWhen isn't an object; core ignores it.">
               <JsonField
@@ -216,12 +252,14 @@ function Section({ ctx, section }: { ctx: Ctx; section: SectionSummary }) {
               <VisibleStates ctx={ctx} section={section} />
               <TextRow
                 name="requireDataKey"
+                pointer={`${section.pointer}/visibleWhen/requireDataKey`}
                 title="Needs data key"
                 value={text(when?.requireDataKey)}
                 onCommit={(t) => set(['visibleWhen', 'requireDataKey'], t)}
               />
               <TextRow
                 name="requireClaim"
+                pointer={`${section.pointer}/visibleWhen/requireClaim`}
                 title="Needs claim"
                 value={text(when?.requireClaim)}
                 onCommit={(t) => set(['visibleWhen', 'requireClaim'], t)}
@@ -240,7 +278,14 @@ function Section({ ctx, section }: { ctx: Ctx; section: SectionSummary }) {
             ) : (
               <>
                 {(handles ?? []).map((handle, i) => (
-                  <Handle key={i} ctx={ctx} section={section} handle={handle} n={i + 1} />
+                  <Handle
+                    key={`${rev}:${i}`}
+                    ctx={ctx}
+                    section={section}
+                    handle={handle}
+                    n={i + 1}
+                    onReshape={() => setRev((n) => n + 1)}
+                  />
                 ))}
                 <div>
                   <Button
@@ -271,7 +316,10 @@ function Section({ ctx, section }: { ctx: Ctx; section: SectionSummary }) {
 function State({ ctx, state }: { ctx: Ctx; state: StateSummary }) {
   const { draft } = ctx
   const actions = state.actions
-  const commands = actions === null || isRaw(actions) ? [] : actions.map((a) => (isRaw(a) ? '' : text(a.command)))
+  // The editor shows an action's command, or the action itself when it has none.
+  const written = getAt(draft.draft, ['states', state.name, 'actions'])
+  const shownActions: JsonValue[] =
+    actions === null || isRaw(actions) || !Array.isArray(written) ? [] : written.map(actionItem)
   return (
     <div
       role="group"
@@ -313,7 +361,8 @@ function State({ ctx, state }: { ctx: Ctx; state: StateSummary }) {
         <Labelled title="Commands that allow a button" name="actions">
           <StringListField
             label="actions"
-            value={commands}
+            value={shownActions}
+            movable={false}
             onChange={(next) => ctx.change((c) => setStateActions(c, state.name, next))}
           />
         </Labelled>
@@ -421,21 +470,23 @@ export function RenderConfigEditor({ workspace, artifact, draft }: EditorProps) 
       <div className="flex min-w-0 flex-col gap-5">
         <TextRow
           name="title"
+          pointer="/title"
           title="Title"
           value={text(shape.title)}
-          onCommit={(t) => edit((v) => setAt(v, ['title'], t === '' ? undefined : t, loaded))}
+          onCommit={(t) => edit((v) => setText(v, ['title'], t, loaded))}
         />
         <TextRow
           name="type"
+          pointer="/type"
           title="Type"
           value={text(shape.type)}
-          onCommit={(t) => edit((v) => setAt(v, ['type'], t === '' ? undefined : t, loaded))}
+          onCommit={(t) => edit((v) => setText(v, ['type'], t, loaded))}
         />
         <Labelled title="Files" name="files">
           <StringListField
             label="files"
             value={Array.isArray(files) ? files : []}
-            onChange={(next) => edit((v) => setAt(v, ['files'], next.length === 0 ? undefined : next, loaded))}
+            onChange={(next) => edit((v) => setList(v, ['files'], next, loaded))}
           />
         </Labelled>
         <Block title="Sections">

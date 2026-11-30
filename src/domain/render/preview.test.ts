@@ -44,11 +44,11 @@ describe('previewRenderState', () => {
     expect(p.sections.map((s) => s.key)).toEqual(['a', 'c', 'd'])
   })
 
-  it('takes a literal order list, and reports a missing, malformed or unsupported layout', () => {
+  it('reports a list, a missing, a malformed or an unsupported layout as core fails to render it', () => {
     const withOrder = (order: JsonValue, layouts?: JsonValue) =>
       summaryOf({ ...base, ...(layouts ? { layouts } : {}), states: { S: { order } } })
-    const ok = previewRenderState(withOrder(['d', 'a']), 'S')
-    expect(ok.ok && ok.sections.map((s) => s.key)).toEqual(['d', 'a', 'c'])
+    // A list is not a layout reference: core can't decode it, so the whole render fails.
+    expect(previewRenderState(withOrder(['d', 'a']), 'S')).toMatchObject({ ok: false })
     expect(previewRenderState(withOrder({ $ref: '#/layouts/x' }), 'S')).toMatchObject({ ok: false })
     expect(previewRenderState(withOrder({ $ref: '#/layouts/x' }, { x: 'no' }), 'S')).toMatchObject({ ok: false })
     expect(previewRenderState(withOrder({ $ref: 'elsewhere' }), 'S')).toMatchObject({ ok: false })

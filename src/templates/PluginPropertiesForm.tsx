@@ -72,6 +72,7 @@ function PluginField({
       <Labelled title={title} name={field.name} hint={hint}>
         <select
           aria-label={field.name}
+          data-pointer={field.pointer}
           aria-required={marked ? true : undefined}
           value={at < 0 ? '' : String(at)}
           onChange={(e) => put(e.target.value === '' ? undefined : options[Number(e.target.value)])}
@@ -103,6 +104,7 @@ function PluginField({
     return row(
       <PickerField
         name={field.name}
+        pointer={field.pointer}
         title={title}
         hint={hint}
         required={marked}
@@ -117,6 +119,7 @@ function PluginField({
     return row(
       <TextRow
         name={field.name}
+        pointer={field.pointer}
         title={title}
         hint={hint}
         required={marked}

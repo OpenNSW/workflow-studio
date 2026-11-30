@@ -1,7 +1,8 @@
+import { useState } from 'react'
 import { Button, IconButton, Text } from '@radix-ui/themes'
 import { ArrowDownIcon, ArrowUpIcon, Cross2Icon, PlusIcon } from '@radix-ui/react-icons'
 import { isJsonObject } from '@/domain/artifacts/parse'
-import { getAt, setAt } from '@/domain/json/edit'
+import { getAt, setAt, setText } from '@/domain/json/edit'
 import type { JsonValue } from '@/domain/json/parse'
 import { describeStep } from '@/domain/plugins/step'
 import { EXTENSION_PHASES } from '@/domain/templates/step'
@@ -18,7 +19,18 @@ const MODELLED = ['id', 'task_type', 'output_namespace', 'plugin_properties', 'd
 
 const text = (value: JsonValue | undefined): string => (typeof value === 'string' ? value : '')
 
-function Extension({ index, item, draft }: { index: number; item: JsonValue; draft: TemplateDraft }) {
+function Extension({
+  index,
+  item,
+  draft,
+  onReshape,
+}: {
+  index: number
+  item: JsonValue
+  draft: TemplateDraft
+  /** Called after the list's order or length changed, so the rows after it start afresh. */
+  onReshape: () => void
+}) {
   const { loaded, edit } = draft
   const n = index + 1
   const set = (member: string, next: JsonValue | undefined) =>
@@ -27,12 +39,14 @@ function Extension({ index, item, draft }: { index: number; item: JsonValue; dra
     const list = getAt(v, ['extensions'])
     return Array.isArray(list) ? list : []
   }
-  const move = (to: number) =>
-    edit((v) => {
+  const move = (to: number) => {
+    const refused = edit((v) => {
       const next = [...items(v)]
       next.splice(to, 0, ...next.splice(index, 1))
       return setAt(v, ['extensions'], next, loaded)
     })
+    if (refused === null) onReshape()
+  }
   const count = items(draft.draft).length
   return (
     <div
@@ -71,8 +85,8 @@ function Extension({ index, item, draft }: { index: number; item: JsonValue; dra
             variant="ghost"
             color="red"
             aria-label={`Remove extension ${n}`}
-            onClick={() =>
-              edit((v) =>
+            onClick={() => {
+              const refused = edit((v) =>
                 setAt(
                   v,
                   ['extensions'],
@@ -80,7 +94,8 @@ function Extension({ index, item, draft }: { index: number; item: JsonValue; dra
                   loaded,
                 ),
               )
-            }
+              if (refused === null) onReshape()
+            }}
           >
             <Cross2Icon />
           </IconButton>
@@ -88,9 +103,16 @@ function Extension({ index, item, draft }: { index: number; item: JsonValue; dra
       </div>
       {isJsonObject(item) ? (
         <>
-          <TextRow name="id" title="Id" value={text(item.id)} onCommit={(t) => set('id', t)} />
+          <TextRow
+            name="id"
+            pointer={`/extensions/${index}/id`}
+            title="Id"
+            value={text(item.id)}
+            onCommit={(t) => set('id', t)}
+          />
           <PickerField
             name="phase"
+            pointer={`/extensions/${index}/phase`}
             title="Phase"
             value={text(item.phase)}
             options={EXTENSION_PHASES}
@@ -125,6 +147,9 @@ function Extension({ index, item, draft }: { index: number; item: JsonValue; dra
  */
 export function StepTemplateEditor({ workspace, artifact, draft }: EditorProps) {
   const { draft: value, loaded, edit } = draft
+  // A row is keyed by its place and this count, so removing or moving an extension starts the rows after it afresh.
+  const [rev, setRev] = useState(0)
+  const reshape = () => setRev((n) => n + 1)
   const step = isJsonObject(value) ? (value as unknown as StepTemplate) : ({ id: '' } as StepTemplate)
   const entry = describeStep(step, workspace.plugins).entry
   const outputNamespace = getAt(value, ['output_namespace'])
@@ -142,20 +167,22 @@ export function StepTemplateEditor({ workspace, artifact, draft }: EditorProps) 
       </Labelled>
       <PickerField
         name="task_type"
+        pointer="/task_type"
         title="Plugin"
         value={text(getAt(value, ['task_type']))}
         options={workspace.plugins.entries.map((e) => e.descriptor.taskType)}
         hint={entry === null ? undefined : entry.descriptor.title}
-        onCommit={(t) => edit((v) => setAt(v, ['task_type'], t === '' ? undefined : t, loaded))}
+        onCommit={(t) => edit((v) => setText(v, ['task_type'], t, loaded))}
       />
       {!(namespaceRule === 'unused' && outputNamespace === undefined) && (
         <TextRow
           name="output_namespace"
+          pointer="/output_namespace"
           title="Output namespace"
           value={text(outputNamespace)}
           required={namespaceRule === 'required'}
           hint={namespaceRule === 'required' ? 'The plugin requires one.' : undefined}
-          onCommit={(t) => edit((v) => setAt(v, ['output_namespace'], t === '' ? undefined : t, loaded))}
+          onCommit={(t) => edit((v) => setText(v, ['output_namespace'], t, loaded))}
         />
       )}
       <Block title="Plugin properties">
@@ -171,15 +198,18 @@ export function StepTemplateEditor({ workspace, artifact, draft }: EditorProps) 
       <Block title="Draft">
         <TextRow
           name="draft.command"
+          pointer="/draft/command"
           title="Draft command"
           value={text(getAt(value, ['draft', 'command']))}
           hint="The command that saves a draft. Setting it also needs an output namespace."
-          onCommit={(t) => edit((v) => setAt(v, ['draft', 'command'], t === '' ? undefined : t, loaded))}
+          onCommit={(t) => edit((v) => setText(v, ['draft', 'command'], t, loaded))}
         />
       </Block>
       <Block title="Extensions">
         {Array.isArray(extensions) ? (
-          extensions.map((item, i) => <Extension key={i} index={i} item={item} draft={draft} />)
+          extensions.map((item, i) => (
+            <Extension key={`${rev}:${i}`} index={i} item={item} draft={draft} onReshape={reshape} />
+          ))
         ) : extensions === undefined || extensions === null ? (
           <Text size="1" color="gray">
             none

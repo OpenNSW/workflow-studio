@@ -1,10 +1,9 @@
 import { createContext } from 'react'
-import type { JsonParseError, JsonValue } from '@/domain/json/parse'
+import type { JsonValue } from '@/domain/json/parse'
 
-/** What a template editor holds for one artifact: the value being edited, and the JSON fields whose text doesn't parse. */
+/** What a template editor keeps for one artifact: the value being edited. */
 export interface TemplateDraftState {
   draft: JsonValue
-  jsonErrors: ReadonlyMap<string, JsonParseError>
 }
 
 /**

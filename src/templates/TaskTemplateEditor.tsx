@@ -1,7 +1,7 @@
 import { Switch, Text } from '@radix-ui/themes'
 import { isJsonObject } from '@/domain/artifacts/parse'
 import type { Artifact } from '@/domain/artifacts/types'
-import { getAt, setAt, setSwitch } from '@/domain/json/edit'
+import { getAt, setList, setSwitch, setText } from '@/domain/json/edit'
 import type { JsonValue } from '@/domain/json/parse'
 import { artifactChoices } from '@/domain/templates/pickers'
 import { applyUndeclared } from '@/domain/templates/step'
@@ -30,7 +30,7 @@ export function TaskTemplateEditor({ workspace, artifact, draft }: EditorProps) 
   const { draft: value, loaded, edit } = draft
   const bundle = artifact.ref.bundle
   const field = (key: string) => getAt(value, [key])
-  const set = (key: string, next: string) => edit((v) => setAt(v, [key], next === '' ? undefined : next, loaded))
+  const set = (key: string, next: string) => edit((v) => setText(v, [key], next, loaded))
   const claimable = field('claimable')
   const roles = getAt(value, ['read', 'roles'])
   const rest = isJsonObject(value)
@@ -43,9 +43,10 @@ export function TaskTemplateEditor({ workspace, artifact, draft }: EditorProps) 
           {text(field('id'))}
         </Text>
       </Labelled>
-      <TextRow name="type" title="Type" value={text(field('type'))} onCommit={(t) => set('type', t)} />
+      <TextRow name="type" pointer="/type" title="Type" value={text(field('type'))} onCommit={(t) => set('type', t)} />
       <PickerField
         name="workflow_id"
+        pointer="/workflow_id"
         title="Workflow"
         value={text(field('workflow_id'))}
         options={artifactChoices(workspace, bundle, 'workflow').map((c) => c.id)}
@@ -53,6 +54,7 @@ export function TaskTemplateEditor({ workspace, artifact, draft }: EditorProps) 
       />
       <PickerField
         name="render_config_id"
+        pointer="/render_config_id"
         title="Render config"
         value={text(field('render_config_id'))}
         options={artifactChoices(workspace, bundle, 'generic_template', ['render_config']).map((c) => c.id)}
@@ -74,7 +76,7 @@ export function TaskTemplateEditor({ workspace, artifact, draft }: EditorProps) 
           <StringListField
             label="read.roles"
             value={Array.isArray(roles) ? roles : []}
-            onChange={(next) => edit((v) => setAt(v, ['read', 'roles'], next, loaded))}
+            onChange={(next) => edit((v) => setList(v, ['read', 'roles'], next, loaded))}
           />
         </Labelled>
       </Block>

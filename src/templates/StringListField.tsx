@@ -6,9 +6,11 @@ import { CommitField } from '@/ui/CommitField'
 export interface StringListFieldProps {
   label: string
   value: readonly JsonValue[]
-  onChange: (value: string[]) => void
+  onChange: (value: JsonValue[]) => void
   /** Names the list's items on screen; defaults to the label. */
   title?: string
+  /** Offers the move buttons. */
+  movable?: boolean
 }
 
 /** A non-string item is shown as its JSON, so the author sees what is there before replacing it. */
@@ -16,12 +18,13 @@ const itemText = (item: JsonValue): string => (typeof item === 'string' ? item :
 
 /**
  * An ordered list of strings: a group named `label` whose items are named "<label> <n>", with buttons to add, remove
- * and move items. Every change is passed to `onChange` as the whole list.
+ * and move items. Every change is passed to `onChange` as the whole list; an item that isn't a string stays as it was
+ * until it is edited.
  */
-export function StringListField({ label, value, onChange, title }: StringListFieldProps) {
+export function StringListField({ label, value, onChange, title, movable = true }: StringListFieldProps) {
   const items = value.map(itemText)
   const move = (from: number, to: number): void => {
-    const next = [...items]
+    const next = [...value]
     next.splice(to, 0, ...next.splice(from, 1))
     onChange(next)
   }
@@ -45,40 +48,44 @@ export function StringListField({ label, value, onChange, title }: StringListFie
               hideLabel
               value={item}
               onCommit={(text) => {
-                onChange(items.map((old, j) => (j === i ? text : old)))
+                onChange(value.map((old, j) => (j === i ? text : old)))
                 return null
               }}
             />
           </div>
-          <IconButton
-            type="button"
-            size="2"
-            variant="ghost"
-            color="gray"
-            aria-label={`Move ${label} ${i + 1} up`}
-            disabled={i === 0}
-            onClick={() => move(i, i - 1)}
-          >
-            <ArrowUpIcon />
-          </IconButton>
-          <IconButton
-            type="button"
-            size="2"
-            variant="ghost"
-            color="gray"
-            aria-label={`Move ${label} ${i + 1} down`}
-            disabled={i === items.length - 1}
-            onClick={() => move(i, i + 1)}
-          >
-            <ArrowDownIcon />
-          </IconButton>
+          {movable && (
+            <>
+              <IconButton
+                type="button"
+                size="2"
+                variant="ghost"
+                color="gray"
+                aria-label={`Move ${label} ${i + 1} up`}
+                disabled={i === 0}
+                onClick={() => move(i, i - 1)}
+              >
+                <ArrowUpIcon />
+              </IconButton>
+              <IconButton
+                type="button"
+                size="2"
+                variant="ghost"
+                color="gray"
+                aria-label={`Move ${label} ${i + 1} down`}
+                disabled={i === items.length - 1}
+                onClick={() => move(i, i + 1)}
+              >
+                <ArrowDownIcon />
+              </IconButton>
+            </>
+          )}
           <IconButton
             type="button"
             size="2"
             variant="ghost"
             color="red"
             aria-label={`Remove ${label} ${i + 1}`}
-            onClick={() => onChange(items.filter((_, j) => j !== i))}
+            onClick={() => onChange(value.filter((_, j) => j !== i))}
           >
             <Cross2Icon />
           </IconButton>
@@ -90,7 +97,7 @@ export function StringListField({ label, value, onChange, title }: StringListFie
           size="1"
           variant="soft"
           aria-label={`Add to ${label}`}
-          onClick={() => onChange([...items, ''])}
+          onClick={() => onChange([...value, ''])}
         >
           <PlusIcon /> Add
         </Button>
