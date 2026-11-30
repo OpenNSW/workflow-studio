@@ -131,7 +131,7 @@ describe('Decision: one level rule, the host’s', () => {
       expect(p.message).toMatch(/pin/i)
       expect(p.message).toMatch(/task template/i)
     }
-    expect(problems.some((p) => p.code === 'level_unknown')).toBe(false)
+    expect(problems.map((p) => p.code as string)).not.toContain('level_unknown')
   })
 
   it('Decision: a pin that contradicts the workflow_id evidence is a warning, and the rules follow the pin', async () => {
