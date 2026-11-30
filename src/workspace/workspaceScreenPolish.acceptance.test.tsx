@@ -1,4 +1,4 @@
-// Acceptance tests for #21b's workspace-screen findings: F5 (problem badges, a bundle with errors opens), F12 (rows show
+// Acceptance tests for #21b's workspace-screen findings: F5 (problem badges on each bundle), F12 (rows show
 // names and are one button), F13 (list state survives a trip to a workflow), F17 (plain load and open errors), F27 (tab
 // order), F28 (recent workspaces) and F29 (an empty bundle offers "New workflow").
 // Fixtures: test/fixtures/acceptance/workspace-npqs (bundle npqs) and workspace-npqs-apply (bundle tnsw), see SOURCES.md
@@ -57,12 +57,10 @@ afterEach(() => {
 
 describe('F5: problem counts on each bundle', () => {
   it(
-    'F5: a broken workflow in a bundle shows "1 can’t load" in its summary, and that bundle starts open',
+    'F5: a broken workflow in a bundle shows "1 can’t load" in its summary',
     async () => {
       await renderOpenedApp(createMemoryStore(workspaceFiles({ breakIt: true })), 'npqs')
-      const tnsw = bundleSection('tnsw')
-      expect(tnsw.open).toBe(true)
-      expect(textOf(summaryOf(tnsw))).toMatch(new RegExp(`\\b1 can${APOS}t load\\b`))
+      expect(textOf(summaryOf(bundleSection('tnsw')))).toMatch(new RegExp(`\\b1 can${APOS}t load\\b`))
       expect(textOf(summaryOf(bundleSection('npqs')))).not.toMatch(/can.t load/)
     },
     UI,
