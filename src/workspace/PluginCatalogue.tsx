@@ -307,8 +307,8 @@ export function PluginCatalogue({
           <Callout.Icon>
             <InfoCircledIcon />
           </Callout.Icon>
-          <Callout.Text>
-            <span className="flex flex-col gap-1">
+          <Text as="div" size="2" className="min-w-0">
+            <div className="flex flex-col gap-1">
               <Text weight="medium">Task types without a descriptor</Text>
               <Text size="1">
                 TNSW runs these steps, but the studio can’t check their properties until a descriptor is added to the
@@ -339,8 +339,8 @@ export function PluginCatalogue({
                   </li>
                 ))}
               </ul>
-            </span>
-          </Callout.Text>
+            </div>
+          </Text>
         </Callout.Root>
       )}
     </Flex>

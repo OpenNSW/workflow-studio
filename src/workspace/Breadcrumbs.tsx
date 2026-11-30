@@ -62,7 +62,7 @@ export function Breadcrumbs({ crumbs }: { crumbs: Crumb[] }) {
                     <button
                       type="button"
                       onClick={crumb.onActivate}
-                      className="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0"
+                      className="min-w-0 cursor-pointer truncate! border-0 bg-transparent p-0"
                     >
                       {shown}
                     </button>

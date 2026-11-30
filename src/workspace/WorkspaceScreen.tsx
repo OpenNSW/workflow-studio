@@ -30,9 +30,9 @@ function ErrorBanner({ message, detail = null }: { message: string; detail?: str
       <Callout.Icon>
         <ExclamationTriangleIcon />
       </Callout.Icon>
-      <Callout.Text>
+      <Text as="div" size="2" className="min-w-0">
         <ErrorDetails summary={message} detail={detail} />
-      </Callout.Text>
+      </Text>
     </Callout.Root>
   )
 }
@@ -112,7 +112,7 @@ function WorkspaceView({
   return (
     <Flex direction="column" gap="4">
       <Flex align="center" justify="between" gap="3" wrap="wrap">
-        <Flex direction="column" gap="1">
+        <Flex direction="column" gap="1" className="min-w-0 flex-1">
           <Text size="1" color="gray" weight="medium">
             Workspace
           </Text>

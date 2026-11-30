@@ -344,7 +344,16 @@ function Canvas({
     const view = getViewport()
     const x = centre.x * view.zoom + view.x
     const y = centre.y * view.zoom + view.y
-    if (x < PAN_MARGIN || y < PAN_MARGIN || x > width - PAN_MARGIN || y > height - PAN_MARGIN) {
+    // The whole box has to be in view, not only its centre.
+    const box = layout.byIndex.get(to.index) ?? layout.regionBoxes.find((b) => b.split === to.index)
+    const reachX = to.element === 'node' && box !== undefined ? (box.width / 2) * view.zoom : 0
+    const reachY = to.element === 'node' && box !== undefined ? (box.height / 2) * view.zoom : 0
+    if (
+      x - reachX < PAN_MARGIN ||
+      y - reachY < PAN_MARGIN ||
+      x + reachX > width - PAN_MARGIN ||
+      y + reachY > height - PAN_MARGIN
+    ) {
       void setCenter(centre.x, centre.y, { zoom: Math.max(view.zoom, READABLE_ZOOM), duration: 200 })
     }
   }
@@ -549,7 +558,8 @@ function Canvas({
             ariaLabel="Workflow overview"
             nodeColor={minimapColor}
             nodeStrokeWidth={0}
-            maskColor={pageDark ? 'var(--gray-a8)' : 'var(--gray-a3)'}
+            maskColor={pageDark ? 'var(--black-a6)' : 'var(--gray-a3)'}
+            bgColor="var(--color-panel-solid)"
             style={{
               width: 180,
               height: minimapHeight,

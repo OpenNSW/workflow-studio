@@ -51,7 +51,9 @@ function Problem({
       <Callout.Icon>
         <ExclamationTriangleIcon />
       </Callout.Icon>
-      <Callout.Text>{children}</Callout.Text>
+      <Text as="div" size="2" className="min-w-0">
+        {children}
+      </Text>
     </Callout.Root>
   )
 }

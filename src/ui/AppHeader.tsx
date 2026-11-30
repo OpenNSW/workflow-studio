@@ -1,5 +1,5 @@
 import { useContext, useRef, type KeyboardEvent, type ReactNode } from 'react'
-import { Button, Heading } from '@radix-ui/themes'
+import { Heading } from '@radix-ui/themes'
 import { AppChromeContext, type ThemeChoice } from '@/ui/appChrome'
 
 const CHOICES: { value: ThemeChoice; label: string }[] = [
@@ -31,24 +31,26 @@ function ThemeSwitch({ theme, onChange }: { theme: ThemeChoice; onChange: (choic
       role="radiogroup"
       aria-label="Theme"
       onKeyDown={onKeyDown}
-      className="flex shrink-0 gap-0.5 rounded-(--radius-3) bg-(--gray-a3) p-0.5"
+      className="flex shrink-0 gap-0.5 rounded-(--radius-3) bg-(--gray-a4) p-0.5"
     >
       {CHOICES.map(({ value, label }) => {
         const checked = value === theme
         return (
-          <Button
+          <button
             key={value}
+            type="button"
             role="radio"
             aria-checked={checked}
             tabIndex={checked ? 0 : -1}
-            size="1"
-            variant={checked ? 'solid' : 'ghost'}
-            color={checked ? undefined : 'gray'}
-            highContrast={checked}
             onClick={() => onChange(value)}
+            className={`cursor-pointer rounded-(--radius-2) border-0 px-2.5 py-1 text-(length:--font-size-1) font-medium focus-visible:outline-2 outline-offset-1 outline-(--focus-8) ${
+              checked
+                ? 'bg-(--color-panel-solid) text-(--gray-12) shadow-sm'
+                : 'bg-transparent text-(--gray-11) hover:text-(--gray-12)'
+            }`}
           >
             {label}
-          </Button>
+          </button>
         )
       })}
     </div>
