@@ -7,7 +7,7 @@ export interface AppChrome {
   theme: ThemeChoice
   onThemeChange: (choice: ThemeChoice) => void
   onHome: (() => void) | null
-  /** The Edit toggle of the screen; null when the screen has no view mode (a template editor is always editable). */
+  /** The Edit toggle of the screen; null where there is nothing to edit, as on the start screen. */
   edit: { on: boolean; onToggle: () => void } | null
 }
 

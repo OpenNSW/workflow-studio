@@ -153,8 +153,7 @@ function centreOfElement(layout: WorkflowLayout, chosen: Chosen): Centre | null 
 function minimapColor(node: WorkflowFlowNode | RegionFlowNode | GhostFlowNode): string {
   if (node.type === 'region') return 'var(--amber-8)'
   if (node.type === 'ghost') return 'var(--red-8)'
-  const { color, solid } = NODE_KIND_STYLE[node.data.kind]
-  return `var(--${color}-${solid ? 9 : 7})`
+  return `var(--${NODE_KIND_STYLE[node.data.kind].color}-7)`
 }
 
 /**
@@ -206,7 +205,7 @@ function Canvas({
   const transform = useStore((s) => s.transform)
   const [findOpen, setFindOpen] = useState(false)
   const [blocked, setBlocked] = useState(false)
-  // Why the last activation opened nothing; cleared by the next key or selection.
+  // Why the last activation opened nothing; cleared by the next key, click or selection.
   const [activateNote, setActivateNote] = useState<string | null>(null)
   const [overviewHidden, setOverviewHidden] = useState(false)
   const centreOnPick = useRef<number | null>(null)
@@ -528,8 +527,14 @@ function Canvas({
         colorMode={canvasColorMode(appearance, pageDark)}
         attributionPosition="bottom-center"
         onError={onError}
-        onNodeClick={(_, node) => onSelect(selectionOfKey(graph, node.id))}
-        onEdgeClick={(_, edge) => onSelect(selectionOfKey(graph, edge.id))}
+        onNodeClick={(_, node) => {
+          setActivateNote(null)
+          onSelect(selectionOfKey(graph, node.id))
+        }}
+        onEdgeClick={(_, edge) => {
+          setActivateNote(null)
+          onSelect(selectionOfKey(graph, edge.id))
+        }}
         onNodeDoubleClick={(_, node) => {
           const chosen = selectionOfKey(graph, node.id)
           if (node.type === 'region' && chosen?.element === 'node') {
@@ -539,7 +544,10 @@ function Canvas({
           onSelect(chosen)
           if (chosen !== null) setActivateNote(onActivate?.(chosen) ?? null)
         }}
-        onPaneClick={() => onSelect(null)}
+        onPaneClick={() => {
+          setActivateNote(null)
+          onSelect(null)
+        }}
         onNodeDrag={(_, node) => {
           const dragged = centreOfDragged(node)
           if (edit && dragged) edit.onDrag(dragged.index, dragged.centre)

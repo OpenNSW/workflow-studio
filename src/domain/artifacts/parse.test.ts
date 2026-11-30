@@ -213,9 +213,10 @@ describe('parseArtifact member types', () => {
 })
 
 describe('loadErrorFromParse', () => {
-  it('puts the path and position in the message', () => {
+  it('puts the path and position in the message and keeps what the parser reported', () => {
     expect(loadErrorFromParse('a/b.json', { code: 'duplicate_key', message: 'dup', line: 4, column: 2 })).toEqual({
       code: 'duplicate_key',
+      parser: 'dup',
       message: 'a/b.json: dup (line 4, column 2)',
       line: 4,
       column: 2,

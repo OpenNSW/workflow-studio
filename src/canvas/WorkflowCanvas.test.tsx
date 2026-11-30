@@ -86,6 +86,18 @@ describe('WorkflowCanvas keys', () => {
     expect(onActivate).not.toHaveBeenCalled()
   })
 
+  it('says why activation opened nothing, until a click on another element', async () => {
+    const onActivate = vi.fn(() => 'Gateways don’t open')
+    const user = userEvent.setup()
+    render(<Harness onActivate={onActivate} initial={{ element: 'node', index: 1, id: 'work' }} />)
+    await canvas()
+    work().focus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('status')).toHaveTextContent('Gateways don’t open')
+    await user.click(screen.getByLabelText('END end', { selector: '[data-x]' }))
+    expect(screen.getByRole('status')).toHaveTextContent('')
+  })
+
   it('Enter on the selected element activates it and does not select again', async () => {
     const onActivate = vi.fn()
     const onSelectSpy = vi.fn()

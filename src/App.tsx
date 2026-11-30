@@ -409,6 +409,8 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
   }
   function created({ ref, merge }: CreatedWorkflow): void {
     updateWorkspace(merge)
+    // A workflow made with "New workflow" opens ready to edit.
+    setEditing((current) => new Set(current).add(viewKey({ screen: 'workflow', ref })))
     navigate((s) => openView(s, { screen: 'workflow', ref }), true)
   }
   const workspace = opened?.workspace ?? null
@@ -452,7 +454,8 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
     theme: theme.choice,
     onThemeChange: (choice) => theme.setChoice(choice),
     onHome: top.screen === 'workspace' ? null : () => navigate((s) => backTo(s, 0), true),
-    edit: top.screen === 'template' ? null : { on: isEditing, onToggle: toggleEdit },
+    // The start screen has nothing to edit.
+    edit: opened === null ? null : { on: isEditing, onToggle: toggleEdit },
   }
 
   /** The note a view in another bundle shows, with the way back to the node that led there. */

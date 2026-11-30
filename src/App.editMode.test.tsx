@@ -1,6 +1,7 @@
 // View mode is the default; the Edit toggle in the header turns on the editing controls of the view that is shown.
 import { describe, expect, it } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import { App } from '@/App'
 import userEvent from '@testing-library/user-event'
 import { loadFixture, openWorkflow, renderOpenedApp, waitForNodes, workflowButton } from '@/test/acceptance/canvasApp'
 import { findStepSection, openReviewTask } from '@/test/acceptance/drilldownApp'
@@ -91,7 +92,7 @@ describe('view mode and edit mode', () => {
   )
 
   it(
-    'follows an id link in view mode: a render config id opens its editor, and the Edit toggle is gone there',
+    'follows an id link in view mode: a render config id opens its editor, still in view mode',
     async () => {
       const { store } = await loadFixture('workspace-npqs')
       const { user } = await renderOpenedApp(store, 'npqs')
@@ -100,7 +101,7 @@ describe('view mode and edit mode', () => {
       expect(
         await screen.findByRole('form', { name: 'Render config npqs-visual-sample-draw--review:render' }),
       ).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+      expect(editToggle()).toHaveAttribute('aria-pressed', 'false')
     },
     UI,
   )
@@ -130,4 +131,42 @@ describe('view mode and edit mode', () => {
     },
     UI,
   )
+
+  it(
+    'opens a template editor read-only in view mode, editable once Edit is on, and asks before Edit goes off with a draft',
+    async () => {
+      const { store } = await loadFixture('workspace-npqs')
+      const { user } = await renderOpenedApp(store, 'npqs')
+      const { panel } = await openReviewTask(user)
+      await user.click(within(panel).getByRole('button', { name: 'npqs-visual-sample-draw--review:render' }))
+      const form = await screen.findByRole('form', { name: 'Render config npqs-visual-sample-draw--review:render' })
+      expect(editToggle()).toHaveAttribute('aria-pressed', 'false')
+      expect(within(form).queryByRole('button', { name: 'Save' })).toBeNull()
+
+      await startEditing(user)
+      const editable = await screen.findByRole('form', { name: 'Render config npqs-visual-sample-draw--review:render' })
+      expect(within(editable).getByRole('button', { name: 'Save' })).toBeInTheDocument()
+      const title = within(editable).getAllByRole('textbox')[0]
+      await user.clear(title)
+      await user.type(title, 'Edited{Enter}')
+      await user.click(editToggle())
+      const ask = await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })
+      await user.click(within(ask).getByRole('button', { name: 'Discard changes' }))
+      await waitFor(() => expect(editToggle()).toHaveAttribute('aria-pressed', 'false'))
+      const after = screen.getByRole('form', { name: 'Render config npqs-visual-sample-draw--review:render' })
+      expect(within(after).queryByRole('button', { name: 'Save' })).toBeNull()
+      expect(within(after).getAllByRole('textbox')[0]).not.toHaveValue('Edited')
+    },
+    UI,
+  )
+
+  it('has no Edit toggle on the start screen', () => {
+    const client = {
+      open: () => Promise.reject(new Error('unused')),
+      create: () => Promise.reject(new Error('unused')),
+    }
+    render(<App client={client} />)
+    expect(screen.getByRole('banner')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+  })
 })

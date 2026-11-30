@@ -24,7 +24,7 @@ export interface WorkflowScreenProps {
   onTabChange?: (tab: PanelTabId) => void
   /** Makes the view's workflow editable; the update turns the app's workspace into the one after a save. */
   onWorkspaceChange?: (update: (current: Workspace) => Workspace) => void
-  /** Whether the workflow and task views offer editing; without it they are read-only. Template editors are always editable. */
+  /** Whether the workflow and task views offer editing; without it they are read-only. Template screens show their fields read-only without it. */
   editing?: boolean
 }
 
@@ -90,7 +90,9 @@ export function WorkflowScreen({
         )
       }
       case 'template':
-        return <TemplateView opened={opened} target={view.ref} onWorkspaceChange={onWorkspaceChange} />
+        return (
+          <TemplateView opened={opened} target={view.ref} onWorkspaceChange={onWorkspaceChange} readOnly={!editing} />
+        )
       default:
         return assertNever(view)
     }

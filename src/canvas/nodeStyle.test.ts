@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NODE_KIND_STYLE, nodePalette, type NodeKindStyle } from '@/canvas/nodeStyle'
+import { NODE_KIND_STYLE, nodePalette } from '@/canvas/nodeStyle'
 
 describe('nodePalette', () => {
   it('tints START green and END gray, with the stroke at step 8', () => {
@@ -12,11 +12,5 @@ describe('nodePalette', () => {
     expect(palette.fill).toBe('var(--indigo-3)')
     expect(palette.text).toBe('var(--indigo-12)')
     expect(palette.muted).toBe('var(--indigo-11)')
-  })
-
-  it('writes a solid node white on the scale’s step 9, and never solid gray', () => {
-    const solid: NodeKindStyle = { ...NODE_KIND_STYLE.START, solid: true }
-    expect(nodePalette(solid)).toMatchObject({ fill: 'var(--green-9)', text: 'white', stroke: 'var(--green-11)' })
-    for (const style of Object.values(NODE_KIND_STYLE)) expect(nodePalette(style).fill).not.toBe('var(--gray-12)')
   })
 })

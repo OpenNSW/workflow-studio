@@ -40,8 +40,11 @@ function kindLabel(kind: string): string {
  * doesn't already name the line; empty without an error.
  */
 export function loadErrorText(artifact: Artifact): string {
-  const error = artifact.loadError
-  if (error === null) return ''
+  return artifact.loadError === null ? '' : loadErrorMessage(artifact.loadError)
+}
+
+/** `loadErrorText` for the error itself. */
+function loadErrorMessage(error: LoadError): string {
   if (error.line === undefined || error.message.includes(`line ${error.line}`)) return error.message
   return `${error.message} (line ${error.line}${error.column === undefined ? '' : `, column ${error.column}`})`
 }
@@ -78,19 +81,21 @@ const READ_BUT_INVALID: LoadError['code'][] = [
  * the file should have been, for a file that was read but isn't valid; without it the sentence says "artifact".
  */
 export function plainLoadError(error: LoadError, kind?: string): { summary: string; detail: string } {
-  const detail = loadErrorText({ loadError: error } as Artifact)
+  const detail = loadErrorMessage(error)
   const at =
     error.line === undefined
       ? ''
       : ` (line ${error.line}${error.column === undefined ? '' : `, column ${error.column}`})`
   switch (error.code) {
     case 'invalid_json': {
-      const code = Object.keys(PARSER_PHRASES).find((name) => error.message.includes(name))
+      // An error not built by the loader names its code only in the message.
+      const reported = error.parser ?? error.message
+      const code = Object.keys(PARSER_PHRASES).find((name) => reported.includes(name))
       const phrase = code === undefined ? '' : `: ${PARSER_PHRASES[code]}`
       return { summary: `This file isn’t valid JSON${phrase}${at}.`, detail }
     }
     case 'duplicate_key': {
-      const key = /"([^"]*)"/.exec(error.message)?.[1]
+      const key = /"([^"]*)"/.exec(error.parser ?? error.message)?.[1]
       return { summary: `This file repeats a key${key === undefined ? '' : `: “${key}”`}${at}.`, detail }
     }
     case 'not_found':

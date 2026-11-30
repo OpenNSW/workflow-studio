@@ -7,6 +7,7 @@ import type { JsonParseError, JsonValue } from '@/domain/json/parse'
 import { describeStep } from '@/domain/plugins/step'
 import { EXTENSION_PHASES } from '@/domain/templates/step'
 import { applyUndeclared } from '@/domain/templates/step'
+import { withCount } from '@/templates/rowIds'
 import { JsonField } from '@/templates/JsonField'
 import { Block, Labelled } from '@/templates/Labelled'
 import { PickerField, TextRow } from '@/templates/Pickers'
@@ -16,10 +17,6 @@ import type { TemplateDraft } from '@/templates/useTemplateDraft'
 import type { StepTemplate } from '@/domain/artifacts/types'
 
 const MODELLED = ['id', 'task_type', 'output_namespace', 'plugin_properties', 'draft', 'extensions']
-
-/** Ids for the extension rows; one is never used twice. */
-let rowIdCounter = 0
-const nextRowId = (): number => rowIdCounter++
 
 /** How the extensions list changed: the row at `from` moved to `to`, or the row at `from` was removed. */
 type Reshape = { kind: 'move'; from: number; to: number } | { kind: 'remove'; from: number }
@@ -172,7 +169,8 @@ export function StepTemplateEditor({ workspace, artifact, draft }: EditorProps) 
   // A row is keyed by an id that moves with it, so the text of a field that doesn't parse stays in its row when the list
   // is reordered or a row before it is removed.
   const [rowIds, setRowIds] = useState<number[]>([])
-  if (rowIds.length !== extensionCount) setRowIds(Array.from({ length: extensionCount }, nextRowId))
+  // A count that changes some other way (a row added, an edit undone) keeps the ids of the rows that were there.
+  if (rowIds.length !== extensionCount) setRowIds(withCount(rowIds, extensionCount))
   // The errors of fields whose text doesn't parse are kept by pointer; they follow their rows once the list has settled.
   const reshaped = useRef<{ change: Reshape; errors: ReadonlyMap<string, JsonParseError> } | null>(null)
   const reshape = (change: Reshape) => {

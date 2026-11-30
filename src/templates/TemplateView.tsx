@@ -29,6 +29,8 @@ export interface TemplateViewProps {
   target: ArtifactRef
   /** Turns the app's workspace into the one after a save; without it a save still writes, and the app isn't told. */
   onWorkspaceChange?: (update: (current: Workspace) => Workspace) => void
+  /** Shows the file's fields as values that can't be changed, and offers no Save. */
+  readOnly?: boolean
 }
 
 type EditorKind = 'Task template' | 'Step template' | 'Render config'
@@ -79,12 +81,14 @@ function Editing({
   artifact,
   kind,
   onWorkspaceChange,
+  readOnly,
 }: {
   workspace: Workspace
   store: OpenedWorkspace['store']
   artifact: Artifact
   kind: Kind
   onWorkspaceChange: TemplateViewProps['onWorkspaceChange']
+  readOnly: boolean
 }) {
   const drafts = useContext(TemplateDraftsContext)
   const guard = useUnsavedGuardState()
@@ -169,13 +173,13 @@ function Editing({
   })
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (commandKeyAction(event) !== 'save') return
+      if (readOnly || commandKeyAction(event) !== 'save') return
       event.preventDefault()
       void saveNow.current()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [readOnly])
 
   const status = draft.saving ? 'Saving…' : draft.dirty ? 'Unsaved changes' : saved ? 'Saved' : 'No changes'
   const { Editor } = kind
@@ -197,21 +201,25 @@ function Editing({
             </Heading>
             <PathText path={path} />
           </div>
-          <Text role="status" size="2" color={draft.dirty ? 'amber' : 'gray'}>
-            {status}
-          </Text>
+          {!readOnly && (
+            <Text role="status" size="2" color={draft.dirty ? 'amber' : 'gray'}>
+              {status}
+            </Text>
+          )}
           <ProblemsButton
             counts={found.counts}
             expanded={showProblems}
             onToggle={() => setShowProblems((open) => !open)}
           />
-          <Button
-            type="button"
-            disabled={draft.saving || (!draft.dirty && draft.problems.length === 0)}
-            onClick={() => void saveNow.current()}
-          >
-            Save
-          </Button>
+          {!readOnly && (
+            <Button
+              type="button"
+              disabled={draft.saving || (!draft.dirty && draft.problems.length === 0)}
+              onClick={() => void saveNow.current()}
+            >
+              Save
+            </Button>
+          )}
         </div>
         {showProblems && (
           <div className="border-b border-(--gray-a5)">
@@ -224,7 +232,7 @@ function Editing({
             />
           </div>
         )}
-        <fieldset disabled={draft.saving} className="m-0 flex min-w-0 flex-col gap-4 border-0 px-6 py-5">
+        <fieldset disabled={draft.saving || readOnly} className="m-0 flex min-w-0 flex-col gap-4 border-0 px-6 py-5">
           {pinsError !== null && (
             <Notice>{`Couldn’t read the level pins: ${pinsError}. Problems are shown as for workflows with no pinned level.`}</Notice>
           )}
@@ -255,7 +263,7 @@ function Editing({
 }
 
 /** The editor of a task template, step template or render config, opened from the task view. */
-export function TemplateView({ opened, target, onWorkspaceChange }: TemplateViewProps) {
+export function TemplateView({ opened, target, onWorkspaceChange, readOnly = false }: TemplateViewProps) {
   const { workspace, store } = opened
   const artifact = findArtifact(workspace, target)
   if (artifact === undefined) {
@@ -285,12 +293,14 @@ export function TemplateView({ opened, target, onWorkspaceChange }: TemplateView
   return (
     <div className="h-full overflow-auto">
       <Editing
-        key={artifact.path}
+        // Another mode starts from the file, so a draft that was thrown away on leaving edit mode doesn't show.
+        key={`${artifact.path}:${readOnly}`}
         workspace={workspace}
         store={store}
         artifact={artifact}
         kind={kind}
         onWorkspaceChange={onWorkspaceChange}
+        readOnly={readOnly}
       />
     </div>
   )

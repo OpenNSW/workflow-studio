@@ -198,6 +198,19 @@ describe('StepTemplateEditor and PluginPropertiesForm', () => {
     expect(saved.extensions.map((e) => e.id)).toEqual(['authz'])
   })
 
+  it('adding an extension keeps a bad properties text in the rows that were there, and Save stays refused', async () => {
+    const { form, user, calls } = await open(three)
+    const b = within(form).getByRole('group', { name: 'Extension 2' })
+    await typeBad(user, within(b).getByRole('textbox', { name: 'properties' }), '{"bad":')
+    await user.click(within(form).getByRole('button', { name: 'Add extension' }))
+    const kept = within(form).getByRole('group', { name: 'Extension 2' })
+    expect(within(kept).getByRole<HTMLTextAreaElement>('textbox', { name: 'properties' }).value).toBe('{"bad":')
+    expect(within(kept).getByText(/line 1, column/)).toBeInTheDocument()
+    expect(within(form).getByRole('group', { name: 'Extension 4' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(calls).toHaveLength(0)
+  })
+
   it('removing b of [a, b, c] while b has a bad properties text leaves c’s properties as they were', async () => {
     const { form, user, calls } = await open(three)
     const b = within(form).getByRole('group', { name: 'Extension 2' })

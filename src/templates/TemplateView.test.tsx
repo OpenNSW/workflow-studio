@@ -33,6 +33,7 @@ async function show(
   target: ArtifactRef,
   edit?: (files: Record<string, string>) => void,
   drafts: TemplateDrafts = createTemplateDrafts(),
+  readOnly = false,
 ) {
   const { store: memory, workspace } = await loadFixture('workspace-npqs', edit)
   const { store, calls } = spyStore(memory)
@@ -49,6 +50,7 @@ async function show(
             <TemplateView
               opened={current}
               target={target}
+              readOnly={readOnly}
               onWorkspaceChange={(update) => {
                 onWorkspaceChange(update)
                 setCurrent((o) => ({ ...o, workspace: update(o.workspace) }))
@@ -63,6 +65,29 @@ async function show(
   const view = render(<Host />)
   return { ...view, calls, onWorkspaceChange, memory, user: userEvent.setup(), dirty: () => guard?.hasDirty() === true }
 }
+
+describe('TemplateView in view mode', () => {
+  it('shows the fields as values nobody can change, with no Save and no status', async () => {
+    await show(TASK, undefined, createTemplateDrafts(), true)
+    const form = screen.getByRole('form', { name: `Task template ${TASK.id}` })
+    expect(within(form).queryByRole('button', { name: 'Save' })).toBeNull()
+    expect(within(form).queryByRole('status')).toBeNull()
+    for (const box of within(form).getAllByRole('textbox')) expect(box).toBeDisabled()
+  })
+
+  it('does not save on Ctrl+S', async () => {
+    const { user, calls } = await show(TASK, undefined, createTemplateDrafts(), true)
+    await user.keyboard('{Control>}s{/Control}')
+    expect(calls).toHaveLength(0)
+  })
+
+  it('offers Save and editable fields in edit mode', async () => {
+    await show(TASK)
+    const form = screen.getByRole('form', { name: `Task template ${TASK.id}` })
+    expect(within(form).getByRole('button', { name: 'Save' })).toBeInTheDocument()
+    for (const box of within(form).getAllByRole('textbox')) expect(box).toBeEnabled()
+  })
+})
 
 describe('TemplateView', () => {
   it('shows the editor of each kind in a form named by kind and id', async () => {

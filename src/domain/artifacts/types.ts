@@ -79,6 +79,8 @@ export interface LoadError {
     | 'duplicate_row'
     | 'format_config_invalid'
   message: string
+  /** For a JSON parse error: what the parser reported (its error code, or the reason for `duplicate_key`), without the file and position. */
+  parser?: string
   line?: number
   column?: number
 }

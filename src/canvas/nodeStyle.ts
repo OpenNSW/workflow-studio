@@ -17,21 +17,19 @@ export interface NodeKindStyle {
   /** The Radix colour scale the node is drawn in. */
   color: 'green' | 'gray' | 'indigo' | 'amber' | 'violet' | 'cyan' | 'orange'
   shape: NodeShape
-  /** Whether the shape is filled with the solid colour (and its text is white). */
-  solid: boolean
   caption: string
   icon: ComponentType<{ className?: string }>
 }
 
 export const NODE_KIND_STYLE: Record<NodeKind, NodeKindStyle> = {
-  START: { color: 'green', shape: 'terminal', solid: false, caption: 'Start', icon: PlayIcon },
-  END: { color: 'gray', shape: 'terminal', solid: false, caption: 'End', icon: StopIcon },
-  TASK: { color: 'indigo', shape: 'card', solid: false, caption: 'Task', icon: CheckboxIcon },
-  SPLIT_TASK: { color: 'violet', shape: 'stack', solid: false, caption: 'Split task', icon: LayersIcon },
-  GATEWAY: { color: 'amber', shape: 'hexagon', solid: false, caption: 'Gateway', icon: ShuffleIcon },
-  TIMER: { color: 'cyan', shape: 'rounded', solid: false, caption: 'Timer', icon: TimerIcon },
-  SIGNALING: { color: 'orange', shape: 'rounded', solid: false, caption: 'Signaling', icon: BellIcon },
-  unknown: { color: 'gray', shape: 'dashed', solid: false, caption: 'Unknown', icon: QuestionMarkCircledIcon },
+  START: { color: 'green', shape: 'terminal', caption: 'Start', icon: PlayIcon },
+  END: { color: 'gray', shape: 'terminal', caption: 'End', icon: StopIcon },
+  TASK: { color: 'indigo', shape: 'card', caption: 'Task', icon: CheckboxIcon },
+  SPLIT_TASK: { color: 'violet', shape: 'stack', caption: 'Split task', icon: LayersIcon },
+  GATEWAY: { color: 'amber', shape: 'hexagon', caption: 'Gateway', icon: ShuffleIcon },
+  TIMER: { color: 'cyan', shape: 'rounded', caption: 'Timer', icon: TimerIcon },
+  SIGNALING: { color: 'orange', shape: 'rounded', caption: 'Signaling', icon: BellIcon },
+  unknown: { color: 'gray', shape: 'dashed', caption: 'Unknown', icon: QuestionMarkCircledIcon },
 }
 
 export interface NodePalette {
@@ -42,14 +40,14 @@ export interface NodePalette {
   muted: string
 }
 
-/** The colours of a node kind: a tinted fill, a stroke one step darker, and the scale's text steps. A solid kind has a full-strength fill with white text. */
+/** The colours of a node kind: a tinted fill (step 3), a stroke at step 8, and the scale's text steps 12 and 11. */
 export function nodePalette(style: NodeKindStyle): NodePalette {
   const c = style.color
   return {
-    fill: style.solid ? `var(--${c}-9)` : `var(--${c}-3)`,
-    stroke: `var(--${c}-${style.solid ? 11 : 8})`,
+    fill: `var(--${c}-3)`,
+    stroke: `var(--${c}-8)`,
     accent: `var(--${c}-9)`,
-    text: style.solid ? 'white' : `var(--${c}-12)`,
-    muted: style.solid ? 'rgb(255 255 255 / 0.8)' : `var(--${c}-11)`,
+    text: `var(--${c}-12)`,
+    muted: `var(--${c}-11)`,
   }
 }

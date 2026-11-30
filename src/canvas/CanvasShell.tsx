@@ -41,6 +41,9 @@ const ShellRegistry = createContext<((parts: ShellParts | null) => void) | null>
  * Renders what a view puts in the shell, which stays mounted from the first frame: a view shows the shell with a loading
  * message, then hands its parts to the host, so the panel (and the buttons in it) is not rebuilt when the view has loaded.
  * Call it from a component that has hooks of its own; it renders nothing itself.
+ *
+ * The parts are rendered under the host, not under the view that made them. A context provider between the host and a
+ * `ShellContent` does not reach them, so what they need from such a provider goes through `ShellParts`, as `commit` does.
  */
 export function ShellContent({ parts }: { parts: ShellParts }) {
   const register = useContext(ShellRegistry)
