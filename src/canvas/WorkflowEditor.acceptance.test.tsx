@@ -424,6 +424,8 @@ describe('AT-N6: a workflow that didn’t load can’t be edited', () => {
       const alert = await screen.findByRole('alert', {}, { timeout: 3000 })
       expect(textOf(alert).length).toBeGreaterThan(0)
       expect(textOf(document.body)).toContain(REVIEW_WF)
+      // Even with Edit pressed, nothing can be edited.
+      turnOnEdit()
       expect(screen.queryByRole('region', { name: 'Palette' })).toBeNull()
       expect(screen.queryByRole('toolbar', { name: 'Workflow editing' })).toBeNull()
       expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()

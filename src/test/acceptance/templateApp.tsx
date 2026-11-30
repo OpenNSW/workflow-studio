@@ -38,7 +38,7 @@ import {
 } from './canvasApp'
 import { findStepSection, findTaskPanel, openReviewTask } from './drilldownApp'
 import { spyStore } from './spyStore'
-import { turnOnEdit } from './editMode'
+import { isEditing, turnOnEdit } from './editMode'
 import type { Api } from './localApi'
 
 export type EditorKind = 'Task template' | 'Step template' | 'Render config'
@@ -92,9 +92,24 @@ export function resetApp(): void {
   window.localStorage.clear()
 }
 
-/** The editor form of `kind` for artifact `id`. */
-export function findEditor(kind: EditorKind, id: string): Promise<HTMLElement> {
-  return screen.findByRole('form', { name: `${kind} ${id}` }, { timeout: 5000 })
+/**
+ * The editor form of `kind` for artifact `id`, once the template screen shows it; then presses "Edit", since a template
+ * screen opens read-only, and returns the editable form (the screen draws it anew for edit mode).
+ */
+export async function findEditor(kind: EditorKind, id: string): Promise<HTMLElement> {
+  const name = `${kind} ${id}`
+  await screen.findByRole('form', { name }, { timeout: 5000 })
+  return waitFor(
+    () => {
+      turnOnEdit()
+      expect(isEditing()).toBe(true)
+      const form = screen.getByRole('form', { name })
+      expect(form.querySelector('fieldset')).not.toBeNull()
+      expect(form.querySelector('fieldset:disabled')).toBeNull()
+      return form
+    },
+    { timeout: 3000 },
+  )
 }
 
 /** Presses "Edit", then activates "Edit task template" in the task panel and returns the editor. */

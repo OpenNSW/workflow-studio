@@ -9,7 +9,10 @@ import { loadFixture } from '@/test/acceptance/canvasApp'
 /** The detail is loadErrorText's text for the same error, unchanged. */
 const rawText = (error: LoadError): string => loadErrorText({ loadError: error } as Artifact)
 
-/** Every code jsonc-parser's printParseErrorCode prints. A loaded file's message is `<path>: <code> (line L, column C)`. */
+/**
+ * Every code jsonc-parser's printParseErrorCode prints. A loaded file's error carries the code as `parser`, and its message
+ * is `<path>: <code> (line L, column C)`.
+ */
 const PARSER_CODES = [
   'InvalidSymbol',
   'InvalidNumberFormat',
@@ -35,6 +38,7 @@ describe('F17 (unit): plainLoadError', () => {
   it('F17: CloseBracketExpected reads "This file isn\'t valid JSON: a closing bracket is missing (line 1, column 30)."', () => {
     const error: LoadError = {
       code: 'invalid_json',
+      parser: 'CloseBracketExpected',
       message: 'npqs/a.json: CloseBracketExpected (line 1, column 30)',
       line: 1,
       column: 30,
@@ -51,6 +55,7 @@ describe('F17 (unit): plainLoadError', () => {
     (code) => {
       const error: LoadError = {
         code: 'invalid_json',
+        parser: code,
         message: `npqs/a.json: ${code} (line 2, column 5)`,
         line: 2,
         column: 5,
@@ -66,6 +71,7 @@ describe('F17 (unit): plainLoadError', () => {
   it('F17: a parser code not in the table reads "This file isn\'t valid JSON (line L, column C)." with the code in the detail', () => {
     const error: LoadError = {
       code: 'invalid_json',
+      parser: 'SomethingNewExpected',
       message: 'npqs/a.json: SomethingNewExpected (line 3, column 7)',
       line: 3,
       column: 7,
@@ -76,7 +82,13 @@ describe('F17 (unit): plainLoadError', () => {
   })
 
   it('F17: duplicate_key reads "This file repeats a key: …"', () => {
-    const error: LoadError = { code: 'duplicate_key', message: 'duplicate key "id"', line: 4, column: 3 }
+    const error: LoadError = {
+      code: 'duplicate_key',
+      parser: 'duplicate key "id"',
+      message: 'npqs/a.json: duplicate key "id" (line 4, column 3)',
+      line: 4,
+      column: 3,
+    }
     const { summary, detail } = plainLoadError(error)
     expect(summary).toMatch(/^This file repeats a key: /)
     expect(detail).toBe(rawText(error))

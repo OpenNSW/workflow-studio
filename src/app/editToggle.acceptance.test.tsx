@@ -21,7 +21,6 @@ import {
 } from '@/test/acceptance/canvasApp'
 import { findStepSection, findTaskPanel, openReviewTask, openTaskButton } from '@/test/acceptance/drilldownApp'
 import { editToggle, isEditing } from '@/test/acceptance/editMode'
-import { findEditor } from '@/test/acceptance/templateApp'
 import { spyStore } from '@/test/acceptance/spyStore'
 
 const UI = 30_000
@@ -164,7 +163,7 @@ describe('Edit toggle: Edit shows the editing controls', () => {
   )
 
   it(
-    'Edit toggle: a template editor screen has no toggle and is editable',
+    'Edit toggle: a template screen opens read-only with the Edit toggle; pressing Edit makes it editable',
     async () => {
       const { store } = await loadFixture('workspace-npqs')
       const { user } = await renderOpenedApp(store, 'npqs')
@@ -172,14 +171,47 @@ describe('Edit toggle: Edit shows the editing controls', () => {
       await user.click(toggle())
       const panel = await findTaskPanel()
       await user.click(await within(panel).findByRole('button', { name: 'Edit task template' }))
-      const form = await findEditor('Task template', 'npqs-visual-sample-draw--review')
-      expect(editToggle()).toBeNull()
-      expect(within(form).getAllByRole('textbox').length).toBeGreaterThan(0)
-      expect(
-        within(form)
-          .getAllByRole('textbox')
-          .every((t) => !t.hasAttribute('readonly')),
-      ).toBe(true)
+      const name = 'Task template npqs-visual-sample-draw--review'
+      const readOnly = await screen.findByRole('form', { name }, { timeout: 5000 })
+
+      // The template screen is a view of its own, so it opens in view mode.
+      expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+      expect(within(readOnly).getAllByRole('textbox').length).toBeGreaterThan(0)
+      for (const box of within(readOnly).getAllByRole('textbox')) expect(box).toBeDisabled()
+      expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+
+      await user.click(toggle())
+      expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+      await waitFor(() => {
+        const form = screen.getByRole('form', { name })
+        expect(within(form).getAllByRole('textbox').length).toBeGreaterThan(0)
+        for (const box of within(form).getAllByRole('textbox')) expect(box).toBeEnabled()
+      })
+      expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
+    },
+    UI,
+  )
+})
+
+describe('Edit toggle: a workflow made with New workflow opens in edit mode', () => {
+  it(
+    'Edit toggle: after Create, the new workflow’s canvas shows with Edit pressed and the editing toolbar',
+    async () => {
+      const { store: inner } = await loadFixture('workspace-npqs')
+      const { store, calls } = spyStore(inner)
+      const { user } = await renderOpenedApp(store, 'npqs')
+      await user.click(toggle())
+      await user.click(await screen.findByRole('button', { name: 'New workflow' }))
+      const dialog = await screen.findByRole('dialog')
+      await user.selectOptions(within(dialog).getByLabelText('Bundle'), 'npqs')
+      await user.type(within(dialog).getByLabelText('Workflow id'), 'npqs-new-flow')
+      await user.click(within(dialog).getByRole('button', { name: 'Create' }))
+      await waitFor(() => expect(calls).toHaveLength(1))
+
+      await waitForNodes(await findCanvas(), 'START start')
+      await waitFor(() => expect(toggle()).toHaveAttribute('aria-pressed', 'true'))
+      expect(await screen.findByRole('toolbar', { name: 'Workflow editing' }, { timeout: 3000 })).toBeInTheDocument()
+      expect(screen.getByRole('tab', { name: 'Add' })).toBeInTheDocument()
     },
     UI,
   )

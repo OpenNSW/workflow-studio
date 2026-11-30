@@ -1,6 +1,6 @@
 // Carried from #6's review 2. JsonField decides whether its text is uncommitted by comparing what the text parses to with
 // the value, not the text with the value pretty-printed. And moving or removing an extension keeps a row's unparseable
-// text in the rows after it, instead of dropping it to the last valid value.
+// text in the rows after it, instead of dropping it to the last valid value; so does adding an extension.
 // The first cases render JsonField under a FieldCommitContext whose `register` is recorded: the editor's contract with a
 // field that holds an uncommitted draft. The others open #6's step template editor through the app over
 // test/fixtures/acceptance/workspace-npqs (see SOURCES.md there): officer_review.json has extensions authz and
@@ -11,7 +11,7 @@ import userEvent from '@testing-library/user-event'
 import { Theme } from '@radix-ui/themes'
 import { JsonField } from '@/templates/JsonField'
 import { FieldCommitContext, type FieldCommitApi } from '@/ui/fieldCommitContext'
-import { openReviewTaskSpied, openStepEditor } from '@/test/acceptance/templateApp'
+import { openReviewTaskSpied, openStepEditor, saveButton } from '@/test/acceptance/templateApp'
 
 const STEP = 'npqs-visual-sample-draw--officer-review'
 const BROKEN = '{"form": '
@@ -106,6 +106,22 @@ describe('Carried: moving or removing an extension keeps unparseable text in the
     expect(properties(first)).toHaveValue(BROKEN)
     expect(properties(first)).toHaveAttribute('aria-invalid', 'true')
     expect(within(form).queryByRole('group', { name: 'Extension 2' })).toBeNull()
+    expect(calls).toHaveLength(0)
+  }, 20_000)
+})
+
+describe('Carried: adding an extension keeps unparsed text in another extension', () => {
+  it('Carried: Add extension keeps extension 2’s unparsed properties in row 2, adds row 3, and Save stays refused', async () => {
+    const { user, form, calls } = await stepEditor()
+    await breakSecond(user, form)
+    await user.click(within(form).getByRole('button', { name: 'Add extension' }))
+    const second = extension(form, 2)
+    expect(within(second).getByLabelText('id', { exact: true })).toHaveValue('payload_schema')
+    expect(properties(second)).toHaveValue(BROKEN)
+    expect(properties(second)).toHaveAttribute('aria-invalid', 'true')
+    expect(properties(extension(form, 1)).value).toContain('PENDING_USER')
+    expect(extension(form, 3)).toBeInTheDocument()
+    await user.click(saveButton())
     expect(calls).toHaveLength(0)
   }, 20_000)
 })

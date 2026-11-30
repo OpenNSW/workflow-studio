@@ -143,7 +143,9 @@ describe('AT-5: an opaque plugin is edited as JSON', () => {
       expect(after[lastClose]).toBe('      ],')
       expect(after.slice(lastClose + 1).join('\n')).toMatch(/^\s+"0902\.30\.99":/)
 
-      // Invalid JSON: refused with the parse error and its line; the file keeps the first save's content.
+      // Invalid JSON: refused with the parse error and its line; the file keeps the first save's content. The form is
+      // disabled while the first save is still finishing.
+      await waitFor(() => expect(json).toBeEnabled())
       await commitText(user, json, '{"mappings": ')
       await waitFor(() => expect(textOf(form)).toMatch(/line 1, column \d+/))
       await user.click(saveButton())

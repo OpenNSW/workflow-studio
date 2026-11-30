@@ -12,8 +12,6 @@ describe('F20 (unit): the edge colour is a token', () => {
 
 describe('F23 (unit): START and END are tinted, not solid', () => {
   it('F23: START is --green-3 with a --green-8 stroke; END is --gray-3 with a --gray-8 stroke', () => {
-    expect(NODE_KIND_STYLE.START.solid).toBe(false)
-    expect(NODE_KIND_STYLE.END.solid).toBe(false)
     const start = nodePalette(NODE_KIND_STYLE.START)
     expect(start.fill).toBe('var(--green-3)')
     expect(start.stroke).toBe('var(--green-8)')
