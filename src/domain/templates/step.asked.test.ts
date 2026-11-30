@@ -12,6 +12,27 @@ const entry = (type: string) => {
 }
 const node = (input_mapping?: Record<string, string>): WorkflowNode => ({ id: 'n', type: 'TASK', input_mapping })
 
+describe('askedProperties names with / or ~', () => {
+  it('gives the name a pointer segment stands for', () => {
+    const base = entry('PAYMENT')
+    const odd: typeof base = {
+      ...base,
+      descriptor: {
+        ...base.descriptor,
+        properties: {
+          type: 'object',
+          required: ['a/b', 'c~d'],
+          properties: [
+            { name: 'a/b', schema: { type: 'string' } },
+            { name: 'c~d', schema: { type: 'string' } },
+          ],
+        },
+      },
+    }
+    expect(askedProperties(odd, node())).toEqual(['a/b', 'c~d'])
+  })
+})
+
 describe('askedProperties', () => {
   it('asks for the required properties the prefill does not give', () => {
     expect(askedProperties(entry('PAYMENT'), node())).toEqual(['org_id', 'service_id', 'amount'])

@@ -55,7 +55,7 @@ function pruneErrors(
       kept.set(pointer, error)
       continue
     }
-    const parent = pointer.split('/').slice(1, -1).map(unescape)
+    const parent = pointer.split('/').slice(1, -1).map(unescapePointer)
     if (
       getAt(
         draft,

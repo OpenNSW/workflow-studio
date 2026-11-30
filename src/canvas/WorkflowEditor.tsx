@@ -150,6 +150,12 @@ export function WorkflowEditor({
   const found = useProblems({ workspace, pins, edits, scope, workflow: artifact.ref, graph })
   const [highlight, setHighlight] = useState<SaveProblem | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  // A note about a problem in another file goes when the problems it was about change.
+  const [seenProblems, setSeenProblems] = useState(found.problems)
+  if (found.problems !== seenProblems) {
+    setSeenProblems(found.problems)
+    setNote(null)
+  }
   // A refused save shows the Problems tab on the first problem that stopped it.
   const [seenRefusal, setSeenRefusal] = useState(editor.problems)
   if (editor.problems !== seenRefusal) {
