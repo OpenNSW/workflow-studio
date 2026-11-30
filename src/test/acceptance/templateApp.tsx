@@ -2,8 +2,9 @@
 // memory store holding a fixture (wrapped by spyStore, so every applyChange is recorded), or over the real local API.
 //
 // The UI contract these helpers drive (the design leaves labels to QA; "labels double as accessible names"):
-// - Entry points: "Edit task template" in the task panel's "Task template" region, "Edit render config" in its "Render
-//   config" region, "Edit step template" in the inspector's "Step template" region.
+// - Entry points (in #21a's shell): "Edit task template" and "Edit render config" in the Task tab (`<aside
+//   aria-label="Task">`), in its "Task template" and "Render config" regions; "Edit step template" in the "Step
+//   template" region of the Inspector, which the Selection tab shows once a step node is selected.
 // - TemplateView: one `<form>` named "<Task template|Step template|Render config> <id>", a "Save" button, a
 //   `role="status"` reading "Unsaved changes" while dirty, and refusals in `role="alert"`.
 // - Fields are labelled by their member name (`type`, `workflow_id`, `claimable`, `task_type`, `output_namespace`,
@@ -20,12 +21,21 @@
 // - Create: the inspector's "Create task" / "Create step" button opens a dialog of that name, with "Task id" and
 //   "Folder" (task) or "Task type", "Step id" and "Output namespace" (step), and a "Create" button.
 import { expect } from 'vitest'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App } from '@/App'
 import type { Change } from '@/domain/storage'
 import type { MemoryStore } from '@/domain/memoryStore'
-import { findCanvas, inspector, loadFixture, node, renderOpenedApp, textOf, waitForNodes, type User } from './canvasApp'
+import {
+  inspector,
+  loadFixture,
+  node,
+  openWorkflow,
+  renderOpenedApp,
+  textOf,
+  waitForNodes,
+  type User,
+} from './canvasApp'
 import { findStepSection, findTaskPanel, openReviewTask } from './drilldownApp'
 import { spyStore } from './spyStore'
 import type { Api } from './localApi'
@@ -71,6 +81,16 @@ export async function renderLocalApp(api: Api, root: string, bundle: string): Pr
   return user
 }
 
+/**
+ * Unmounts the app and resets the address and browser storage, so a second render in the same test starts at `/`
+ * instead of restoring the first render's views from the URL hash.
+ */
+export function resetApp(): void {
+  cleanup()
+  window.history.replaceState(null, '', '/')
+  window.localStorage.clear()
+}
+
 /** The editor form of `kind` for artifact `id`. */
 export function findEditor(kind: EditorKind, id: string): Promise<HTMLElement> {
   return screen.findByRole('form', { name: `${kind} ${id}` }, { timeout: 5000 })
@@ -106,8 +126,8 @@ export async function openStepEditor(
 
 /** From the bundle list of workspace-npqs-apply: opens workflow npqs-apply-phyto-cert, then its task via "Used by". */
 export async function openApplyTask(user: User): Promise<HTMLElement> {
-  await user.click(screen.getByRole('button', { name: 'npqs-apply-phyto-cert' }))
-  const canvas = await findCanvas()
+  // A task-level workflow: workflowButton expands the collapsed "Task workflows" group first.
+  const canvas = await openWorkflow(user, 'npqs-apply-phyto-cert')
   await waitForNodes(canvas, 'START start')
   await user.click(await within(inspector()).findByRole('button', { name: /^Open task\b/ }, { timeout: 3000 }))
   return findTaskPanel()

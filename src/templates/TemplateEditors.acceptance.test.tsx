@@ -4,7 +4,7 @@
 // Fixtures: test/fixtures/acceptance/workspace-npqs, workspace-tnsw-npqs, workspace-npqs-apply and workspace-trade-split
 // (see SOURCES.md in each); some cases edit a file in the store first (noted per case).
 import { describe, expect, it } from 'vitest'
-import { cleanup, screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { findCanvas, node, openWorkflow, textOf, waitForNodes } from '@/test/acceptance/canvasApp'
 import { fixtureFiles, prettierJson } from '@/test/acceptance/fixtureFiles'
 import { writtenPaths, writtenText } from '@/test/acceptance/editorApp'
@@ -26,6 +26,7 @@ import {
   openStepEditor,
   openTaskTemplateEditor,
   pluginField,
+  resetApp,
   previewKeys,
   previewSection,
   saveButton,
@@ -248,7 +249,7 @@ describe('AT-N2: no save of a template core would refuse to parse', () => {
       await settle()
       expect(first.calls).toHaveLength(0)
       expect(first.store.files()).toEqual(first.files)
-      cleanup()
+      resetApp()
 
       const second = await openReviewTaskSpied()
       const stepForm = await openStepEditor(second.user, second.canvas, 'TASK userform', OFFICER_REVIEW_ID)
@@ -307,7 +308,7 @@ describe('AT-N4: a save without changes writes nothing', () => {
       await app.user.click(saveButton())
       await settle()
       expect(app.calls).toHaveLength(0)
-      cleanup()
+      resetApp()
 
       // Step template: output_namespace changed and back.
       app = await openReviewTaskSpied()
@@ -319,7 +320,7 @@ describe('AT-N4: a save without changes writes nothing', () => {
       await app.user.click(saveButton())
       await settle()
       expect(app.calls).toHaveLength(0)
-      cleanup()
+      resetApp()
 
       // Render config: title changed and back.
       app = await openReviewTaskSpied()
