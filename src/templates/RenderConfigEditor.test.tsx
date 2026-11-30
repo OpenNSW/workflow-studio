@@ -184,7 +184,10 @@ describe('RenderConfigEditor', () => {
   }
 
   it('removing a section whose value field holds an error clears the error', async () => {
-    const { form, user, calls } = await open({ sections: { odd: 5, ok: { projector: 'RAW' } }, states: {} })
+    const { form, user, calls } = await open({
+      sections: { odd: 5, ok: { projector: 'RAW', templateId: TEMPLATE } },
+      states: {},
+    })
     await typeBad(user, within(form).getByRole('textbox', { name: 'Section odd value' }), '{')
     expect(form).toHaveTextContent(/line 1, column/)
     await user.click(within(form).getByRole('button', { name: 'Remove section odd' }))
@@ -202,7 +205,7 @@ describe('RenderConfigEditor', () => {
 
   it('removing a raw handle with an error, among [a, b, c], clears it and keeps the others', async () => {
     const { form, user, calls } = await open({
-      sections: { s: { projector: 'RAW', handles: [1, 2, 3] } },
+      sections: { s: { projector: 'RAW', templateId: TEMPLATE, handles: [1, 2, 3] } },
       states: {},
     })
     await typeBad(user, within(form).getByRole('textbox', { name: 'Handle 2 value' }), '{')
@@ -210,9 +213,10 @@ describe('RenderConfigEditor', () => {
     expect(form).not.toHaveTextContent(/line 1, column/)
     const row = within(form).getByRole<HTMLTextAreaElement>('textbox', { name: 'Handle 2 value' })
     expect(row.value).toBe('3')
-    await saveWorks(calls, user)
-    const out = JSON.parse(calls[0].writes[0].text) as { sections: { s: { handles: number[] } } }
-    expect(out.sections.s.handles).toEqual([1, 3])
+    // Numbers are not handles, so TNSW would refuse the file and the save is refused too.
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findAllByText(/must be an object/)).not.toHaveLength(0)
+    expect(calls).toHaveLength(0)
   })
 
   it('has no move buttons for actions, and retyping a command keeps the action’s other members', async () => {
@@ -248,7 +252,7 @@ describe('RenderConfigEditor', () => {
     const { form, user, calls } = await open({
       title: 'T',
       files: [],
-      sections: { s: { projector: 'RAW', visibleWhen: { states: [] } } },
+      sections: { s: { projector: 'RAW', templateId: TEMPLATE, visibleWhen: { states: [] } } },
       states: {},
     })
     const box = within(within(form).getByRole('group', { name: 'Section s' })).getByRole('checkbox', {
@@ -283,11 +287,11 @@ describe('RenderConfigEditor', () => {
     const box = within(form).getByRole('textbox', { name: 'Section odd value' })
     await user.clear(box)
     await user.click(box)
-    await user.paste('{"projector": "RAW"}')
+    await user.paste(`{"projector": "RAW", "templateId": "${TEMPLATE}"}`)
     await user.keyboard('{Control>}s{/Control}')
     await waitFor(() => expect(calls).toHaveLength(1))
     expect((JSON.parse(calls[0].writes[0].text) as { sections: unknown }).sections).toEqual({
-      odd: { projector: 'RAW' },
+      odd: { projector: 'RAW', templateId: TEMPLATE },
     })
   })
 })
