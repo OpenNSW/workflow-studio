@@ -7,6 +7,8 @@ import { layoutWorkflow, type Point, type WorkflowLayout } from '@/canvas/graph/
 import { loadFixture, workflowDefinition } from '@/test/acceptance/canvasApp'
 
 const MACROS = ['npqs-export-phytosanitary-reg', 'trade-export', 'sltb-blendsheet-approval'] as const
+// trade-export has no conditional edges, so it has no label pills; the other two have many.
+const UNLABELLED: ReadonlySet<string> = new Set(['trade-export'])
 
 interface Rect {
   minX: number
@@ -89,7 +91,8 @@ describe('Carried: condition labels are placed clear of nodes and other labels',
 
     it(`Carried: on ${id}, no label pill covers a node box when its route has a free candidate`, async () => {
       const { pills, nodes } = await pillsOf(id)
-      expect(pills.length).toBeGreaterThan(0)
+      if (UNLABELLED.has(id)) expect(pills).toEqual([])
+      else expect(pills.length).toBeGreaterThan(0)
       const covered = pills
         .filter((p) => nodes.some((n) => hits(p.at, n)))
         .filter((p) => p.options.some((c) => !nodes.some((n) => hits(rectAt(c, p.half), n))))

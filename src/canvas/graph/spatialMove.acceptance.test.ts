@@ -34,12 +34,11 @@ function edgeOf(d: Drawn, id: string): Chosen {
   return found!
 }
 
-const definition = (nodes: [string, string][], edges: [string, string, string][]): WorkflowDefinition =>
-  ({
-    id: 'spatial-test',
-    nodes: nodes.map(([id, type]) => ({ id, type })),
-    edges: edges.map(([id, source_id, target_id]) => ({ id, source_id, target_id })),
-  }) as unknown as WorkflowDefinition
+const definition = (nodes: [string, string][], edges: [string, string, string][]): WorkflowDefinition => ({
+  id: 'spatial-test',
+  nodes: nodes.map(([id, type]) => ({ id, type })),
+  edges: edges.map(([id, source_id, target_id]) => ({ id, source_id, target_id })),
+})
 
 const key = (k: string, mods: Partial<Record<'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey', boolean>> = {}) => ({
   key: k,
