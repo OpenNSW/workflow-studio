@@ -117,10 +117,7 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
 
   // The address the page was loaded with. A reload with views in it opens its workspace and restores them.
   const [initialUrl] = useState(() => parseStudioUrl(window.location))
-  // A caller that names the workspace to start at gets the open form, not a restored view.
-  const [restoring, setRestoring] = useState(
-    initialPath === undefined && initialUrl.entries.length > 0 && initialUrl.workspace !== null,
-  )
+  const [restoring, setRestoring] = useState(initialUrl.entries.length > 0 && initialUrl.workspace !== null)
   const [restoreError, setRestoreError] = useState<string | null>(null)
   // How the next stack reaches the address bar, and whether the bar has been written at all.
   const urlMode = useRef<UrlMode>('replace')

@@ -62,15 +62,6 @@ describe('restoring from the address', () => {
     expect(window.location.search).toBe(`?workspace=${enc('/ws')}`)
   })
 
-  it('shows the open form, without opening anything, when the caller names the workspace to start at', async () => {
-    const { store } = await loadFixture('workspace-npqs')
-    const client = await clientFor(store)
-    window.history.replaceState(null, '', `/?workspace=${enc('/ws')}${VIEW_HASH}`)
-    render(<App client={client} initialPath="/elsewhere" />)
-    expect(screen.getByRole('button', { name: 'Open workspace' })).toBeInTheDocument()
-    expect(client.open).not.toHaveBeenCalled()
-  })
-
   it('waits for a session token before it reopens, and sends no request meanwhile', () => {
     const fetchSpy = vi.fn()
     vi.stubGlobal('fetch', fetchSpy)
