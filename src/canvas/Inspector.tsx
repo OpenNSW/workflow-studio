@@ -1,5 +1,5 @@
 import type { Artifact, ArtifactRef, WorkflowDefinition } from '@/domain/artifacts/types'
-import { nodeDrill, type OpenTarget } from '@/domain/drilldown'
+import { nodeDrill, stepJump, type OpenTarget } from '@/domain/drilldown'
 import type { ReferenceIndex } from '@/domain/references'
 import type { Workspace } from '@/domain/workspace'
 import type { CanvasSelection } from '@/canvas/graph/selection'
@@ -57,6 +57,22 @@ export function Inspector({
   const openFromNode =
     node && onOpen ? (target: OpenTarget) => onOpen(target, { workflow: artifact.ref, nodeId: node.id }) : undefined
   const drill = node && onOpen ? nodeDrill(workspace, index, artifact, node.index) : null
+  const jump = drill?.kind === 'step' && drill.step !== null ? stepJump(workspace, index, drill.step) : null
+  const primary =
+    drill?.kind === 'task' && openFromNode
+      ? {
+          label: 'Open task ›',
+          accessibleName: `Open task ${drill.reference.targetId}`,
+          onClick: () => openFromNode(drill.open),
+        }
+      : jump !== null && openFromNode
+        ? {
+            label: jump.crossBundle ? 'Open agency workflow ›' : 'Open workflow ›',
+            accessibleName: `${jump.crossBundle ? 'Open agency workflow' : 'Open workflow'} ${jump.targetId}`,
+            onClick: () => openFromNode(jump.open),
+          }
+        : undefined
+  const opensSomething = primary !== undefined || (drill?.kind === 'workflow' && drill.open !== null)
   const workflowName = typeof definition.name === 'string' && definition.name !== '' ? definition.name : null
   return (
     <aside aria-label="Inspector" className="flex flex-col gap-4 p-5 pt-0">
@@ -65,15 +81,8 @@ export function Inspector({
           kind="Node"
           title={titles.get(node.index) ?? node.label}
           id={node.id || undefined}
-          primary={
-            drill?.kind === 'task' && openFromNode
-              ? {
-                  label: 'Open task ›',
-                  accessibleName: `Open task ${drill.reference.targetId}`,
-                  onClick: () => openFromNode(drill.open),
-                }
-              : undefined
-          }
+          primary={primary}
+          hint={opensSomething ? 'Double-click or press Enter to open' : undefined}
           onClose={() => onSelect(null)}
         />
       ) : edge || dangling ? (

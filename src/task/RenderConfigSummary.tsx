@@ -18,6 +18,7 @@ import { plainValue } from '@/canvas/fieldValues'
 import { FieldList, OtherFields, Section } from '@/canvas/inspectorParts'
 import { ArtifactNotices } from '@/task/ArtifactNotices'
 import { ReferenceLink } from '@/task/ReferenceLink'
+import { PathText } from '@/ui/PathText'
 
 export interface RenderConfigSummaryProps {
   workspace: Workspace
@@ -32,7 +33,7 @@ const isRaw = (v: object): v is Raw => 'raw' in v
 
 function Json({ value }: { value: JsonValue | undefined }) {
   return (
-    <Code variant="ghost" size="2" className="break-all">
+    <Code variant="ghost" size="2" className="[overflow-wrap:anywhere]">
       {value === undefined ? 'not set' : plainValue(value)}
     </Code>
   )
@@ -44,7 +45,11 @@ function HandleLine({ handle }: { handle: HandleSummary | Raw }) {
   if (isRaw(handle)) return <Json value={handle.raw} />
   return (
     <span className="flex flex-wrap items-baseline gap-2">
-      {handle.command !== undefined && <Json value={handle.command} />}
+      {handle.command !== undefined && (
+        <Badge variant="outline" color="gray" size="1">
+          {plainValue(handle.command)}
+        </Badge>
+      )}
       {handle.label !== undefined && <Text size="2">“{plainValue(handle.label)}”</Text>}
       {handle.element !== undefined && (
         <Badge variant="soft" color="gray" size="1">
@@ -113,11 +118,13 @@ interface Context {
 }
 
 function SectionItem({ section, context }: { section: SectionSummary; context: Context }) {
-  const rows: { label: string; value: ReactNode }[] = []
-  if (section.projector !== undefined) rows.push({ label: 'projector', value: <Json value={section.projector} /> })
+  const rows: { label: string; hint?: string; value: ReactNode }[] = []
+  if (section.projector !== undefined)
+    rows.push({ label: 'Shows', hint: 'projector', value: <Json value={section.projector} /> })
   if (section.templateId !== undefined) {
     rows.push({
-      label: 'templateId',
+      label: 'Template',
+      hint: 'templateId',
       value: (
         <ReferenceLink
           workspace={context.workspace}
@@ -127,15 +134,17 @@ function SectionItem({ section, context }: { section: SectionSummary; context: C
       ),
     })
   }
-  if (section.dataKey !== undefined) rows.push({ label: 'dataKey', value: <Json value={section.dataKey} /> })
+  if (section.dataKey !== undefined)
+    rows.push({ label: 'Data key', hint: 'dataKey', value: <Json value={section.dataKey} /> })
   if (section.title !== undefined) rows.push({ label: 'title', value: <Json value={section.title} /> })
-  if (section.visibleWhen !== null) rows.push({ label: 'visible', value: <Visibility when={section.visibleWhen} /> })
-  rows.push({ label: 'handles', value: <Handles handles={section.handles} /> })
+  if (section.visibleWhen !== null)
+    rows.push({ label: 'Shown when', hint: 'visible', value: <Visibility when={section.visibleWhen} /> })
+  rows.push({ label: 'Buttons', hint: 'handles', value: <Handles handles={section.handles} /> })
   return (
     <li aria-label={section.key} className="flex flex-col gap-2 rounded-(--radius-2) border border-(--gray-a5) p-3">
-      <Code variant="ghost" weight="medium" className="break-all">
+      <Text size="2" weight="medium" className="[overflow-wrap:anywhere]">
         {section.key}
-      </Code>
+      </Text>
       {section.value === undefined ? <FieldList rows={rows} /> : <Json value={section.value} />}
       <OtherFields fields={otherRows(section.other)} />
     </li>
@@ -146,9 +155,9 @@ function StateItem({ state }: { state: StateSummary }) {
   const { actions } = state
   return (
     <li className="flex flex-col gap-1">
-      <Code variant="ghost" weight="medium">
+      <Text size="2" weight="medium">
         {state.name}
-      </Code>
+      </Text>
       {state.value !== undefined && <Json value={state.value} />}
       {actions !== null &&
         (isRaw(actions) ? (
@@ -219,7 +228,7 @@ function Summary({ summary, context }: { summary: RenderSummary; context: Contex
           )}
         </Section>
       )}
-      <OtherFields fields={otherRows(summary.other)} />
+      <OtherFields fields={otherRows(summary.other.filter(([key]) => key !== 'id'))} />
     </>
   )
 }
@@ -238,12 +247,10 @@ export function RenderConfigSummary({ workspace, index, renderConfig, onEdit }: 
         <Text size="1" color="gray" weight="medium">
           Render config
         </Text>
-        <Heading as="h2" size="4" className="break-all">
+        <Heading as="h2" size="4" className="[overflow-wrap:anywhere]">
           {renderConfig.ref.id}
         </Heading>
-        <Text size="1" color="gray" className="break-all">
-          {renderConfig.path}
-        </Text>
+        <PathText path={renderConfig.path} copy />
       </div>
       <ArtifactNotices artifact={renderConfig} />
       {onEdit && summary !== null && !isRaw(summary) && (

@@ -1,8 +1,10 @@
+import { unescapePointer } from '@/domain/json/pointer'
 import { setMember, type JsonValue } from '@/domain/json/parse'
 import type { StepTemplate, WorkflowNode } from '@/domain/artifacts/types'
 import type { CatalogueEntry } from '@/domain/plugins/catalogue'
 import { checkPluginProperties, inputsOfNode } from '@/domain/plugins/step'
 import type { PropertyProblem } from '@/domain/plugins/schema'
+import { parksCertainly } from '@/domain/validation/rules'
 
 type JsonObject = { [k: string]: JsonValue }
 
@@ -42,10 +44,11 @@ export function blockingProperties(
   properties: JsonValue,
   node: WorkflowNode,
 ): PropertyProblem[] {
-  if (entry.descriptor.propertiesInvalid !== 'parks') return []
+  const parks = entry.descriptor.propertiesInvalid === 'parks'
+  if (!parks) return []
   const step = { id: '', task_type: entry.descriptor.taskType, plugin_properties: properties } as StepTemplate
   const catalogue = { entries: [entry], problems: [] }
-  return checkPluginProperties(step, catalogue, inputsOfNode(node)).filter((p) => p.certain !== false)
+  return checkPluginProperties(step, catalogue, inputsOfNode(node)).filter((p) => parksCertainly(parks, p.certain))
 }
 
 /**
@@ -53,6 +56,9 @@ export function blockingProperties(
  * its `x-prefill` doesn't fill.
  */
 export function askedProperties(entry: CatalogueEntry, node: WorkflowNode): string[] {
-  const names = blockingProperties(entry, prefillProperties(entry), node).map((p) => p.pointer.split('/')[2])
+  // A pointer segment escapes `~` and `/` in a name.
+  const names = blockingProperties(entry, prefillProperties(entry), node).map((p) =>
+    unescapePointer(p.pointer.split('/')[2] ?? ''),
+  )
   return [...new Set(names)]
 }

@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import { Badge, Button, Callout, Code, Flex, Heading, Table, Text } from '@radix-ui/themes'
-import { ExclamationTriangleIcon } from '@radix-ui/react-icons'
+import { Badge, Button, Callout, Code, Flex, Heading, Link, Table, Text } from '@radix-ui/themes'
+import { ExclamationTriangleIcon, InfoCircledIcon } from '@radix-ui/react-icons'
+import type { ArtifactRef } from '@/domain/artifacts/types'
 import { pluginUsage, type CatalogueEntry } from '@/domain/plugins/catalogue'
 import type { Workspace } from '@/domain/workspace'
+import { PathText } from '@/ui/PathText'
 import { constraintsOf, schemaRows, showJson } from '@/workspace/pluginRows'
 
 function originText(entry: CatalogueEntry): string {
@@ -54,35 +56,66 @@ function Details({ entry }: { entry: CatalogueEntry }) {
         <Table.Root size="1" variant="surface">
           <Table.Header>
             <Table.Row>
-              <Table.ColumnHeaderCell>Name</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell>Field</Table.ColumnHeaderCell>
               <Table.ColumnHeaderCell>Type</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell>Needed</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell>Default</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell>Prefill</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell>Constraints</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell>Description</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell>Details</Table.ColumnHeaderCell>
             </Table.Row>
           </Table.Header>
           <Table.Body>
             {rows.map((row, i) => {
               const when = row.schema.requiredWhen
+              const needed = row.required
+                ? 'required'
+                : when
+                  ? `required when ${when.input} is ${when.mapped ? 'mapped' : 'not mapped'}`
+                  : null
+              const constraints = constraintsOf(row.schema)
               return (
-                <Table.Row key={i}>
+                <Table.Row key={i} className="align-top">
                   <Table.RowHeaderCell>
-                    <span style={{ paddingLeft: `${row.depth * 1.25}rem` }}>{row.name}</span>
+                    <span
+                      className="font-mono [overflow-wrap:anywhere]"
+                      style={{ paddingLeft: `${row.depth * 1.25}rem` }}
+                    >
+                      {row.name}
+                    </span>
                   </Table.RowHeaderCell>
-                  <Table.Cell>{row.schema.type ?? 'any'}</Table.Cell>
                   <Table.Cell>
-                    {row.required
-                      ? 'required'
-                      : when
-                        ? `required when ${when.input} is ${when.mapped ? 'mapped' : 'not mapped'}`
-                        : ''}
+                    <span className="flex flex-wrap items-center gap-1">
+                      <Badge color="gray" variant="soft" size="1">
+                        {row.schema.type ?? 'any'}
+                      </Badge>
+                      {needed !== null && (
+                        <Badge color="indigo" variant="soft" size="1">
+                          {needed}
+                        </Badge>
+                      )}
+                    </span>
                   </Table.Cell>
-                  <Table.Cell>{row.schema.default === undefined ? '' : showJson(row.schema.default)}</Table.Cell>
-                  <Table.Cell>{row.schema.prefill === undefined ? '' : showJson(row.schema.prefill)}</Table.Cell>
-                  <Table.Cell>{constraintsOf(row.schema).join('; ')}</Table.Cell>
-                  <Table.Cell>{row.schema.description ?? ''}</Table.Cell>
+                  <Table.Cell>
+                    <span className="flex flex-col gap-1">
+                      {row.schema.description !== undefined && <Text size="2">{row.schema.description}</Text>}
+                      {constraints.length > 0 && (
+                        <span className="flex flex-wrap gap-1">
+                          {constraints.map((c) => (
+                            <Badge key={c} color="gray" variant="outline" size="1" className="h-auto whitespace-normal">
+                              {c}
+                            </Badge>
+                          ))}
+                        </span>
+                      )}
+                      {row.schema.default !== undefined && (
+                        <Text size="1" color="gray">
+                          default <Code variant="ghost">{showJson(row.schema.default)}</Code>
+                        </Text>
+                      )}
+                      {row.schema.prefill !== undefined && (
+                        <Text size="1" color="gray">
+                          prefill <Code variant="ghost">{showJson(row.schema.prefill)}</Code>
+                        </Text>
+                      )}
+                    </span>
+                  </Table.Cell>
                 </Table.Row>
               )
             })}
@@ -145,9 +178,19 @@ function Details({ entry }: { entry: CatalogueEntry }) {
 }
 
 /** Every plugin the workspace knows, where its descriptor came from, and the task types that have none. */
-export function PluginCatalogue({ workspace, onReload }: { workspace: Workspace; onReload: () => Promise<void> }) {
+export function PluginCatalogue({
+  workspace,
+  onReload,
+  onOpenStep,
+}: {
+  workspace: Workspace
+  onReload: () => Promise<void>
+  /** Opens a step template's editor; without it a step id in the "no descriptor" list is plain text. */
+  onOpenStep?: (ref: ArtifactRef) => void
+}) {
   const [selected, setSelected] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [loadedAt, setLoadedAt] = useState(() => new Date())
   const [error, setError] = useState<string | null>(null)
   const { entries, problems } = workspace.plugins
   const usage = pluginUsage(workspace)
@@ -158,6 +201,7 @@ export function PluginCatalogue({ workspace, onReload }: { workspace: Workspace;
     setError(null)
     try {
       await onReload()
+      setLoadedAt(new Date())
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -167,9 +211,12 @@ export function PluginCatalogue({ workspace, onReload }: { workspace: Workspace;
 
   return (
     <Flex direction="column" gap="4">
-      <Flex>
+      <Flex align="center" justify="end" gap="3">
+        <Text size="1" color="gray">
+          {`Loaded at ${loadedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: false })}`}
+        </Text>
         <Button variant="soft" color="gray" loading={busy} onClick={() => void reload()}>
-          Reload descriptors
+          Reload plugins
         </Button>
       </Flex>
       {error && (
@@ -197,68 +244,104 @@ export function PluginCatalogue({ workspace, onReload }: { workspace: Workspace;
         </Flex>
       )}
 
-      <ul
-        aria-label="Plugins"
-        className="m-0 flex list-none flex-col rounded-(--radius-3) border border-(--gray-a5) p-0"
-      >
-        {entries.map((entry) => {
-          const { taskType, title, mode } = entry.descriptor
-          const count = usage.steps.get(taskType)?.length ?? 0
-          const pressed = selected === taskType
-          return (
-            <li key={taskType} className="flex flex-col gap-1 border-t border-(--gray-a4) px-4 py-2.5 first:border-t-0">
-              <Flex align="center" gap="2" wrap="wrap">
-                <button
-                  type="button"
-                  aria-pressed={pressed}
-                  onClick={() => setSelected(pressed ? null : taskType)}
-                  className="cursor-pointer rounded-(--radius-2) border-0 bg-transparent px-1 py-0.5 text-left font-medium hover:bg-(--accent-a3)"
-                >
-                  {title}
-                </button>
-                <Code variant="ghost" size="2">
-                  {taskType}
-                </Code>
-                <Badge color="gray" variant="soft" size="1">
-                  {mode ?? 'unknown'}
-                </Badge>
-                <Badge color={entry.origin.kind === 'builtin' ? 'gray' : 'indigo'} variant="soft" size="1">
-                  {originText(entry)}
-                </Badge>
-              </Flex>
-              <Flex gap="3" wrap="wrap">
-                <Text size="1" color="gray">
-                  {entry.origin.path}
-                </Text>
-                <Text size="1" color="gray">
-                  {plural(count, 'step template')}
-                </Text>
-                {entry.warnings.length > 0 && (
-                  <Text size="1" color="amber">
-                    {plural(entry.warnings.length, 'warning')}
+      <div className="grid items-start gap-4 md:grid-cols-[minmax(260px,1fr)_minmax(0,2fr)]">
+        <ul
+          aria-label="Plugins"
+          className="m-0 flex list-none flex-col rounded-(--radius-3) border border-(--gray-a5) p-0"
+        >
+          {entries.map((entry) => {
+            const { taskType, title, mode } = entry.descriptor
+            const count = usage.steps.get(taskType)?.length ?? 0
+            const pressed = selected === taskType
+            return (
+              <li
+                key={taskType}
+                className="flex flex-col gap-1 border-t border-(--gray-a4) px-4 py-2.5 first:border-t-0"
+              >
+                <Flex align="center" gap="2" wrap="wrap">
+                  <button
+                    type="button"
+                    aria-pressed={pressed}
+                    onClick={() => setSelected(pressed ? null : taskType)}
+                    className="cursor-pointer rounded-(--radius-2) border-0 bg-transparent px-1 py-0.5 text-left font-medium hover:bg-(--accent-a3)"
+                  >
+                    {title}
+                  </button>
+                  <Code variant="ghost" size="2">
+                    {taskType}
+                  </Code>
+                  <Badge color="gray" variant="soft" size="1">
+                    {mode ?? 'unknown'}
+                  </Badge>
+                  <Badge color={entry.origin.kind === 'builtin' ? 'gray' : 'indigo'} variant="soft" size="1">
+                    {originText(entry)}
+                  </Badge>
+                </Flex>
+                <Flex gap="3" wrap="wrap">
+                  <PathText path={entry.origin.path} />
+                  <Text size="1" color="gray">
+                    {plural(count, 'step template')}
                   </Text>
-                )}
-              </Flex>
-            </li>
-          )
-        })}
-      </ul>
+                  {entry.warnings.length > 0 && (
+                    <Text size="1" color="amber">
+                      {plural(entry.warnings.length, 'warning')}
+                    </Text>
+                  )}
+                </Flex>
+              </li>
+            )
+          })}
+        </ul>
 
-      {chosen && <Details entry={chosen} />}
+        {chosen ? (
+          <Details entry={chosen} />
+        ) : (
+          <Text size="2" color="gray">
+            Choose a plugin to see its fields.
+          </Text>
+        )}
+      </div>
 
       {usage.undescribed.length > 0 && (
-        <Flex direction="column" gap="1">
-          <Heading as="h3" size="2">
-            Task types without a descriptor
-          </Heading>
-          <ul aria-label="Task types without a descriptor" className="m-0 list-none p-0 text-sm">
-            {usage.undescribed.map(({ taskType, steps }) => (
-              <li key={taskType}>
-                <Code variant="ghost">{taskType}</Code>: {steps.map((s) => s.id).join(', ')}
-              </li>
-            ))}
-          </ul>
-        </Flex>
+        <Callout.Root color="amber" size="1">
+          <Callout.Icon>
+            <InfoCircledIcon />
+          </Callout.Icon>
+          <Callout.Text>
+            <span className="flex flex-col gap-1">
+              <Text weight="medium">Task types without a descriptor</Text>
+              <Text size="1">
+                TNSW runs these steps, but the studio can’t check their properties until a descriptor is added to the
+                workspace’s plugins folder.
+              </Text>
+              <ul aria-label="Task types without a descriptor" className="m-0 list-none p-0 text-sm">
+                {usage.undescribed.map(({ taskType, steps }) => (
+                  <li key={taskType}>
+                    <Code variant="ghost">{taskType}</Code>:{' '}
+                    {steps.map((step, i) => (
+                      <span key={`${step.bundle}\0${step.id}\0${step.version}`}>
+                        {i > 0 && ', '}
+                        {onOpenStep === undefined ? (
+                          step.id
+                        ) : (
+                          <Link asChild>
+                            <button
+                              type="button"
+                              onClick={() => onOpenStep(step)}
+                              className="cursor-pointer border-0 bg-transparent p-0"
+                            >
+                              {step.id}
+                            </button>
+                          </Link>
+                        )}
+                      </span>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            </span>
+          </Callout.Text>
+        </Callout.Root>
       )}
     </Flex>
   )

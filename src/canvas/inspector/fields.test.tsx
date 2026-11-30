@@ -183,7 +183,7 @@ describe('MappingTable', () => {
     expect(
       within(rows[1])
         .getAllByRole('cell')
-        .map((c) => c.textContent),
+        .map((c) => c.querySelector('input')?.value ?? c.textContent),
     ).toEqual(['a', 'x'])
   })
 

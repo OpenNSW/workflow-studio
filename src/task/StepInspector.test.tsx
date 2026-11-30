@@ -32,7 +32,7 @@ describe('StepInspector', () => {
     expect(text).toContain('suspends')
     expect(text).toContain('out')
     const field = within(panel).getByText('user_jsonforms_id').closest('li')
-    expect(field?.textContent).toContain('resolved as a generic_template at b/form.json')
+    expect(field?.textContent).toMatch(/resolved\s*·\s*generic_template\s*·\s*b\/form\.json/)
     expect(field?.textContent).toContain('optional')
     expect(text).toContain('Not described by the plugin')
     expect(text).toContain('stray')

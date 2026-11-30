@@ -46,7 +46,7 @@ describe('ReferenceLink', () => {
         />
       </Theme>,
     )
-    expect(document.body.textContent).toContain('resolved as a task_template at b/tt.json')
+    expect(document.body.textContent).toMatch(/resolved\s*·\s*task_template\s*·\s*b\/tt\.json/)
     await userEvent.setup().click(screen.getByRole('button', { name: 'Open task' }))
     expect(onOpen).toHaveBeenCalledWith({ screen: 'task', bundle: 'b', templateId: 'tt', kinds: ['task_template'] })
   })
@@ -124,9 +124,8 @@ describe('ReferenceLink', () => {
         />
       </Theme>,
     )
-    expect(document.body.textContent).toContain(
-      `task_template at b/tt.json failed to load: ${broken.loadError?.message}`,
-    )
+    expect(document.body.textContent).toContain('failed to load')
+    expect(document.body.textContent).not.toContain(broken.loadError?.message ?? '?')
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 })

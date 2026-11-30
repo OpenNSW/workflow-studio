@@ -162,7 +162,7 @@ describe('WorkspaceScreen', () => {
     )
     await user.click(screen.getByRole('button', { name: 'Open workspace' }))
     await waitFor(() => expect(onOpenedChange).toHaveBeenCalledWith(result))
-    expect(screen.queryByText('/home/me/ws')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Switch workspace' })).not.toBeInTheDocument()
 
     rerender(<WorkspaceScreen client={client} opened={result} onOpenedChange={onOpenedChange} />)
     expect(screen.getByText('/home/me/ws')).toBeInTheDocument()
@@ -199,7 +199,7 @@ describe('WorkspaceScreen', () => {
         properties: { type: 'object', properties: {} },
       }),
     )
-    await user.click(screen.getByRole('button', { name: 'Reload descriptors' }))
+    await user.click(screen.getByRole('button', { name: 'Reload plugins' }))
     await waitFor(() => expect(onOpenedChange).toHaveBeenCalled())
     const next = onOpenedChange.mock.calls[0][0] as OpenedWorkspace
     expect(next.workspace.plugins.entries.some((e) => e.descriptor.taskType === 'NEW_ONE')).toBe(true)
@@ -228,7 +228,7 @@ describe('WorkspaceScreen', () => {
         <WorkspaceScreen client={fakeClient()} opened={start} onOpenedChange={onOpenedChange} />,
       )
       await user.click(screen.getByRole('tab', { name: 'Plugins' }))
-      await user.click(screen.getByRole('button', { name: 'Reload descriptors' }))
+      await user.click(screen.getByRole('button', { name: 'Reload plugins' }))
       const saved: OpenedWorkspace = { ...start, workspace: { ...start.workspace, bundles: [] } }
       rerender(<WorkspaceScreen client={fakeClient()} opened={saved} onOpenedChange={onOpenedChange} />)
       release()
@@ -248,7 +248,7 @@ describe('WorkspaceScreen', () => {
         <WorkspaceScreen client={fakeClient()} opened={start} onOpenedChange={onOpenedChange} />,
       )
       await user.click(screen.getByRole('tab', { name: 'Plugins' }))
-      await user.click(screen.getByRole('button', { name: 'Reload descriptors' }))
+      await user.click(screen.getByRole('button', { name: 'Reload plugins' }))
       rerender(<WorkspaceScreen client={fakeClient()} opened={null} onOpenedChange={onOpenedChange} />)
       release()
       await new Promise((r) => setTimeout(r, 20))
@@ -265,7 +265,7 @@ describe('WorkspaceScreen', () => {
         <WorkspaceScreen client={fakeClient()} opened={start} onOpenedChange={onOpenedChange} />,
       )
       await user.click(screen.getByRole('tab', { name: 'Plugins' }))
-      await user.click(screen.getByRole('button', { name: 'Reload descriptors' }))
+      await user.click(screen.getByRole('button', { name: 'Reload plugins' }))
       const other: OpenedWorkspace = { ...start, store: base.store }
       rerender(<WorkspaceScreen client={fakeClient()} opened={other} onOpenedChange={onOpenedChange} />)
       release()

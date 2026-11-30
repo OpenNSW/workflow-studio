@@ -9,7 +9,7 @@ import type { OpenedWorkspace, StudioClient } from '@/client/studioClient'
 import type { MemoryStore } from '@/domain/memoryStore'
 import { openWorkspace } from '@/domain/workspace'
 import { parseStudioUrl } from '@/app/studioUrl'
-import { loadFixture, node, waitForNodes } from '@/test/acceptance/canvasApp'
+import { loadFixture, node, waitForNodes, workflowButton } from '@/test/acceptance/canvasApp'
 
 const MACRO = 'npqs_visual_sample_draw'
 const VIEW_HASH = `#/b=npqs;w=${MACRO}`
@@ -84,7 +84,7 @@ describe('writing the address', () => {
     await screen.findByText('npqs')
     await waitFor(() => expect(parseStudioUrl(window.location).workspace).toBe('/ws'))
     const before = window.history.length
-    await user.click(await screen.findByRole('button', { name: MACRO }))
+    await user.click(await waitFor(() => workflowButton(MACRO)))
     await screen.findByRole('region', { name: 'Workflow canvas' })
     expect(window.history.length).toBe(before + 1)
     expect(parseStudioUrl(window.location).entries.map((e) => e.id)).toEqual([MACRO])

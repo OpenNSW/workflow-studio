@@ -3,16 +3,15 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryStore, type MemoryStore } from '@/domain/memoryStore'
 import type { Change, ChangeResult } from '@/domain/storage'
 import {
-  breadcrumb,
   centreOf,
   loadFixture,
   node,
   openWorkflow,
   renderOpenedApp,
-  textOf,
   waitForNodes,
+  workflowButton,
 } from '@/test/acceptance/canvasApp'
-import { crumbButton, findTaskPanel } from '@/test/acceptance/drilldownApp'
+import { crumbButton, findTaskPanel, trail } from '@/test/acceptance/drilldownApp'
 import { fixtureFiles } from '@/test/acceptance/fixtureFiles'
 import { commitField, field, selectNode, showsDirty, toolbarButton } from '@/test/acceptance/editorApp'
 import { spyStore } from '@/test/acceptance/spyStore'
@@ -73,7 +72,7 @@ describe('App while a save runs', () => {
         release()
         await Promise.resolve()
       })
-      expect(await screen.findByRole('button', { name: 'npqs_visual_sample_draw' })).toBeInTheDocument()
+      expect(await waitFor(() => workflowButton('npqs_visual_sample_draw'))).toBeInTheDocument()
       expect(JSON.parse(inner.files()['npqs/npqs_visual_sample_draw/workflow.json']) as { name: string }).toMatchObject(
         {
           name: 'Edited',
@@ -109,7 +108,7 @@ describe('App navigation asked for during a save', () => {
         await Promise.resolve()
       })
       await findTaskPanel()
-      expect(textOf(breadcrumb()).match(/review_application \(/g)).toHaveLength(1)
+      expect(trail().match(/review_application \(/g)).toHaveLength(1)
     },
     UI,
   )
@@ -147,7 +146,7 @@ describe('App leaving with unsaved edits', () => {
       await user.click(within(ask).getByRole('button', { name: 'Discard changes' }))
       await user.click(await screen.findByRole('button', { name: 'Switch workspace' }))
       await user.click(screen.getByRole('button', { name: 'Open workspace' }))
-      await user.click(await screen.findByRole('button', { name: 'npqs_visual_sample_draw' }))
+      await user.click(await waitFor(() => workflowButton('npqs_visual_sample_draw')))
       await waitForNodes(await screen.findByRole('region', { name: 'Workflow canvas' }), 'START start')
       expect(field('Workflow name').value).not.toBe('Edited')
       expect(showsDirty()).toBe(false)

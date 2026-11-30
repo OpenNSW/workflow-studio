@@ -61,7 +61,12 @@ export function JsonField({ label, pointer, value, onChange, onError }: JsonFiel
     latest.current = commit
     clearError.current = onError
   })
-  const pending = text !== textOf(value)
+  // The text is uncommitted when it doesn't parse to the value, however it is formatted.
+  const pending = (() => {
+    if (value === undefined) return text.trim() !== ''
+    const parsed = parseJson(text)
+    return !(parsed.ok && jsonEqual(parsed.value, value))
+  })()
   useEffect(() => {
     if (!pending || commitContext === null) return undefined
     commitContext.register(() => latest.current(), error !== null)

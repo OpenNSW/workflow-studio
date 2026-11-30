@@ -17,6 +17,7 @@ import { ProblemsButton } from '@/problems/ProblemsButton'
 import { ProblemsPanel } from '@/problems/ProblemsPanel'
 import { focusProblemField } from '@/problems/focusProblemField'
 import { useProblems } from '@/problems/useProblems'
+import { PathText } from '@/ui/PathText'
 import { RenderConfigEditor } from '@/templates/RenderConfigEditor'
 import { StepTemplateEditor } from '@/templates/StepTemplateEditor'
 import { TaskTemplateEditor, type EditorProps } from '@/templates/TaskTemplateEditor'
@@ -191,12 +192,10 @@ function Editing({
             <Text size="1" color="gray" weight="medium">
               {kind.label}
             </Text>
-            <Heading as="h2" size="4" className="break-all">
+            <Heading as="h2" size="4" className="[overflow-wrap:anywhere]">
               {artifact.ref.id}
             </Heading>
-            <Text size="1" color="gray" className="break-all">
-              {path}
-            </Text>
+            <PathText path={path} />
           </div>
           <Text role="status" size="2" color={draft.dirty ? 'amber' : 'gray'}>
             {status}

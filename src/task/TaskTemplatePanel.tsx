@@ -8,6 +8,7 @@ import { otherFields, plainValue } from '@/canvas/fieldValues'
 import { FieldList, OtherFields } from '@/canvas/inspectorParts'
 import { ArtifactNotices } from '@/task/ArtifactNotices'
 import { ReferenceLink } from '@/task/ReferenceLink'
+import { PathText } from '@/ui/PathText'
 
 export interface TaskTemplatePanelProps {
   workspace: Workspace
@@ -22,7 +23,7 @@ const MODELLED = ['id', 'type', 'claimable', 'read', 'workflow_id', 'render_conf
 
 function Value({ value }: { value: unknown }) {
   return (
-    <Code variant="ghost" className="break-all">
+    <Code variant="ghost" className="[overflow-wrap:anywhere]">
       {plainValue(value)}
     </Code>
   )
@@ -62,12 +63,10 @@ export function TaskTemplatePanel({ workspace, index, template, onEdit }: TaskTe
         <Text size="1" color="gray" weight="medium">
           Task template
         </Text>
-        <Heading as="h2" size="4" className="break-all">
+        <Heading as="h2" size="4" className="[overflow-wrap:anywhere]">
           {template.ref.id}
         </Heading>
-        <Text size="1" color="gray" className="break-all">
-          {template.path}
-        </Text>
+        <PathText path={template.path} copy />
       </div>
       <ArtifactNotices artifact={template} />
       {onEdit && (
@@ -79,21 +78,27 @@ export function TaskTemplatePanel({ workspace, index, template, onEdit }: TaskTe
       )}
       <FieldList
         rows={[
-          { label: 'id', value: <Value value={value.id} /> },
+          { label: 'ID', hint: 'id', value: <Value value={value.id} /> },
           {
-            label: 'type',
+            label: 'Type',
+            hint: 'type',
             value: value.type === undefined ? <Text color="gray">not set</Text> : <Value value={value.type} />,
           },
           {
-            label: 'claimable',
+            label: 'Claimable',
+            hint: 'claimable',
             value:
               value.claimable === undefined ? <Text color="gray">not set</Text> : <Value value={value.claimable} />,
           },
           ...(read === null || read.roles === undefined
             ? []
-            : [{ label: 'roles', value: <Roles roles={read.roles} /> }]),
-          { label: 'workflow_id', value: link('/workflow_id', value.workflow_id) },
-          { label: 'render_config_id', value: link('/render_config_id', value.render_config_id) },
+            : [{ label: 'Roles', hint: 'read.roles', value: <Roles roles={read.roles} /> }]),
+          { label: 'Workflow', hint: 'workflow_id', value: link('/workflow_id', value.workflow_id) },
+          {
+            label: 'Render config',
+            hint: 'render_config_id',
+            value: link('/render_config_id', value.render_config_id),
+          },
         ]}
       />
       <OtherFields fields={rest} />

@@ -27,7 +27,7 @@ describe('RenderConfigSummary', () => {
     expect(panel.textContent).toContain('Render')
     const section = within(panel).getByRole('listitem', { name: 'main' })
     expect(section.textContent).toContain('FORM')
-    expect(section.textContent).toContain('resolved as a generic_template at b/form.json')
+    expect(section.textContent).toMatch(/resolved\s*·\s*generic_template\s*·\s*b\/form\.json/)
     expect(section.textContent).toContain('no handles')
   })
 

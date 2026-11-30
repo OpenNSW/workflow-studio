@@ -113,10 +113,22 @@ export function tabAfterSelection(view: CanvasView, next: CanvasSelection): Pane
   return view.screen === 'task' ? 'task' : 'selection'
 }
 
-/** A breadcrumb: `depth` is the stack depth it goes back to, or null for a plain label. */
+/**
+ * A breadcrumb: `depth` is the stack depth it goes back to, or null for a plain label. `title` and `kind` are set only
+ * when the trail was built with `CrumbTitles`: `title` is what to show for `label`, and a `bundle` crumb with no depth is
+ * a badge.
+ */
 export interface TrailCrumb {
   label: string
   depth: number | null
+  title?: string
+  kind?: 'bundle' | 'node' | 'view'
+}
+
+/** The names the trail shows for ids; null for one that isn't known, which keeps its id. */
+export interface CrumbTitles {
+  workflow(ref: ArtifactRef): string | null
+  node(origin: ViewOrigin): string | null
 }
 
 function bundleOf(view: ArtifactView): string {
@@ -145,22 +157,66 @@ function labelOf(view: ArtifactView): string {
 
 /**
  * The crumbs for a stack: the first view's bundle, which goes back to the workspace screen; then for each view the node
- * it was opened from (a workflow only), a label when the bundle changes, and the view itself.
+ * it was opened from (a workflow only), a label when the bundle changes, and the view itself. With `titles`, each crumb
+ * also has a `kind` and the `title` to show: a workflow's name, a node's title, a bundle's name; a task view opened from a
+ * node is titled by that node, else by its template id. An unknown name leaves the id.
  */
-export function breadcrumbTrail(stack: StudioView[]): TrailCrumb[] {
+export function breadcrumbTrail(stack: StudioView[], titles?: CrumbTitles): TrailCrumb[] {
   const first = stack[1]
   if (first === undefined || first.screen === 'workspace') return []
-  const crumbs: TrailCrumb[] = [{ label: bundleOf(first), depth: 0 }]
+  const crumb = (
+    label: string,
+    depth: number | null,
+    kind: NonNullable<TrailCrumb['kind']>,
+    title: string | null,
+  ): TrailCrumb => (titles === undefined ? { label, depth } : { label, depth, kind, title: title ?? label })
+  const crumbs: TrailCrumb[] = [crumb(bundleOf(first), 0, 'bundle', bundleOf(first))]
   let previous: string | null = null
   stack.forEach((view, depth) => {
     if (view.screen === 'workspace') return
     const bundle = bundleOf(view)
     if (view.screen === 'workflow' && view.from !== undefined) {
-      crumbs.push({ label: view.from.nodeId, depth: depth - 1 })
+      crumbs.push(crumb(view.from.nodeId, depth - 1, 'node', titles?.node(view.from) ?? null))
     }
-    if (previous !== null && bundle !== previous) crumbs.push({ label: bundle, depth: null })
-    crumbs.push({ label: labelOf(view), depth })
+    if (previous !== null && bundle !== previous) crumbs.push(crumb(bundle, null, 'bundle', bundle))
+    crumbs.push(crumb(labelOf(view), depth, 'view', viewTitle(view, titles)))
     previous = bundle
   })
   return crumbs
+}
+
+function viewTitle(view: ArtifactView, titles: CrumbTitles | undefined): string | null {
+  if (titles === undefined) return null
+  switch (view.screen) {
+    case 'workflow':
+      return titles.workflow(view.ref)
+    case 'task':
+      return view.from === undefined ? view.templateId : (titles.node(view.from) ?? view.templateId)
+    case 'template':
+      return null
+    default:
+      return assertNever(view)
+  }
+}
+
+/**
+ * Where the stack first leaves the bundle it was opened in: the bundle the view is in, the bundle and node it was
+ * opened from, and the depth of the view that holds that node. Null when no view crosses.
+ */
+export function crossingOf(
+  stack: StudioView[],
+): { bundle: string; fromBundle: string; origin: ViewOrigin; originDepth: number } | null {
+  for (let depth = 1; depth < stack.length; depth++) {
+    const view = stack[depth]
+    if (view.screen !== 'workflow' || view.from === undefined) continue
+    if (view.ref.bundle !== view.from.workflow.bundle) {
+      return {
+        bundle: view.ref.bundle,
+        fromBundle: view.from.workflow.bundle,
+        origin: view.from,
+        originDepth: depth - 1,
+      }
+    }
+  }
+  return null
 }

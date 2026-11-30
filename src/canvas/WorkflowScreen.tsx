@@ -1,10 +1,11 @@
-import { Heading, Text } from '@radix-ui/themes'
+import { Button, Text } from '@radix-ui/themes'
 import type { OpenedWorkspace } from '@/client/studioClient'
 import type { OpenTarget } from '@/domain/drilldown'
 import { findArtifact, type Workspace } from '@/domain/workspace'
 import { WorkflowView } from '@/canvas/WorkflowView'
 import type { CanvasSelection } from '@/canvas/graph/selection'
 import { TaskView } from '@/task/TaskView'
+import { AppHeader } from '@/ui/AppHeader'
 import { TemplateView } from '@/templates/TemplateView'
 import { Breadcrumbs, type Crumb } from '@/workspace/Breadcrumbs'
 import type { PanelTabId } from '@/ui/SidePanel'
@@ -14,6 +15,8 @@ export interface WorkflowScreenProps {
   opened: OpenedWorkspace
   view: ArtifactView
   crumbs: Crumb[]
+  /** Set when the view is in another bundle than the one the trail started in: the note to show and the way back. */
+  crossing?: { text: string; backLabel: string; onBack: () => void } | null
   /** Moves focus into the canvas when the view first shows. */
   autoFocus?: boolean
   onOpen: (t: OpenTarget, from: ViewOrigin | null) => void
@@ -28,6 +31,7 @@ export function WorkflowScreen({
   opened,
   view,
   crumbs,
+  crossing = null,
   autoFocus,
   onOpen,
   onSelectionChange,
@@ -89,12 +93,21 @@ export function WorkflowScreen({
   }
   return (
     <div className="flex h-screen flex-col">
-      <header className="flex items-center gap-6 border-b border-(--gray-a5) bg-(--color-panel-solid) px-5 py-2.5">
-        <Heading size="3" className="shrink-0 whitespace-nowrap">
-          Workflow Studio
-        </Heading>
+      <AppHeader>
         <Breadcrumbs crumbs={crumbs} />
-      </header>
+      </AppHeader>
+      {crossing !== null && (
+        <div
+          role="note"
+          aria-label="Agency side"
+          className="flex items-center justify-between gap-3 border-b border-l-4 border-b-(--gray-a5) border-l-(--accent-9) bg-(--gray-a2) px-5 py-2"
+        >
+          <Text size="2">{crossing.text}</Text>
+          <Button size="1" variant="soft" onClick={crossing.onBack}>
+            {crossing.backLabel}
+          </Button>
+        </div>
+      )}
       <main className="min-h-0 flex-1">{body}</main>
     </div>
   )

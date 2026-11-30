@@ -1,6 +1,7 @@
-import { Button, Code, Text } from '@radix-ui/themes'
+import { Button, Code } from '@radix-ui/themes'
 import { taskTarget, type OpenTarget } from '@/domain/drilldown'
 import type { Reference } from '@/domain/references'
+import { PathText } from '@/ui/PathText'
 import { findArtifact, type Workspace } from '@/domain/workspace'
 
 export interface UsedByRowProps {
@@ -16,14 +17,10 @@ export function UsedByRow({ workspace, reference, onOpen }: UsedByRowProps) {
   const template = findArtifact(workspace, from)
   return (
     <span className="flex flex-col items-start gap-1">
-      <Code variant="ghost" className="break-all">
+      <Code variant="ghost" className="[overflow-wrap:anywhere]">
         {from.id}
       </Code>
-      {template && (
-        <Text size="1" color="gray" className="break-all">
-          {template.path}
-        </Text>
-      )}
+      {template && <PathText path={template.path} />}
       {onOpen && (
         <Button
           size="1"

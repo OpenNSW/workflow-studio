@@ -64,6 +64,10 @@ function Harness({ ws, reveal }: { ws: Workspace; reveal?: RevealRequest }) {
   )
 }
 
+/** The row button of the workflow with this id; null when it isn't rendered. */
+const rowButton = (id: string): HTMLElement | null =>
+  screen.queryAllByRole('button').find((b) => b.dataset.artifactId === id) ?? null
+
 describe('BundleList macro folders', () => {
   it('groups macro workflows by folder, and keeps task workflows behind a button', async () => {
     render(<Harness ws={await workspace()} />)
@@ -74,10 +78,10 @@ describe('BundleList macro folders', () => {
     const tasks = screen.getByRole('button', { name: 'Show task workflows' })
     expect(tasks).toHaveTextContent('Show task workflows')
     expect(tasks).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('button', { name: 't1' })).toBeNull()
+    expect(rowButton('t1')).toBeNull()
     await userEvent.setup().click(tasks)
     expect(tasks).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('button', { name: 't1' })).toBeVisible()
+    expect(rowButton('t1')).toBeVisible()
   })
 
   it('filters by id, name and folder, opens the task group and says when nothing matches', async () => {
@@ -85,9 +89,9 @@ describe('BundleList macro folders', () => {
     const user = userEvent.setup()
     await user.type(screen.getByLabelText('query'), 'beta')
     expect(screen.getByRole('button', { name: 'Show task workflows' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'm3' })).toBeVisible()
-    expect(screen.queryByRole('button', { name: 'm1' })).toBeNull()
-    expect(screen.getByRole('button', { name: 't1' })).toBeVisible()
+    expect(rowButton('m3')).toBeVisible()
+    expect(rowButton('m1')).toBeNull()
+    expect(rowButton('t1')).toBeVisible()
     await user.clear(screen.getByLabelText('query'))
     await user.type(screen.getByLabelText('query'), 'no such thing')
     expect(screen.getAllByText('No workflow matches “no such thing”.')).toHaveLength(2)

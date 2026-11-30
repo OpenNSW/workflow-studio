@@ -1,0 +1,56 @@
+import { describe, expect, it, vi } from 'vitest'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Theme } from '@radix-ui/themes'
+import { AppHeader } from '@/ui/AppHeader'
+import { AppChromeContext, type AppChrome } from '@/ui/appChrome'
+
+function show(chrome: Partial<AppChrome> = {}, children?: string) {
+  const value: AppChrome = { theme: 'system', onThemeChange: vi.fn(), onHome: null, ...chrome }
+  render(
+    <Theme>
+      <AppChromeContext.Provider value={value}>
+        <AppHeader>{children}</AppHeader>
+      </AppChromeContext.Provider>
+    </Theme>,
+  )
+  return value
+}
+
+describe('AppHeader', () => {
+  it('is the banner, with the title as a plain heading when there is nowhere home to go', () => {
+    show({}, 'crumbs')
+    const banner = screen.getByRole('banner')
+    expect(within(banner).getByRole('heading', { name: 'Workflow Studio' })).toBeInTheDocument()
+    expect(within(banner).queryByRole('link')).toBeNull()
+    expect(banner).toHaveTextContent('crumbs')
+  })
+
+  it('makes the title a link home that calls onHome instead of following the address', async () => {
+    const onHome = vi.fn()
+    show({ onHome })
+    const link = screen.getByRole('link', { name: 'Workflow Studio' })
+    expect(link).toHaveAttribute('href', '#/')
+    await userEvent.setup().click(link)
+    expect(onHome).toHaveBeenCalledOnce()
+  })
+
+  it('offers Light, Dark and System as a radiogroup with the current one checked', async () => {
+    const value = show({ theme: 'dark' })
+    const group = screen.getByRole('radiogroup', { name: 'Theme' })
+    expect(within(group).getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true')
+    expect(within(group).getByRole('radio', { name: 'Light' })).toHaveAttribute('aria-checked', 'false')
+    await userEvent.setup().click(within(group).getByRole('radio', { name: 'Light' }))
+    expect(value.onThemeChange).toHaveBeenCalledWith('light')
+  })
+
+  it('moves the choice with the arrow keys, wrapping around', async () => {
+    const value = show({ theme: 'system' })
+    const user = userEvent.setup()
+    screen.getByRole('radio', { name: 'System' }).focus()
+    await user.keyboard('{ArrowRight}')
+    expect(value.onThemeChange).toHaveBeenLastCalledWith('light')
+    await user.keyboard('{ArrowLeft}')
+    expect(value.onThemeChange).toHaveBeenLastCalledWith('dark')
+  })
+})

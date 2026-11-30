@@ -20,7 +20,7 @@ export interface EditRefusal {
     | 'no_such_element'
     | 'locked'
     | 'invalid_value'
-    | 'invalid_layout'
+    | 'regions_read_only'
   message: string
   field:
     | 'id'
@@ -382,11 +382,15 @@ export function moveNode(s: EditorState, index: number, centre: Centre): EditOut
 /**
  * Names the region that starts at the split gateway at `splitIndex`. A name equal to the region's default, after
  * trimming, removes the stored name; the entry's other members stay. Refuses a node that doesn't start a closed region,
- * and refuses with `invalid_layout` while the state's `regionsReadOnly` is set.
+ * and refuses with `regions_read_only` while the state's `regionsReadOnly` is set.
  */
 export function renameRegion(s: EditorState, splitIndex: number, name: string): EditOutcome {
   if (s.regionsReadOnly === true) {
-    return refuse('invalid_layout', 'region_name', 'Region names are read-only: the layout file’s regions isn’t a list')
+    return refuse(
+      'regions_read_only',
+      'region_name',
+      'Region names are read-only: the layout file’s regions isn’t a list',
+    )
   }
   const node = s.definition.nodes[splitIndex]
   const region = node === undefined ? undefined : findRegions(s.definition).find((r) => r.split === splitIndex)

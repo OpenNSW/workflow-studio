@@ -63,7 +63,7 @@ describe('BundleList', () => {
 
   it('expands the selected bundle and collapses the others', async () => {
     const { container } = render(<BundleList workspace={await twoBundles()} selectedBundle="beta" />)
-    const [alpha, beta] = Array.from(container.querySelectorAll('details'))
+    const [alpha, beta] = Array.from(container.querySelectorAll<HTMLDetailsElement>('details[data-bundle]'))
     expect(alpha.open).toBe(false)
     expect(beta.open).toBe(true)
   })
@@ -73,10 +73,12 @@ describe('BundleList', () => {
       'solo/manifest.json': manifest([]),
     })
     const first = render(<BundleList workspace={lone} />)
-    expect(first.container.querySelector('details')?.open).toBe(true)
+    expect(first.container.querySelector<HTMLDetailsElement>('details[data-bundle]')?.open).toBe(true)
     first.unmount()
     const many = render(<BundleList workspace={await twoBundles()} />)
-    expect(Array.from(many.container.querySelectorAll('details')).map((d) => d.open)).toEqual([false, false])
+    expect(
+      Array.from(many.container.querySelectorAll<HTMLDetailsElement>('details[data-bundle]')).map((d) => d.open),
+    ).toEqual([false, false])
   })
 
   it('says so when a bundle has no artifacts, and when there are no bundles', async () => {

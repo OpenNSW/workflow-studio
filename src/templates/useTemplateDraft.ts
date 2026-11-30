@@ -1,3 +1,4 @@
+import { unescapePointer } from '@/domain/json/pointer'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { TemplateDraftsContext } from '@/app/templateDrafts'
 import { checkModelValue } from '@/domain/artifacts/parse'
@@ -38,8 +39,6 @@ export function loadedValue(artifact: Artifact): JsonValue {
 }
 
 type DraftState = { draft: JsonValue; jsonErrors: ReadonlyMap<string, JsonParseError> }
-
-const unescape = (segment: string): string => segment.replace(/~1/g, '/').replace(/~0/g, '~')
 
 /**
  * The errors whose field still exists in `draft`: the container an error's pointer sits in is present. A field that

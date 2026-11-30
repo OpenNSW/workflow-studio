@@ -6,7 +6,6 @@ import {
   type RegionMeta,
   type WorkflowEditorMeta,
 } from '@/domain/editorMeta'
-import { isJsonObject } from '@/domain/artifacts/parse'
 import { StudioError } from '@/domain/storage'
 import { findArtifact, prepareArtifactSave } from '@/domain/workspace'
 import { layoutPartNeeded, type EditorState, type SavedBaseline } from '@/domain/workflowEdit/state'
@@ -35,7 +34,8 @@ export function CONFLICT_MESSAGE(path: string): string {
 /**
  * The region entries to write, from the editor state: an entry for each split that has a name or other members. The
  * other members come from `present.regionExtras`; a state that doesn't carry them takes the ones `meta` holds for a split
- * that is still named. A name or member that isn't in the state isn't written, so a reset name stays gone.
+ * that is still named. A name or member that isn't in the state isn't written, so a reset name stays gone. Entries `meta`
+ * holds as unmodelled, such as a repeat of a split, stay as they were.
  */
 function regionsToWrite(meta: WorkflowEditorMeta, present: EditorState): Map<string, RegionMeta> {
   const regions = new Map<string, RegionMeta>()
@@ -54,7 +54,7 @@ function regionsToWrite(meta: WorkflowEditorMeta, present: EditorState): Map<str
 
 /**
  * The steps that save an edit: the workflow, then its layout when a node moved, a region was named or the structure changed.
- * With a read-only `regions` the layout step throws `invalid_layout` if the state holds names, rather than drop them. The workflow
+ * With a read-only `regions` the layout step throws `regions_read_only` if the state holds names, rather than drop them. The workflow
  * step refuses with `conflict`, before any store call, when the workspace's source etag differs from `baseEtag`.
  * Throws `layout_unreadable` when the layout step is needed but the layout file couldn't be read.
  */
@@ -80,18 +80,12 @@ export function workflowSaveSteps(input: WorkflowSaveInput): PrepareStep[] {
     if (meta.regionsReadOnly) {
       if ((present.regionNames?.size ?? 0) > 0) {
         throw new StudioError(
-          'invalid_layout',
+          'regions_read_only',
           'The layout file’s regions isn’t a list, so region names can’t be saved; the names would be lost',
         )
       }
     } else {
       next.regions = regionsToWrite(meta, present)
-      // An entry the file holds twice for one split is written once.
-      const written = new Set(next.regions.keys())
-      const rest = (meta.unmodelledRegions ?? []).filter(
-        (entry) => !(isJsonObject(entry) && typeof entry.split === 'string' && written.has(entry.split)),
-      )
-      if (rest.length > 0 || meta.unmodelledRegions !== undefined) next.unmodelledRegions = rest
     }
     steps.push((ws) =>
       prepareEditorMetaSave(ws, ref, next, layoutSource, { overwriteInvalid: input.overwriteInvalidLayout }),

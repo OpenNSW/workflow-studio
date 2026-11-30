@@ -64,7 +64,7 @@ export type GhostFlowNode = Node<GhostNodeData, 'ghost'>
 export type WorkflowFlowEdge = Edge<WorkflowEdgeData, 'workflow'>
 
 /** The colour of an edge's arrowhead. */
-export const EDGE_COLOR = '#8b8d98'
+export const EDGE_COLOR = 'var(--gray-9)'
 
 /** The colour of a dangling edge's arrowhead; the line itself uses the error token. */
 export const ERROR_COLOR = 'var(--red-9)'
@@ -72,14 +72,17 @@ export const ERROR_COLOR = 'var(--red-9)'
 /** How bright a node or edge off the selected paths is drawn. */
 export const DIMMED_OPACITY = 0.3
 
+/** A node's muted second line: a TASK's own id, which tells nodes with the same title apart; a gateway's type; else the template it names. */
 function nodeDetail(
   kind: NodeKind,
   type: string,
   gatewayType: string | null,
   templateId: string | null,
+  id: string,
 ): string | null {
   if (kind === 'unknown') return `unknown type ${type || '(none)'}`
   if (kind === 'GATEWAY') return gatewayType
+  if (kind === 'TASK') return id === '' ? templateId : id
   return templateId
 }
 
@@ -156,7 +159,7 @@ export function toFlowNodes(
       data: {
         kind: n.kind,
         label: titles?.get(n.index) ?? n.label,
-        detail: nodeDetail(n.kind, n.type, n.gatewayType, n.taskTemplateId),
+        detail: nodeDetail(n.kind, n.type, n.gatewayType, n.taskTemplateId, n.id),
         marker,
       },
       domAttributes: attributes,

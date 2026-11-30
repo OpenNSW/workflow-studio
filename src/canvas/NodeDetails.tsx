@@ -263,7 +263,7 @@ export function NodeDetails({
               rows={Object.keys(block).map((field) => ({
                 label: field,
                 value: (
-                  <Code variant="ghost" className="break-all">
+                  <Code variant="ghost" className="[overflow-wrap:anywhere]">
                     {plainValue(block[field])}
                   </Code>
                 ),

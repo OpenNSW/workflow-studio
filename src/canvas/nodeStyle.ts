@@ -24,8 +24,8 @@ export interface NodeKindStyle {
 }
 
 export const NODE_KIND_STYLE: Record<NodeKind, NodeKindStyle> = {
-  START: { color: 'green', shape: 'terminal', solid: true, caption: 'Start', icon: PlayIcon },
-  END: { color: 'gray', shape: 'terminal', solid: true, caption: 'End', icon: StopIcon },
+  START: { color: 'green', shape: 'terminal', solid: false, caption: 'Start', icon: PlayIcon },
+  END: { color: 'gray', shape: 'terminal', solid: false, caption: 'End', icon: StopIcon },
   TASK: { color: 'indigo', shape: 'card', solid: false, caption: 'Task', icon: CheckboxIcon },
   SPLIT_TASK: { color: 'violet', shape: 'stack', solid: false, caption: 'Split task', icon: LayersIcon },
   GATEWAY: { color: 'amber', shape: 'hexagon', solid: false, caption: 'Gateway', icon: ShuffleIcon },
@@ -42,21 +42,9 @@ export interface NodePalette {
   muted: string
 }
 
-/**
- * The colours of a node kind. A solid gray node is filled with the scale's darkest-in-light, lightest-in-dark step, so
- * its text takes the opposite end of the scale; the other solid colours keep one fixed fill with white text.
- */
+/** The colours of a node kind: a tinted fill, a stroke one step darker, and the scale's text steps. A solid kind has a full-strength fill with white text. */
 export function nodePalette(style: NodeKindStyle): NodePalette {
   const c = style.color
-  if (style.solid && c === 'gray') {
-    return {
-      fill: 'var(--gray-12)',
-      stroke: 'var(--gray-11)',
-      accent: 'var(--gray-9)',
-      text: 'var(--gray-1)',
-      muted: 'var(--gray-4)',
-    }
-  }
   return {
     fill: style.solid ? `var(--${c}-9)` : `var(--${c}-3)`,
     stroke: `var(--${c}-${style.solid ? 11 : 8})`,

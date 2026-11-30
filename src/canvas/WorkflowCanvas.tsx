@@ -14,7 +14,15 @@ import {
   type OnError,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { DimensionsIcon, EnterFullScreenIcon, MagnifyingGlassIcon, MinusIcon, PlusIcon } from '@radix-ui/react-icons'
+import {
+  DimensionsIcon,
+  EnterFullScreenIcon,
+  EyeNoneIcon,
+  EyeOpenIcon,
+  MagnifyingGlassIcon,
+  MinusIcon,
+  PlusIcon,
+} from '@radix-ui/react-icons'
 import { Button, useThemeContext } from '@radix-ui/themes'
 import {
   CANVAS_MIN_ZOOM,
@@ -32,6 +40,7 @@ import {
   displayKey,
   focusOrder,
   moveFocus,
+  spatialMove,
   reconcileShown,
   selectionKey,
   selectionOfKey,
@@ -81,8 +90,11 @@ export interface WorkflowCanvasProps {
   layout: WorkflowLayout
   selection: CanvasSelection
   onSelect: (s: CanvasSelection) => void
-  /** Called for Enter on the element that is already selected, and for a double-click on a node. */
-  onActivate?: (s: Chosen) => void
+  /**
+   * Called for Enter on the element that is already selected, and for a double-click on a node. Returns why nothing
+   * opened, which the canvas says in its status line, or null when something did.
+   */
+  onActivate?: (s: Chosen) => string | null
   /** Moves focus to the focusable node, or to the canvas, when it first shows. */
   autoFocus?: boolean
   /** Turns on dragging, connecting, the editing keys and palette drops. */
@@ -194,6 +206,9 @@ function Canvas({
   const transform = useStore((s) => s.transform)
   const [findOpen, setFindOpen] = useState(false)
   const [blocked, setBlocked] = useState(false)
+  // Why the last activation opened nothing; cleared by the next key or selection.
+  const [activateNote, setActivateNote] = useState<string | null>(null)
+  const [overviewHidden, setOverviewHidden] = useState(false)
   const centreOnPick = useRef<number | null>(null)
   const { appearance } = useThemeContext()
   const pageDark = usePageDark()
@@ -225,6 +240,7 @@ function Canvas({
     minY * transform[2] + transform[1] >= 0 &&
     maxX * transform[2] + transform[0] <= width &&
     maxY * transform[2] + transform[1] <= height
+  const minimapHeight = Math.round(Math.min(Math.max((180 * (maxY - minY)) / Math.max(maxX - minX, 1), 48), 140))
   const allCollapsed = regionCount > 0 && layout.regionBoxes.length >= regionCount
 
   // Focuses once per mount: the canvas first, then, once React Flow has taken the nodes, the node that holds the roving
@@ -321,6 +337,18 @@ function Canvas({
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  /** Pans `to` into view when it is near or past the canvas edge, at a readable zoom. */
+  function panTo(to: Chosen) {
+    const centre = centreOfElement(layout, to)
+    if (centre === null || width <= 0 || height <= 0) return
+    const view = getViewport()
+    const x = centre.x * view.zoom + view.x
+    const y = centre.y * view.zoom + view.y
+    if (x < PAN_MARGIN || y < PAN_MARGIN || x > width - PAN_MARGIN || y > height - PAN_MARGIN) {
+      void setCenter(centre.x, centre.y, { zoom: Math.max(view.zoom, READABLE_ZOOM), duration: 200 })
+    }
+  }
+
   function fitReadable() {
     const view = readableFitViewport(graph, layout, { width, height })
     if (view !== null) void setViewport(view, { duration: 200 })
@@ -380,16 +408,26 @@ function Canvas({
       return
     }
     const from = elementOf(event.target)
+    setActivateNote(null)
     switch (action) {
-      case 'next':
-      case 'previous':
+      case 'right':
+      case 'left':
+      case 'up':
+      case 'down':
+      case 'edge-out':
+      case 'edge-in':
       case 'first':
       case 'last': {
         if (from === null) return
         event.preventDefault()
-        const to = moveFocus(order, from, action)
+        const to =
+          action === 'first' || action === 'last'
+            ? moveFocus(order, from, action)
+            : spatialMove(graph, layout, order, from, action)
         if (to === null) return
         section.current?.querySelector<HTMLElement>(`[data-id="${displayKey(to, layout)}"]`)?.focus()
+        panTo(to)
+        setRawFocus(to)
         return
       }
       case 'select':
@@ -401,7 +439,7 @@ function Canvas({
           return
         }
         const selected = current !== null && selectionKey(current) === selectionKey(from)
-        if (action === 'activate' && selected) onActivate?.(from)
+        if (action === 'activate' && selected) setActivateNote(onActivate?.(from) ?? null)
         else onSelect(from)
         return
       }
@@ -490,7 +528,7 @@ function Canvas({
             return
           }
           onSelect(chosen)
-          if (chosen !== null) onActivate?.(chosen)
+          if (chosen !== null) setActivateNote(onActivate?.(chosen) ?? null)
         }}
         onPaneClick={() => onSelect(null)}
         onNodeDrag={(_, node) => {
@@ -504,15 +542,20 @@ function Canvas({
         onConnect={onConnect}
       >
         <Background variant={BackgroundVariant.Dots} gap={24} size={1.5} color="var(--gray-6)" />
-        {!wholeInView && (
+        {!wholeInView && !overviewHidden && (
           <MiniMap
             pannable
             zoomable
             ariaLabel="Workflow overview"
             nodeColor={minimapColor}
             nodeStrokeWidth={0}
-            maskColor="rgb(0 0 0 / 0.06)"
-            style={{ width: 180, height: 110, borderRadius: 'var(--radius-3)', border: '1px solid var(--gray-a5)' }}
+            maskColor={pageDark ? 'var(--gray-a8)' : 'var(--gray-a3)'}
+            style={{
+              width: 180,
+              height: minimapHeight,
+              borderRadius: 'var(--radius-3)',
+              border: '1px solid var(--gray-a5)',
+            }}
           />
         )}
         <Controls showInteractive={false} showFitView={false} showZoom={false} position="bottom-left">
@@ -528,6 +571,16 @@ function Canvas({
           <ControlButton onClick={fitWhole} title="Show whole workflow" aria-label="Show whole workflow">
             <DimensionsIcon />
           </ControlButton>
+          {!wholeInView && (
+            <ControlButton
+              onClick={() => setOverviewHidden((h) => !h)}
+              title={overviewHidden ? 'Show overview' : 'Hide overview'}
+              aria-label={overviewHidden ? 'Show overview' : 'Hide overview'}
+              aria-pressed={!overviewHidden}
+            >
+              {overviewHidden ? <EyeOpenIcon /> : <EyeNoneIcon />}
+            </ControlButton>
+          )}
         </Controls>
         <Panel position="top-left" className="flex flex-col items-start gap-2">
           <div role="toolbar" aria-label="Canvas tools" className="flex flex-wrap items-center gap-1.5">
@@ -572,10 +625,12 @@ function Canvas({
             className={
               blocked && geometryHint
                 ? 'rounded-(--radius-2) bg-(--amber-3) px-3 py-1.5 text-(length:--font-size-2) text-(--amber-12)'
-                : 'sr-only'
+                : activateNote !== null
+                  ? 'rounded-(--radius-2) bg-(--gray-3) px-3 py-1.5 text-(length:--font-size-2) text-(--gray-12)'
+                  : 'sr-only'
             }
           >
-            {blocked && geometryHint ? geometryHint : ''}
+            {blocked && geometryHint ? geometryHint : (activateNote ?? '')}
           </div>
         </Panel>
       </ReactFlow>

@@ -176,7 +176,7 @@ function Section({ ctx, section }: { ctx: Ctx; section: SectionSummary }) {
       className="flex flex-col gap-3 rounded-(--radius-2) border border-(--gray-a5) p-3"
     >
       <div className="flex items-center justify-between gap-2">
-        <Text size="2" weight="bold" className="font-mono break-all">
+        <Text size="2" weight="bold" className="font-mono [overflow-wrap:anywhere]">
           {section.key}
         </Text>
         <Button

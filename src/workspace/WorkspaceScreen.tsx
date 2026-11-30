@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Button, Callout, Code, Flex, Heading, Tabs, Text, TextField } from '@radix-ui/themes'
+import { Button, Callout, Flex, Heading, Tabs, Text, TextField } from '@radix-ui/themes'
 import { ExclamationTriangleIcon, InfoCircledIcon, MagnifyingGlassIcon } from '@radix-ui/react-icons'
 import type { Artifact } from '@/domain/artifacts/types'
-import type { Workspace } from '@/domain/workspace'
+import { findArtifact, type Workspace } from '@/domain/workspace'
 import type { OpenedWorkspace, StudioClient } from '@/client/studioClient'
 import { loadLevelPins } from '@/domain/editorMeta'
 import { reloadPlugins } from '@/domain/plugins/catalogue'
 import { workspaceProblems, type WorkspaceProblemItem } from '@/domain/workspaceProblems'
+import { readRecent, rememberRecent } from '@/app/recentWorkspaces'
+import { ErrorDetails } from '@/ui/ErrorDetails'
+import { PathText } from '@/ui/PathText'
 import { BundleList, type RevealRequest } from '@/workspace/BundleList'
 import { creatableBundles } from '@/workspace/creatableBundles'
+import { openFailureText } from '@/workspace/openErrors'
 import { NewWorkflowDialog, type CreatedWorkflow } from '@/workspace/NewWorkflowDialog'
 import { PluginCatalogue } from '@/workspace/PluginCatalogue'
 import { WorkspaceProblems } from '@/workspace/WorkspaceProblems'
@@ -20,13 +24,15 @@ function messageOf(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
 }
 
-function ErrorBanner({ message }: { message: string }) {
+function ErrorBanner({ message, detail = null }: { message: string; detail?: string | null }) {
   return (
     <Callout.Root color="red" size="1" role="alert">
       <Callout.Icon>
         <ExclamationTriangleIcon />
       </Callout.Icon>
-      <Callout.Text>{message}</Callout.Text>
+      <Callout.Text>
+        <ErrorDetails summary={message} detail={detail} />
+      </Callout.Text>
     </Callout.Root>
   )
 }
@@ -65,9 +71,17 @@ function WorkspaceView({
   onListStateChange: (next: WorkspaceListState) => void
 }) {
   const { workspace, store } = opened
-  const [creating, setCreating] = useState(false)
+  // `creating` holds the bundle the dialog starts with: the selected one from the header button, the empty one from its own.
+  const [creating, setCreating] = useState<{ bundle: string | null } | null>(null)
   const [reveal, setReveal] = useState<RevealRequest | undefined>(undefined)
   const problems = useMemo(() => workspaceProblems(workspace), [workspace])
+  // The page is scrolled back to where it was left, once, when the screen shows again.
+  const restoredScroll = useRef(false)
+  useEffect(() => {
+    if (restoredScroll.current) return
+    restoredScroll.current = true
+    if (listState.scrollY !== undefined && listState.scrollY > 0) window.scrollTo(0, listState.scrollY)
+  }, [listState.scrollY])
   function openProblem(item: WorkspaceProblemItem): void {
     if (item.artifact?.ref.kind === 'workflow' && onSelect) onSelect(item.artifact)
     else setReveal((r) => ({ path: item.path, seq: (r?.seq ?? 0) + 1 }))
@@ -102,16 +116,14 @@ function WorkspaceView({
           <Text size="1" color="gray" weight="medium">
             Workspace
           </Text>
-          <Code variant="ghost" size="2" className="break-all">
-            {opened.root}
-          </Code>
+          <PathText path={opened.root} size="2" copy />
         </Flex>
         <Flex gap="2">
           {onCreated && (
             <Button
               variant="soft"
               disabled={workspace.format.error !== null || creatableBundles(workspace).length === 0}
-              onClick={() => setCreating(true)}
+              onClick={() => setCreating({ bundle: opened.selectedBundle })}
             >
               New workflow
             </Button>
@@ -121,12 +133,12 @@ function WorkspaceView({
           </Button>
         </Flex>
       </Flex>
-      {creating && onCreated && (
+      {creating !== null && onCreated && (
         <NewWorkflowDialog
           workspace={workspace}
           store={opened.store}
-          defaultBundle={opened.selectedBundle}
-          onClose={() => setCreating(false)}
+          defaultBundle={creating.bundle}
+          onClose={() => setCreating(null)}
           onCreated={onCreated}
         />
       )}
@@ -159,7 +171,12 @@ function WorkspaceView({
           <MagnifyingGlassIcon />
         </TextField.Slot>
       </TextField.Root>
-      <Tabs.Root defaultValue="artifacts">
+      <Tabs.Root
+        value={listState.tab ?? 'artifacts'}
+        onValueChange={(value) =>
+          onListStateChange({ ...listState, tab: value === 'plugins' ? 'plugins' : 'artifacts' })
+        }
+      >
         <Tabs.List>
           <Tabs.Trigger value="artifacts" aria-label="Artifacts">
             Artifacts
@@ -169,19 +186,32 @@ function WorkspaceView({
           </Tabs.Trigger>
         </Tabs.List>
         <Flex direction="column" pt="4">
-          <Tabs.Content value="artifacts">
+          <Tabs.Content value="artifacts" tabIndex={-1} forceMount className="data-[state=inactive]:hidden">
             <BundleList
               workspace={workspace}
               selectedBundle={opened.selectedBundle}
               pins={pins ?? undefined}
               onSelect={onSelect}
+              onNewWorkflow={
+                onCreated && workspace.format.error === null ? (bundle) => setCreating({ bundle }) : undefined
+              }
               listState={listState}
               onListStateChange={onListStateChange}
               reveal={reveal}
             />
           </Tabs.Content>
-          <Tabs.Content value="plugins">
-            <PluginCatalogue workspace={workspace} onReload={onReloadPlugins} />
+          <Tabs.Content value="plugins" tabIndex={-1}>
+            <PluginCatalogue
+              workspace={workspace}
+              onReload={onReloadPlugins}
+              onOpenStep={
+                onSelect &&
+                ((ref) => {
+                  const step = findArtifact(workspace, ref)
+                  if (step !== undefined) onSelect(step)
+                })
+              }
+            />
           </Tabs.Content>
         </Flex>
       </Tabs.Root>
@@ -231,7 +261,8 @@ export function WorkspaceScreen({
   const [createPath, setCreatePath] = useState('')
   const [bundleName, setBundleName] = useState('main')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ summary: string; detail: string | null } | null>(null)
+  const [recent, setRecent] = useState(readRecent)
   const [own, setOwn] = useState<OpenedWorkspace | null>(null)
   const opened = controlled === undefined ? own : controlled
   const setOpened = (next: OpenedWorkspace | null) => {
@@ -248,15 +279,19 @@ export function WorkspaceScreen({
     }
   })
 
-  async function run(action: () => Promise<OpenedWorkspace>) {
+  async function run(action: () => Promise<OpenedWorkspace>, path: string) {
     const ticket = ++latest.current
     setBusy(true)
     setError(null)
     try {
       const result = await action()
-      if (ticket === latest.current) setOpened(result)
+      if (ticket === latest.current) {
+        rememberRecent(result.root)
+        setRecent(readRecent())
+        setOpened(result)
+      }
     } catch (e) {
-      if (ticket === latest.current) setError(messageOf(e))
+      if (ticket === latest.current) setError(openFailureText(e, path))
     } finally {
       if (ticket === latest.current) setBusy(false)
     }
@@ -264,12 +299,12 @@ export function WorkspaceScreen({
 
   function submitOpen(event: FormEvent) {
     event.preventDefault()
-    void run(() => client.open(openPath.trim()))
+    void run(() => client.open(openPath.trim()), openPath.trim())
   }
 
   function submitCreate(event: FormEvent) {
     event.preventDefault()
-    void run(() => client.create(createPath.trim(), bundleName.trim()))
+    void run(() => client.create(createPath.trim(), bundleName.trim()), createPath.trim())
   }
 
   /** Merges a fresh catalogue into the workspace as it is when the reload ends; a newer open, close or save wins. */
@@ -317,10 +352,35 @@ export function WorkspaceScreen({
               <Heading as="h2" size="3">
                 Open a workspace
               </Heading>
+              {recent.length > 0 && (
+                <section aria-label="Recent workspaces" className="flex flex-col gap-1.5">
+                  <Text size="1" color="gray" weight="medium">
+                    Recent workspaces
+                  </Text>
+                  <div className="flex flex-col items-start gap-1">
+                    {recent.map((root) => (
+                      <Button
+                        key={root}
+                        type="button"
+                        variant="ghost"
+                        color="gray"
+                        size="2"
+                        disabled={busy}
+                        onClick={() => {
+                          setOpenPath(root)
+                          void run(() => client.open(root), root)
+                        }}
+                      >
+                        <span className="font-mono">{root}</span>
+                      </Button>
+                    ))}
+                  </div>
+                </section>
+              )}
               <Field
                 id="open-path"
                 label="Directory"
-                hint="Your clone of the artifacts repository. A bundle inside it works too: the repository root opens and that bundle is selected."
+                hint="The folder that holds your bundles, one folder per bundle with its manifest.json."
               >
                 <TextField.Root
                   id="open-path"
@@ -378,7 +438,11 @@ export function WorkspaceScreen({
           </form>
         </Tabs.Content>
 
-        {(error ?? notice) && <ErrorBanner message={error ?? notice ?? ''} />}
+        {error !== null ? (
+          <ErrorBanner message={error.summary} detail={error.detail} />
+        ) : (
+          notice !== null && <ErrorBanner message={notice} />
+        )}
       </Flex>
     </Tabs.Root>
   )

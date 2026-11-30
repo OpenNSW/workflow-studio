@@ -130,30 +130,33 @@ describe('an entry with no name', () => {
   })
 })
 
-describe('one entry for a split', () => {
-  it('a file that holds two entries for a split is written with one when the layout is saved', async () => {
+describe('a repeated split', () => {
+  it('a file that holds two entries for a split keeps the later one as it was when the layout is saved', async () => {
     const { saved, save } = await start([
       { split: 'fan', color: 'red' },
       { split: 'fan', name: 'Duplicate' },
     ])
-    expect(await save(ok(renameRegion(saved, 1, 'Lab')))).toEqual([{ split: 'fan', name: 'Lab', color: 'red' }])
+    expect(await save(ok(renameRegion(saved, 1, 'Lab')))).toEqual([
+      { split: 'fan', name: 'Lab', color: 'red' },
+      { split: 'fan', name: 'Duplicate' },
+    ])
   })
 })
 
 describe('region names that are read-only', () => {
-  it('renameRegion refuses with invalid_layout', async () => {
+  it('renameRegion refuses with regions_read_only', async () => {
     const { saved } = await start({ fan: 'Lab' })
     expect(saved.regionsReadOnly).toBe(true)
     const outcome = renameRegion(saved, 1, 'Other')
     expect(outcome.ok).toBe(false)
-    if (!outcome.ok) expect(outcome.refusal.code).toBe('invalid_layout')
+    if (!outcome.ok) expect(outcome.refusal.code).toBe('regions_read_only')
   })
 
   it('a save that would drop names refuses instead, and one with none leaves the member as it was', async () => {
     const { saved, save, meta } = await start({ fan: 'Lab' })
     expect(meta.regionsReadOnly).toBe(true)
     const withName: EditorState = { ...saved, regionNames: new Map([['fan', 'Sneaked in']]) }
-    await expect(save(withName)).rejects.toMatchObject({ code: 'invalid_layout' })
+    await expect(save(withName)).rejects.toMatchObject({ code: 'regions_read_only' })
     const moved: EditorState = { ...saved, positions: new Map([['start', { x: 1, y: 1 }]]) }
     expect(await save(moved)).toEqual({ fan: 'Lab' })
   })

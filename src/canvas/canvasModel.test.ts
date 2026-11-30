@@ -77,7 +77,7 @@ describe('toFlowNodes', () => {
   })
 
   it('describes each kind’s detail line', () => {
-    expect(nodes.map((n) => n.data.detail)).toEqual([null, 'EXCLUSIVE_SPLIT', 'tt', 'unknown type WAIT'])
+    expect(nodes.map((n) => n.data.detail)).toEqual([null, 'EXCLUSIVE_SPLIT', 't', 'unknown type WAIT'])
   })
 })
 

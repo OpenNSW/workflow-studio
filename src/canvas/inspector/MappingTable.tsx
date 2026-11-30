@@ -140,7 +140,6 @@ export function MappingTable({
                     value={row.key}
                     onCommit={(text) => change((all) => all.map((r, j) => (j === i ? { ...r, key: text } : r)))}
                   />
-                  <Mirror>{row.key}</Mirror>
                 </Table.Cell>
                 <Table.Cell>
                   <CommitField
@@ -150,7 +149,6 @@ export function MappingTable({
                     value={row.value}
                     onCommit={(text) => change((all) => all.map((r, j) => (j === i ? { ...r, value: text } : r)))}
                   />
-                  <Mirror>{row.value}</Mirror>
                   <div className="mt-1 flex">
                     <IconButton
                       size="1"
@@ -194,17 +192,4 @@ export function MappingTable({
 /** `rows` with the rows at `a` and `b` exchanged. */
 function swap(rows: MappingRow[], a: number, b: number): MappingRow[] {
   return rows.map((r, j) => (j === a ? rows[b] : j === b ? rows[a] : r))
-}
-
-/**
- * TODO(#21): have #2's tests read input values, then drop this hidden copy.
- * The cell's value as text, which the input beside it doesn't give: the browser's find-in-page and a copy of the table
- * read text, not input values. Screen readers read the input.
- */
-function Mirror({ children }: { children: string }) {
-  return (
-    <span className="sr-only" aria-hidden="true">
-      {children}
-    </span>
-  )
 }

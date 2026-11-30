@@ -20,7 +20,7 @@ export function WorkflowNodeView({ id, data, selected }: NodeProps<WorkflowFlowN
   const style = NODE_KIND_STYLE[data.kind]
   const colors = nodePalette(style)
   const Icon = style.icon
-  const ring = selected ? 'outline-2 outline-offset-2 outline-(--accent-9)' : ''
+  const ring = selected ? 'studio-selected' : ''
   const text = lowDetail ? null : (
     <>
       <span

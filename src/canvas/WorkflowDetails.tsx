@@ -9,8 +9,16 @@ import type { InspectorEditApi } from '@/canvas/inspector/editApi'
 import { WorkflowEditFields } from '@/canvas/inspector/WorkflowEditFields'
 import { otherFields } from '@/canvas/fieldValues'
 import { UsedByRow } from '@/task/UsedByRow'
+import { PathText } from '@/ui/PathText'
 
 const MODELLED = ['id', 'name', 'nodes', 'edges']
+
+const LEVEL_WORDS: Record<string, string> = {
+  macro: 'Macro workflow',
+  task: 'Task workflow',
+  unknown: 'Unknown',
+  conflict: 'Conflicting evidence',
+}
 
 function levelBadge(level: string, pinned: boolean): string {
   if (pinned) return 'pinned'
@@ -50,13 +58,13 @@ export function WorkflowDetails({
         rows={[
           { label: 'ID', value: <Code variant="ghost">{artifact.ref.id}</Code> },
           ...(edit || name === null ? [] : [{ label: 'Name', value: name }]),
-          { label: 'Path', value: <Code variant="ghost">{artifact.path}</Code> },
+          { label: 'Path', value: <PathText path={artifact.path} copy /> },
           { label: 'Bundle', value: artifact.ref.bundle },
           {
             label: 'Level',
             value: (
               <span className="inline-flex items-center gap-2">
-                {level.level}
+                {LEVEL_WORDS[level.level] ?? level.level}
                 <Badge color={level.pinned ? 'indigo' : 'gray'} variant="soft" size="1">
                   {levelBadge(level.level, level.pinned)}
                 </Badge>
@@ -68,11 +76,14 @@ export function WorkflowDetails({
         ]}
       />
       {level.reasons.length > 0 && (
-        <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-(length:--font-size-1) text-(--gray-11)">
-          {level.reasons.map((reason) => (
-            <li key={reason}>{reason}</li>
-          ))}
-        </ul>
+        <details>
+          <summary className="cursor-pointer text-(length:--font-size-1) text-(--gray-11)">Why?</summary>
+          <ul className="m-0 mt-1 flex list-disc flex-col gap-1 pl-5 text-(length:--font-size-1) text-(--gray-11)">
+            {level.reasons.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        </details>
       )}
       {users.length > 0 && (
         <Section title="Used by">
