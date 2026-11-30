@@ -53,7 +53,8 @@ function Target({
         workspace={workspace}
         reference={reference}
         value={node.taskTemplateId}
-        onOpen={drill.kind === 'workflow' ? onOpen : undefined}
+        onOpen={onOpen}
+        openButton={drill.kind === 'workflow'}
       />
       {onOpen && brokenWorkflow && (
         <Button
@@ -279,7 +280,7 @@ export function NodeDetails({
           index={index}
           step={step}
           onOpen={onOpen}
-          onEdit={onOpen && (() => onOpen({ screen: 'template', ref: step.ref }))}
+          onEdit={edit && onOpen ? () => onOpen({ screen: 'template', ref: step.ref }) : undefined}
         />
       )}
     </>

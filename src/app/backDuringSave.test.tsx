@@ -1,12 +1,19 @@
 // Two browser Backs while a save runs end on the address the browser shows after the second Back. The first Back's
 // address is put back once the save holds it, so the second Back lands one entry before that, and the app goes there
 // without a further history step. The address bar and the view agree throughout.
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { findCanvas, loadFixture, node, openWorkflow, renderOpenedApp, waitForNodes } from '@/test/acceptance/canvasApp'
 import { openTaskButton, trail, trailPattern } from '@/test/acceptance/drilldownApp'
 import { commitField, showsDirty, toolbarButton } from '@/test/acceptance/editorApp'
 import { choosePanelTab, heldSaves } from '@/test/acceptance/panelApp'
+
+/** Turns edit mode on for the view that is shown, unless it is on already. */
+async function startEditing(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  const toggle = screen.getByRole('button', { name: 'Edit' })
+  if (toggle.getAttribute('aria-pressed') !== 'true') await user.click(toggle)
+}
 
 const UI = 30_000
 const MACRO = 'npqs_visual_sample_draw'
@@ -23,6 +30,7 @@ async function savingTask() {
   await user.click(openTaskButton())
   const canvas = await findCanvas()
   await waitForNodes(canvas, 'TASK userform')
+  await startEditing(user)
   choosePanelTab('Selection')
   await commitField(user, 'Workflow name', 'Edited task flow')
   await waitFor(() => expect(showsDirty()).toBe(true))

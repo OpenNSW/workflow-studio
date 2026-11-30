@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Badge, Button, Code, Heading, Text } from '@radix-ui/themes'
 import type { Artifact } from '@/domain/artifacts/types'
 import type { JsonValue } from '@/domain/json/parse'
-import { referenceAt } from '@/domain/drilldown'
+import { referenceAt, type OpenTarget } from '@/domain/drilldown'
 import type { ReferenceIndex } from '@/domain/references'
 import {
   summarizeRenderConfig,
@@ -27,6 +27,8 @@ export interface RenderConfigSummaryProps {
   renderConfig: Artifact
   /** Without it the summary has no edit button. */
   onEdit?: () => void
+  /** Makes each section's template id a link. */
+  onOpen?: (t: OpenTarget) => void
 }
 
 const isRaw = (v: object): v is Raw => 'raw' in v
@@ -115,6 +117,7 @@ interface Context {
   workspace: Workspace
   index: ReferenceIndex
   renderConfig: Artifact
+  onOpen?: (t: OpenTarget) => void
 }
 
 function SectionItem({ section, context }: { section: SectionSummary; context: Context }) {
@@ -130,6 +133,8 @@ function SectionItem({ section, context }: { section: SectionSummary; context: C
           workspace={context.workspace}
           reference={referenceAt(context.index, context.renderConfig.ref, `${section.pointer}/templateId`)}
           value={section.templateId}
+          onOpen={context.onOpen}
+          openButton={false}
         />
       ),
     })
@@ -234,7 +239,7 @@ function Summary({ summary, context }: { summary: RenderSummary; context: Contex
 }
 
 /** A render config as the renderer reads it: its title and files, its sections in file order, then its states. */
-export function RenderConfigSummary({ workspace, index, renderConfig, onEdit }: RenderConfigSummaryProps) {
+export function RenderConfigSummary({ workspace, index, renderConfig, onEdit, onOpen }: RenderConfigSummaryProps) {
   const model = renderConfig.model
   const content = model?.kind === 'generic_template' ? model.value : null
   const summary =
@@ -268,7 +273,7 @@ export function RenderConfigSummary({ workspace, index, renderConfig, onEdit }: 
           <Json value={summary === null ? content : summary.raw} />
         </>
       ) : (
-        <Summary summary={summary} context={{ workspace, index, renderConfig }} />
+        <Summary summary={summary} context={{ workspace, index, renderConfig, onOpen }} />
       )}
     </section>
   )

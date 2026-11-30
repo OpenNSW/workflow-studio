@@ -135,6 +135,8 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
   const [focusOnOpen, setFocusOnOpen] = useState(false)
   const [pending, setPending] = useState<PendingChange | null>(null)
   const [listState, setListState] = useState(EMPTY_LIST_STATE)
+  // The views (by `viewKey`) in edit mode; every view starts in view mode, and the address doesn't hold it.
+  const [editing, setEditing] = useState<ReadonlySet<string>>(new Set())
   const guard = useUnsavedGuardState()
   // Editor sessions are keyed by path, so each opened workspace gets its own.
   const [sessions, setSessions] = useState(createEditorSessions)
@@ -292,7 +294,10 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
     guarded(discardedBy(guard.registrations(), stack, [WORKSPACE_VIEW], true), () => {
       setOpened(next)
       resetSessions()
-      if (!reload) setListState(EMPTY_LIST_STATE)
+      if (!reload) {
+        setListState(EMPTY_LIST_STATE)
+        setEditing(new Set())
+      }
       setRestoreError(null)
       supersede()
       commitStack(() => [WORKSPACE_VIEW])
@@ -419,10 +424,35 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
     onActivate: to === null ? undefined : () => navigate((s) => backTo(s, to), true),
   }))
   const crossing = crossingNote()
+  const topKey = viewKey(top)
+  const isEditing = editing.has(topKey)
+  /** Turns edit mode on for the view; turning it off asks first when the view holds unsaved changes. */
+  function toggleEdit(): void {
+    const setTo = (on: boolean) =>
+      setEditing((current) => {
+        const next = new Set(current)
+        if (on) next.add(topKey)
+        else next.delete(topKey)
+        return next
+      })
+    if (!isEditing) {
+      setTo(true)
+      return
+    }
+    if (guard.busy()) {
+      guard.afterBusy(toggleEdit)
+      return
+    }
+    const discarded = guard
+      .registrations()
+      .filter((r) => r.dirty && r.holders.some((h) => h.depth === depth && h.viewKey === topKey))
+    guarded(discarded, () => setTo(false))
+  }
   const chrome: AppChrome = {
     theme: theme.choice,
     onThemeChange: (choice) => theme.setChoice(choice),
     onHome: top.screen === 'workspace' ? null : () => navigate((s) => backTo(s, 0), true),
+    edit: top.screen === 'template' ? null : { on: isEditing, onToggle: toggleEdit },
   }
 
   /** The note a view in another bundle shows, with the way back to the node that led there. */
@@ -473,6 +503,7 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
                         onSelectionChange: selectIn,
                         onTabChange: selectTab,
                         onWorkspaceChange: updateWorkspace,
+                        editing: isEditing,
                       })}
                     </ViewKeyContext.Provider>
                   </ViewDepthContext.Provider>
@@ -508,7 +539,7 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
                           false,
                         )
                       }}
-                      onCreated={created}
+                      onCreated={isEditing ? created : undefined}
                       listState={listState}
                       onListStateChange={setListState}
                       notice={restoreError}

@@ -6,7 +6,7 @@ import { AppHeader } from '@/ui/AppHeader'
 import { AppChromeContext, type AppChrome } from '@/ui/appChrome'
 
 function show(chrome: Partial<AppChrome> = {}, children?: string) {
-  const value: AppChrome = { theme: 'system', onThemeChange: vi.fn(), onHome: null, ...chrome }
+  const value: AppChrome = { theme: 'system', onThemeChange: vi.fn(), onHome: null, edit: null, ...chrome }
   render(
     <Theme>
       <AppChromeContext.Provider value={value}>
@@ -52,5 +52,24 @@ describe('AppHeader', () => {
     expect(value.onThemeChange).toHaveBeenLastCalledWith('light')
     await user.keyboard('{ArrowLeft}')
     expect(value.onThemeChange).toHaveBeenLastCalledWith('dark')
+  })
+
+  it('has no Edit toggle on a screen without a view mode', () => {
+    show({ edit: null })
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+  })
+
+  it('shows the Edit toggle pressed or not, and calls back when it is clicked', async () => {
+    const onToggle = vi.fn()
+    show({ edit: { on: false, onToggle } })
+    const toggle = screen.getByRole('button', { name: 'Edit' })
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await userEvent.setup().click(toggle)
+    expect(onToggle).toHaveBeenCalledOnce()
+  })
+
+  it('marks the Edit toggle as pressed when edit mode is on', () => {
+    show({ edit: { on: true, onToggle: vi.fn() } })
+    expect(screen.getByRole('button', { name: 'Edit' })).toHaveAttribute('aria-pressed', 'true')
   })
 })

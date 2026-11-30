@@ -1,7 +1,7 @@
 import { Button, Code, Heading, Text } from '@radix-ui/themes'
 import { isJsonObject } from '@/domain/artifacts/parse'
 import type { Artifact } from '@/domain/artifacts/types'
-import { referenceAt } from '@/domain/drilldown'
+import { referenceAt, type OpenTarget } from '@/domain/drilldown'
 import type { ReferenceIndex } from '@/domain/references'
 import type { Workspace } from '@/domain/workspace'
 import { otherFields, plainValue } from '@/canvas/fieldValues'
@@ -17,6 +17,8 @@ export interface TaskTemplatePanelProps {
   template: Artifact
   /** Without it the panel has no edit button. */
   onEdit?: () => void
+  /** Makes the ids of the workflow and render config links. */
+  onOpen?: (t: OpenTarget) => void
 }
 
 const MODELLED = ['id', 'type', 'claimable', 'read', 'workflow_id', 'render_config_id']
@@ -44,12 +46,18 @@ function Roles({ roles }: { roles: unknown }) {
 }
 
 /** A task template's own fields: its type, who may read it, its workflow and render config links. */
-export function TaskTemplatePanel({ workspace, index, template, onEdit }: TaskTemplatePanelProps) {
+export function TaskTemplatePanel({ workspace, index, template, onEdit, onOpen }: TaskTemplatePanelProps) {
   const value = template.model?.kind === 'task_template' ? template.model.value : null
   if (value === null) return null
   const read = isJsonObject(value.read) ? value.read : null
   const link = (pointer: string, member: unknown) => (
-    <ReferenceLink workspace={workspace} reference={referenceAt(index, template.ref, pointer)} value={member} />
+    <ReferenceLink
+      workspace={workspace}
+      reference={referenceAt(index, template.ref, pointer)}
+      value={member}
+      onOpen={onOpen}
+      openButton={false}
+    />
   )
   const readRest = read === null ? [] : otherFields(read, ['roles']).map((f) => ({ ...f, key: `read.${f.key}` }))
   const rest = [

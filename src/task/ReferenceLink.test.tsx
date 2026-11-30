@@ -65,7 +65,9 @@ describe('ReferenceLink', () => {
         />
       </Theme>,
     )
-    expect(screen.getByRole('button')).toHaveAccessibleName('Open workflow in c: workflow other in bundle c')
+    expect(screen.getByRole('button', { name: /^Open/ })).toHaveAccessibleName(
+      'Open workflow in c: workflow other in bundle c',
+    )
   })
 
   it('offers no button without onOpen, or for a target that can’t be opened', async () => {
@@ -88,7 +90,7 @@ describe('ReferenceLink', () => {
         />
       </Theme>,
     )
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Open/ })).not.toBeInTheDocument()
   })
 
   it('shows the not-found message for a missing target, with no button', async () => {
@@ -127,5 +129,57 @@ describe('ReferenceLink', () => {
     expect(document.body.textContent).toContain('failed to load')
     expect(document.body.textContent).not.toContain(broken.loadError?.message ?? '?')
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('makes the id of a resolved task template a link to its editor, next to the open button', async () => {
+    const { workspace } = await taskWorkspace()
+    const onOpen = vi.fn()
+    render(
+      <Theme>
+        <ReferenceLink
+          workspace={workspace}
+          reference={linkOf(workspace, 'b', 'workflow', 'macro', '/nodes/1/task_template_id')}
+          value="tt"
+          onOpen={onOpen}
+        />
+      </Theme>,
+    )
+    await userEvent.setup().click(screen.getByRole('button', { name: 'tt' }))
+    expect(onOpen).toHaveBeenCalledWith({
+      screen: 'template',
+      ref: { bundle: 'b', kind: 'task_template', id: 'tt', version: '' },
+    })
+    expect(screen.getByRole('button', { name: 'Open task' })).toBeInTheDocument()
+  })
+
+  it('leaves the id as text without onOpen, with the open button hidden on request, and for a missing target', async () => {
+    const { workspace } = await taskWorkspace()
+    const task = linkOf(workspace, 'b', 'workflow', 'macro', '/nodes/1/task_template_id')
+    const { unmount } = render(
+      <Theme>
+        <ReferenceLink workspace={workspace} reference={task} value="tt" />
+      </Theme>,
+    )
+    expect(screen.queryByRole('button', { name: 'tt' })).toBeNull()
+    unmount()
+    const hidden = render(
+      <Theme>
+        <ReferenceLink workspace={workspace} reference={task} value="tt" onOpen={vi.fn()} openButton={false} />
+      </Theme>,
+    )
+    expect(screen.getByRole('button', { name: 'tt' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Open task' })).toBeNull()
+    hidden.unmount()
+    render(
+      <Theme>
+        <ReferenceLink
+          workspace={workspace}
+          reference={linkOf(workspace, 'b', 'workflow', 'macro', '/nodes/2/task_template_id')}
+          value="gone"
+          onOpen={vi.fn()}
+        />
+      </Theme>,
+    )
+    expect(screen.queryByRole('button')).toBeNull()
   })
 })

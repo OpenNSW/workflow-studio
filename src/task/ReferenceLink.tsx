@@ -1,4 +1,4 @@
-import { Badge, Button, Code, Text } from '@radix-ui/themes'
+import { Badge, Button, Code, Link, Text } from '@radix-ui/themes'
 import { linkState, type OpenTarget } from '@/domain/drilldown'
 import type { Reference } from '@/domain/references'
 import type { Workspace } from '@/domain/workspace'
@@ -10,13 +10,15 @@ export interface ReferenceLinkProps {
   reference: Reference | undefined
   /** Shown as it is when there is no `reference`. */
   value: unknown
+  /** Makes the id a link to what it names, and adds the open button unless `openButton` is false. */
   onOpen?: (t: OpenTarget) => void
+  openButton?: boolean
 }
 
 const DOT_COLOR = { resolved: 'bg-(--green-9)', broken: 'bg-(--red-9)' } as const
 
 /** The id a link names, with a dot for whether its target is loaded or failed to load; a loaded one can be opened. */
-export function ReferenceLink({ workspace, reference, value, onOpen }: ReferenceLinkProps) {
+export function ReferenceLink({ workspace, reference, value, onOpen, openButton = true }: ReferenceLinkProps) {
   if (reference === undefined) {
     return (
       <Code variant="ghost" className="[overflow-wrap:anywhere]">
@@ -51,9 +53,23 @@ export function ReferenceLink({ workspace, reference, value, onOpen }: Reference
     <span className="flex min-w-0 flex-col items-start gap-1">
       <span className="flex items-center gap-2">
         <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOT_COLOR[state.state]}`} />
-        <Code variant="ghost" className="[overflow-wrap:anywhere]">
-          {reference.targetId}
-        </Code>
+        {state.state === 'resolved' && onOpen && state.idOpen ? (
+          <Link asChild>
+            <button
+              type="button"
+              onClick={() => state.idOpen && onOpen(state.idOpen)}
+              className="cursor-pointer border-0 bg-transparent p-0 text-left"
+            >
+              <Code variant="ghost" className="[overflow-wrap:anywhere]">
+                {reference.targetId}
+              </Code>
+            </button>
+          </Link>
+        ) : (
+          <Code variant="ghost" className="[overflow-wrap:anywhere]">
+            {reference.targetId}
+          </Code>
+        )}
       </span>
       {state.state === 'broken' ? (
         <Text size="1" color="red">
@@ -67,7 +83,7 @@ export function ReferenceLink({ workspace, reference, value, onOpen }: Reference
           <PathText path={artifact.path} />
         </span>
       )}
-      {state.state === 'resolved' && onOpen && state.open && state.openLabel && (
+      {openButton && state.state === 'resolved' && onOpen && state.open && state.openLabel && (
         <Button
           size="1"
           variant="soft"

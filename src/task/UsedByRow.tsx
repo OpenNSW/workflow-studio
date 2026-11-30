@@ -1,4 +1,4 @@
-import { Button, Code } from '@radix-ui/themes'
+import { Button, Code, Link } from '@radix-ui/themes'
 import { taskTarget, type OpenTarget } from '@/domain/drilldown'
 import type { Reference } from '@/domain/references'
 import { PathText } from '@/ui/PathText'
@@ -17,9 +17,23 @@ export function UsedByRow({ workspace, reference, onOpen }: UsedByRowProps) {
   const template = findArtifact(workspace, from)
   return (
     <span className="flex flex-col items-start gap-1">
-      <Code variant="ghost" className="[overflow-wrap:anywhere]">
-        {from.id}
-      </Code>
+      {onOpen && template ? (
+        <Link asChild>
+          <button
+            type="button"
+            onClick={() => onOpen({ screen: 'template', ref: from })}
+            className="cursor-pointer border-0 bg-transparent p-0 text-left"
+          >
+            <Code variant="ghost" className="[overflow-wrap:anywhere]">
+              {from.id}
+            </Code>
+          </button>
+        </Link>
+      ) : (
+        <Code variant="ghost" className="[overflow-wrap:anywhere]">
+          {from.id}
+        </Code>
+      )}
       {template && <PathText path={template.path} />}
       {onOpen && (
         <Button

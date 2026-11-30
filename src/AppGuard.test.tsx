@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryStore, type MemoryStore } from '@/domain/memoryStore'
@@ -15,6 +16,12 @@ import { crumbButton, findTaskPanel, trail } from '@/test/acceptance/drilldownAp
 import { fixtureFiles } from '@/test/acceptance/fixtureFiles'
 import { commitField, field, selectNode, showsDirty, toolbarButton } from '@/test/acceptance/editorApp'
 import { spyStore } from '@/test/acceptance/spyStore'
+
+/** Turns edit mode on for the view that is shown, unless it is on already. */
+async function startEditing(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  const toggle = screen.getByRole('button', { name: 'Edit' })
+  if (toggle.getAttribute('aria-pressed') !== 'true') await user.click(toggle)
+}
 
 const UI = 30_000
 
@@ -48,6 +55,7 @@ describe('App while a save runs', () => {
       const { user } = await renderOpenedApp(store, 'npqs')
       const canvas = await openWorkflow(user, 'npqs_visual_sample_draw')
       await waitForNodes(canvas, 'START start')
+      await startEditing(user)
       await commitField(user, 'Workflow name', 'Edited')
 
       await user.click(toolbarButton('Save'))
@@ -92,6 +100,7 @@ describe('App navigation asked for during a save', () => {
       const { user } = await renderOpenedApp(store, 'npqs')
       const canvas = await openWorkflow(user, 'npqs_visual_sample_draw')
       await waitForNodes(canvas, 'START start')
+      await startEditing(user)
       await commitField(user, 'Workflow name', 'Edited')
       await selectNode(user, canvas, 'TASK review_application')
       await user.click(toolbarButton('Save'))
@@ -123,6 +132,7 @@ describe('App leaving with unsaved edits', () => {
       const canvas = await openWorkflow(user, 'npqs_visual_sample_draw')
       await waitForNodes(canvas, 'START start')
       expect(beforeUnload()).toBe(false)
+      await startEditing(user)
       await commitField(user, 'Workflow name', 'Edited')
       await waitFor(() => expect(showsDirty()).toBe(true))
       expect(beforeUnload()).toBe(true)
@@ -140,6 +150,7 @@ describe('App leaving with unsaved edits', () => {
       const { user } = await renderOpenedApp(store, 'npqs')
       const canvas = await openWorkflow(user, 'npqs_visual_sample_draw')
       await waitForNodes(canvas, 'START start')
+      await startEditing(user)
       await commitField(user, 'Workflow name', 'Edited')
       await user.click(crumbButton('npqs'))
       const ask = await screen.findByRole('alertdialog')
@@ -148,6 +159,7 @@ describe('App leaving with unsaved edits', () => {
       await user.click(screen.getByRole('button', { name: 'Open workspace' }))
       await user.click(await waitFor(() => workflowButton('npqs_visual_sample_draw')))
       await waitForNodes(await screen.findByRole('region', { name: 'Workflow canvas' }), 'START start')
+      await startEditing(user)
       expect(field('Workflow name').value).not.toBe('Edited')
       expect(showsDirty()).toBe(false)
       expect(beforeUnload()).toBe(false)

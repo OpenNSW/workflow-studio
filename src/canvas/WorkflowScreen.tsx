@@ -24,6 +24,8 @@ export interface WorkflowScreenProps {
   onTabChange?: (tab: PanelTabId) => void
   /** Makes the view's workflow editable; the update turns the app's workspace into the one after a save. */
   onWorkspaceChange?: (update: (current: Workspace) => Workspace) => void
+  /** Whether the workflow and task views offer editing; without it they are read-only. Template editors are always editable. */
+  editing?: boolean
 }
 
 /** A workflow, or a task and its workflow, under the studio header and a breadcrumb. */
@@ -37,7 +39,9 @@ export function WorkflowScreen({
   onSelectionChange,
   onTabChange,
   onWorkspaceChange,
+  editing = true,
 }: WorkflowScreenProps) {
+  const editable = editing ? onWorkspaceChange : undefined
   const { workspace, store } = opened
   const selection = view.screen === 'template' ? null : (view.selection ?? null)
   const body = screenBody()
@@ -59,7 +63,7 @@ export function WorkflowScreen({
             workspaceRoot={opened.root}
             onOpen={onOpen}
             autoFocus={autoFocus}
-            onWorkspaceChange={onWorkspaceChange}
+            onWorkspaceChange={editable}
           />
         )
       case 'workflow': {
@@ -77,7 +81,7 @@ export function WorkflowScreen({
             workspaceRoot={opened.root}
             onOpen={onOpen}
             autoFocus={autoFocus}
-            onWorkspaceChange={onWorkspaceChange}
+            onWorkspaceChange={editable}
           />
         ) : (
           <div className="p-6">

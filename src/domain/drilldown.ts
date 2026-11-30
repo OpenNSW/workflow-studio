@@ -142,12 +142,25 @@ export function targetOf(ws: Workspace, reference: Reference): Artifact | undefi
 }
 
 export type LinkState =
-  | { state: 'resolved'; artifact: Artifact; open: OpenTarget | null; openLabel: string | null }
+  | {
+      state: 'resolved'
+      artifact: Artifact
+      open: OpenTarget | null
+      openLabel: string | null
+      /** What the id itself opens: a workflow on its canvas; a task template, step template or render config in its editor. */
+      idOpen: OpenTarget | null
+    }
   | { state: 'broken'; artifact: Artifact }
   | { state: 'missing'; message: string; bundleMissing: boolean }
 
 function resolvedState(reference: Reference, artifact: Artifact): LinkState {
   const { ref } = artifact
+  const editable =
+    ref.kind === 'task_template' ||
+    ref.kind === 'subtask_template' ||
+    (artifact.model?.kind === 'generic_template' && artifact.model.shape === 'render_config')
+  const idOpen: OpenTarget | null =
+    ref.kind === 'workflow' ? { screen: 'workflow', ref } : editable ? { screen: 'template', ref } : null
   if (ref.kind === 'workflow') {
     const crossBundle = ref.bundle !== reference.from.bundle
     const openLabel = !crossBundle
@@ -155,12 +168,12 @@ function resolvedState(reference: Reference, artifact: Artifact): LinkState {
       : reference.from.bundle === HOST_BUNDLE
         ? 'Open the agency side'
         : `Open workflow in ${ref.bundle}`
-    return { state: 'resolved', artifact, open: { screen: 'workflow', ref }, openLabel }
+    return { state: 'resolved', artifact, open: { screen: 'workflow', ref }, openLabel, idOpen }
   }
   if (ref.kind === 'task_template') {
-    return { state: 'resolved', artifact, open: taskTarget(ref.bundle, ref.id), openLabel: 'Open task' }
+    return { state: 'resolved', artifact, open: taskTarget(ref.bundle, ref.id), openLabel: 'Open task', idOpen }
   }
-  return { state: 'resolved', artifact, open: null, openLabel: null }
+  return { state: 'resolved', artifact, open: null, openLabel: null, idOpen }
 }
 
 /** Whether a reference's target is loaded, failed to load, or isn't in the workspace. */

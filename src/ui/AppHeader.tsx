@@ -1,4 +1,5 @@
 import { useContext, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { Pencil1Icon } from '@radix-ui/react-icons'
 import { Heading } from '@radix-ui/themes'
 import { AppChromeContext, type ThemeChoice } from '@/ui/appChrome'
 
@@ -62,7 +63,7 @@ function ThemeSwitch({ theme, onChange }: { theme: ThemeChoice; onChange: (choic
  * `children`, and the theme switch. It reads the rest from `AppChromeContext`, so a new screen needs no props for it.
  */
 export function AppHeader({ children }: { children?: ReactNode }) {
-  const { theme, onThemeChange, onHome } = useContext(AppChromeContext)
+  const { theme, onThemeChange, onHome, edit } = useContext(AppChromeContext)
   return (
     <header className="flex w-full items-center gap-6 border-b border-(--gray-a5) bg-(--color-panel-solid) px-5 py-2.5">
       <Heading size="3" className="shrink-0 whitespace-nowrap">
@@ -82,6 +83,21 @@ export function AppHeader({ children }: { children?: ReactNode }) {
         )}
       </Heading>
       <div className="min-w-0 flex-1">{children}</div>
+      {edit !== null && (
+        <button
+          type="button"
+          aria-pressed={edit.on}
+          onClick={edit.onToggle}
+          className={`flex shrink-0 cursor-pointer items-center gap-1.5 rounded-(--radius-3) border px-2.5 py-1 text-(length:--font-size-1) font-medium focus-visible:outline-2 outline-offset-1 outline-(--focus-8) ${
+            edit.on
+              ? 'border-(--accent-9) bg-(--accent-9) text-white'
+              : 'border-(--gray-a6) bg-transparent text-(--gray-12) hover:bg-(--gray-a3)'
+          }`}
+        >
+          <Pencil1Icon aria-hidden="true" />
+          Edit
+        </button>
+      )}
       <ThemeSwitch theme={theme} onChange={onThemeChange} />
     </header>
   )
