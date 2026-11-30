@@ -282,8 +282,34 @@ function placeLabels(graph: WorkflowGraph, routes: Map<number, EdgeRoute>, nodes
     }
     return [...mids, labelPoint(route.points)]
   }
+  // Every segment of every route, with its box, so a pill is tested against the few that are near it.
+  const segments: { edge: number; a: Point; b: Point; box: Rect }[] = []
+  for (const [edge, r] of routes) {
+    for (let k = 0; k + 1 < r.points.length; k++) {
+      const a = r.points[k]
+      const b = r.points[k + 1]
+      segments.push({
+        edge,
+        a,
+        b,
+        box: { minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x), minY: Math.min(a.y, b.y), maxY: Math.max(a.y, b.y) },
+      })
+    }
+  }
+  const touches = (pill: Rect, box: Rect): boolean =>
+    box.minX <= pill.maxX && pill.minX <= box.maxX && box.minY <= pill.maxY && pill.minY <= box.maxY
+  const clashes = (index: number): boolean => {
+    const rect = placed.get(index)
+    if (rect === undefined) return false
+    if (nodeRects.some((n) => rectsOverlap(rect, n))) return true
+    for (const [other, o] of placed) if (other !== index && rectsOverlap(rect, o)) return true
+    return false
+  }
   for (let pass = 0; pass < 3; pass++) {
-    for (const [index, reach] of reaches) {
+    // After the first pass only the labels that still sit on a node or another label are placed again.
+    const todo = pass === 0 ? [...reaches] : [...reaches].filter(([index]) => clashes(index))
+    if (todo.length === 0) break
+    for (const [index, reach] of todo) {
       const route = routes.get(index)
       if (route === undefined) continue
       let best: Point = route.label
@@ -294,10 +320,8 @@ function placeLabels(graph: WorkflowGraph, routes: Map<number, EdgeRoute>, nodes
         let onLabel = 0
         for (const [other, rect] of placed) if (other !== index && rectsOverlap(pill, rect)) onLabel++
         let onRoute = 0
-        for (const [other, r] of routes) {
-          if (other === index) continue
-          for (let i = 0; i + 1 < r.points.length; i++)
-            if (segmentCrosses(r.points[i], r.points[i + 1], pill)) onRoute++
+        for (const seg of segments) {
+          if (seg.edge !== index && touches(pill, seg.box) && segmentCrosses(seg.a, seg.b, pill)) onRoute++
         }
         const score: [number, number, number] = [onNode, onLabel, onRoute]
         const better =

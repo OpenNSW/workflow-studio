@@ -27,7 +27,7 @@ import {
 import { buildWorkflowGraph, type NodeKind, type WorkflowGraph } from '@/canvas/graph/workflowGraph'
 import { activateNode } from '@/canvas/activateNode'
 import { CanvasErrorBoundary } from '@/canvas/CanvasErrorBoundary'
-import { CanvasShell } from '@/canvas/CanvasShell'
+import { ShellContent } from '@/canvas/CanvasShell'
 import { EditToolbar } from '@/canvas/EditToolbar'
 import { Inspector, type InspectorEditApi } from '@/canvas/Inspector'
 import { Button, Text } from '@radix-ui/themes'
@@ -41,7 +41,7 @@ import { useProblems } from '@/problems/useProblems'
 import { WorkflowCanvas, type CanvasEditHandlers } from '@/canvas/WorkflowCanvas'
 import { useRegions } from '@/canvas/useRegions'
 import { useWorkflowEditor } from '@/canvas/useWorkflowEditor'
-import { FieldCommitContext, type FieldCommitApi, type Refusal } from '@/ui/fieldCommitContext'
+import type { FieldCommitApi, Refusal } from '@/ui/fieldCommitContext'
 import type { PanelTab, PanelTabId } from '@/ui/SidePanel'
 import type { ViewOrigin } from '@/workspace/viewStack'
 
@@ -519,39 +519,37 @@ export function WorkflowEditor({
   ]
 
   return (
-    <FieldCommitContext.Provider value={commitApi}>
-      <div className="h-full min-h-0" onKeyDown={onRootKeyDown}>
-        <CanvasShell
-          notices={notices}
-          toolbar={toolbar}
-          canvas={
-            <CanvasErrorBoundary resetKey={graph}>
-              <WorkflowCanvas
-                graph={graph}
-                layout={layout}
-                selection={selection}
-                onSelect={onSelectionChange}
-                onActivate={activate}
-                autoFocus={autoFocus}
-                edit={editor.saving ? undefined : edit}
-                focusRequest={focusRequest}
-                titles={titles}
-                regions={regions.labels}
-                markers={found.markers}
-                onExpandRegion={toggleRegion}
-                onCollapseAll={collapseAll}
-                onExpandAll={regions.expandAll}
-                onReveal={regions.reveal}
-                geometryHint={GEOMETRY_HINT}
-              />
-            </CanvasErrorBoundary>
-          }
-          tabs={tabs}
-          tab={tab}
-          onTabChange={onTabChange}
-          panelInert={editor.saving}
-        />
-      </div>
-    </FieldCommitContext.Provider>
+    <ShellContent
+      parts={{
+        notices,
+        toolbar,
+        canvas: (
+          <CanvasErrorBoundary resetKey={graph}>
+            <WorkflowCanvas
+              graph={graph}
+              layout={layout}
+              selection={selection}
+              onSelect={onSelectionChange}
+              onActivate={activate}
+              autoFocus={autoFocus}
+              edit={editor.saving ? undefined : edit}
+              focusRequest={focusRequest}
+              titles={titles}
+              regions={regions.labels}
+              markers={found.markers}
+              onExpandRegion={toggleRegion}
+              onCollapseAll={collapseAll}
+              onExpandAll={regions.expandAll}
+              onReveal={regions.reveal}
+              geometryHint={GEOMETRY_HINT}
+            />
+          </CanvasErrorBoundary>
+        ),
+        tabs,
+        panelInert: editor.saving,
+        commit: commitApi,
+        onKeyDown: onRootKeyDown,
+      }}
+    />
   )
 }
