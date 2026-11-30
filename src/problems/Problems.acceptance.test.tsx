@@ -1,9 +1,11 @@
 // Acceptance tests for #7 (validate workflows against TNSW's load-time rules), ui layer: the app over a memory store
 // wrapped by spyStore, which records every applyChange; only the StudioClient is faked. Expected messages come from the
 // exported validator over the same variant, so the UI is held to show what the domain reports.
-// Fixtures: test/fixtures/acceptance/workspace-npqs and workspace-npqs-apply (see SOURCES.md in each); broken variants
-// are made in memory per case (noted per case).
-import { describe, expect, it } from 'vitest'
+// The problems panel is the side panel's "Problems" tab in #21a's shell. jsdom lays nothing out, so sizeLayout gives
+// the page's containers a 1024×768 size (as #21a's Find node tests do), for the centring case.
+// Fixtures: test/fixtures/acceptance/workspace-npqs, workspace-npqs-apply and workspace-tnsw-macros (see SOURCES.md in
+// each); broken variants are made in memory per case (noted per case).
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import { validateArtifacts } from '@/domain/validation/validate'
 import type { Problem } from '@/domain/validation/problem'
@@ -38,8 +40,9 @@ import {
   problemButtons,
   problemNames,
   problemsCount,
-  queryProblemsPanel,
+  problemsTabSelected,
 } from '@/test/acceptance/problemsApp'
+import { choosePanelTab, sizeLayout, viewportOf } from '@/test/acceptance/panelApp'
 import {
   APPLY_WF,
   NPQS_NOTIFY,
@@ -63,6 +66,16 @@ const LAYOUT = 'npqs/npqs_visual_sample_draw/.layout/workflow.layout'
 const REVIEW_LAYOUT = 'npqs/npqs_visual_sample_draw/.layout/review_workflow.layout'
 
 const altArrow = (key: 'ArrowRight' | 'ArrowDown') => `{Alt>}{${key}}{/Alt}`
+const WIDTH = 1024
+const HEIGHT = 768
+
+let restoreLayout: () => void = () => {}
+beforeEach(() => {
+  restoreLayout = sizeLayout(WIDTH, HEIGHT)
+})
+afterEach(() => {
+  restoreLayout()
+})
 
 /** AT-3's variant: the macro's edge e2 targets a missing node `finish`. */
 const danglingE2 = (f: Files) => rewriteWorkflow(f, NPQS_WF, (w) => (w.edges[1].target_id = 'finish'))
@@ -116,6 +129,9 @@ describe('AT-12: problems panel and canvas markers', () => {
       expect(problemNames(panel)[0]).toContain(expected.message)
 
       await user.click(buttons[0])
+      // Activating a problem keeps the Problems tab; the selection shows in the Selection tab.
+      expect(problemsTabSelected()).toBe(true)
+      choosePanelTab('Selection')
       await waitFor(() => expect(inspectorShowsEdge('e2')).toBe(true))
       expect(textOf(inspector())).toMatch(/not found\W+node\W+finish/i)
 
@@ -157,13 +173,15 @@ describe('AT-14: problems update live', () => {
       await waitFor(() =>
         expect(drawnNodes(canvas).map((n) => n.getAttribute('aria-label'))).not.toContain('START start'),
       )
-      await waitFor(() => expect(problemNames(queryProblemsPanel()!).join('\n')).toMatch(/^Error:.*no START node/m))
+      await waitFor(async () =>
+        expect(problemNames(await openProblems(user)).join('\n')).toMatch(/^Error:.*no START node/m),
+      )
       expect(problemsCount()).toMatch(/^1 error$/)
 
       node(canvas, 'END end').focus()
       await pressUndo(user)
       await waitForNodes(canvas, 'START start')
-      await waitFor(() => expect(problemButtons(queryProblemsPanel()!)).toHaveLength(0))
+      await waitFor(async () => expect(problemButtons(await openProblems(user))).toHaveLength(0))
       expect(problemsCount()).toMatch(/^No problems$/i)
       expect(calls).toHaveLength(0)
     },
@@ -201,6 +219,8 @@ describe('AT-15: the save gate', () => {
       )
       await pressSave(user)
       await waitFor(() => expect(alertText()).toMatch(/no START node/))
+      // The refusal opens the Problems tab on its first blocking problem.
+      await waitFor(() => expect(problemsTabSelected()).toBe(true))
       panel = screen.getByRole('region', { name: 'Problems' })
       const noStart = problemButtons(panel).filter((b) =>
         /no START node/.test(b.getAttribute('aria-label') ?? textOf(b)),
@@ -231,9 +251,9 @@ describe('AT-N1: validation never writes or blocks viewing', () => {
     // AT-3's variant: the macro with a dangling edge.
     {
       const { user, canvas, calls } = await openEditable('workspace-npqs', 'npqs', MACRO, { edit: danglingE2 })
-      const panel = await openProblems(user)
-      expect(problemButtons(panel).length).toBeGreaterThan(0)
-      for (const b of problemButtons(panel)) await user.click(b)
+      const count = problemButtons(await openProblems(user)).length
+      expect(count).toBeGreaterThan(0)
+      for (let i = 0; i < count; i++) await user.click(problemButtons(await openProblems(user))[i])
       expect(drawnNodes(canvas)).toHaveLength(3)
       expect(textOf(document.body)).not.toMatch(SCREEN_CRASH)
       expect(calls).toHaveLength(0)
@@ -281,7 +301,7 @@ describe('AT-N1: validation never writes or blocks viewing', () => {
           `${name}: ${p.message}`,
         ).toBe(true)
       }
-      for (const b of problemButtons(panel)) await app.user.click(b)
+      for (let i = 0; i < names.length; i++) await app.user.click(problemButtons(await openProblems(app.user))[i])
       expect(drawnNodes(canvas).length, name).toBeGreaterThan(0)
       expect(textOf(document.body), name).not.toMatch(SCREEN_CRASH)
       expect(app.calls, name).toHaveLength(0)
@@ -358,6 +378,92 @@ describe('Decision: the dangling edge’s DOM contract', () => {
       expect(ghosts[0].hasAttribute('data-x')).toBe(false)
       expect(ghosts[0].hasAttribute('data-y')).toBe(false)
       expect(ghosts[0].getAttribute('tabindex')).toBe('-1')
+    },
+    UI,
+  )
+})
+
+describe('Decision: problems inside a collapsed region', () => {
+  const NPQS_MACRO = 'npqs-export-phytosanitary-reg'
+  const LAB_MEMBERS = [
+    'lab_result_split',
+    'lab_result_join',
+    'n4_0b_lab_resubmit_draw',
+    'n4_0c_lab_resubmit_officer_draw',
+    'n2_1b_lab_resubmit_test',
+  ]
+  const HIDDEN = LAB_MEMBERS.filter((id) => id !== 'lab_result_split')
+
+  /** The macro's problems as the validator reports them (the partial fixture's TASK templates are missing). */
+  async function macroProblems(): Promise<Problem[]> {
+    const { workspace } = await loadFixture('workspace-tnsw-macros')
+    return validateArtifacts(workspace, [refOf(workspace, 'tnsw', 'workflow', NPQS_MACRO)])
+  }
+
+  /** Opens the macro in the editor and collapses lab_result_split's region from the split's inspector. */
+  async function openCollapsed() {
+    const app = await openEditable('workspace-tnsw-macros', 'tnsw', NPQS_MACRO, {
+      firstNode: 'GATEWAY lab_result_split',
+    })
+    await selectNode(app.user, app.canvas, 'GATEWAY lab_result_split')
+    if (!/true/.test(screen.queryByRole('tab', { name: 'Selection' })?.getAttribute('aria-selected') ?? 'true'))
+      choosePanelTab('Selection')
+    await app.user.click(await within(inspector()).findByRole('button', { name: 'Collapse region' }, { timeout: 3000 }))
+    const box = await waitFor(
+      () => {
+        const found = app.canvas.querySelector<HTMLElement>('[data-region="lab_result_split"]')
+        expect(found, 'region box lab_result_split').not.toBeNull()
+        return found!
+      },
+      { timeout: 3000 },
+    )
+    const drawn = drawnNodes(app.canvas).map((n) => n.getAttribute('aria-label') ?? '')
+    expect(drawn).not.toContain('TASK n4_0b_lab_resubmit_draw')
+    return { ...app, box }
+  }
+
+  it(
+    'Decision: the hidden nodes’ markers roll up onto the region box, with their error count',
+    async () => {
+      const hiddenErrors = errorsOf(await macroProblems()).filter(
+        (p) => p.nodeId !== undefined && HIDDEN.includes(p.nodeId),
+      )
+      expect(hiddenErrors.length).toBeGreaterThan(0)
+      const { box, calls } = await openCollapsed()
+      const count = new RegExp(`(^|[^\\d])${hiddenErrors.length} errors?\\b`)
+      await waitFor(() => expect(box).toHaveAccessibleDescription(count))
+      expect(calls).toHaveLength(0)
+    },
+    UI,
+  )
+
+  it(
+    'Decision: activating a problem on a hidden node expands its region, selects and centres the node, and keeps the Problems tab',
+    async () => {
+      const target = errorsOf(await macroProblems()).find((p) => p.nodeId === 'n4_0b_lab_resubmit_draw')
+      expect(target, 'an error on n4_0b_lab_resubmit_draw').toBeDefined()
+      const { user, canvas, calls } = await openCollapsed()
+
+      const panel = await openProblems(user)
+      const button = problemButtons(panel).filter((b) => {
+        const name = b.getAttribute('aria-label') ?? textOf(b)
+        return /^Error:/.test(name) && name.includes(target!.message) && name.includes('n4_0b_lab_resubmit_draw')
+      })
+      expect(button).toHaveLength(1)
+      await user.click(button[0])
+
+      await waitForNodes(canvas, 'TASK n4_0b_lab_resubmit_draw')
+      expect(canvas.querySelector('[data-region="lab_result_split"]')).toBeNull()
+      await waitFor(() => expect(node(canvas, 'TASK n4_0b_lab_resubmit_draw')).toHaveClass('selected'))
+      await waitFor(() => {
+        const view = viewportOf(canvas)
+        const c = centreOf(node(canvas, 'TASK n4_0b_lab_resubmit_draw'))
+        expect(Math.abs(c.x * view.zoom + view.x - WIDTH / 2)).toBeLessThan(2)
+        expect(Math.abs(c.y * view.zoom + view.y - HEIGHT / 2)).toBeLessThan(2)
+      })
+      expect(viewportOf(canvas).zoom).toBe(1)
+      expect(problemsTabSelected()).toBe(true)
+      expect(calls).toHaveLength(0)
     },
     UI,
   )

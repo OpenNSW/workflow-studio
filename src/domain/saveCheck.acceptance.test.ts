@@ -1,5 +1,7 @@
 // @vitest-environment node
-// Acceptance tests for #5 (edit workflows), unit layer: the minimum save check and the gate every save goes through.
+// Acceptance tests for #5 (edit workflows), unit layer: the gate every save goes through. Rewritten for #7 (approved by
+// the human, 2026-11-27): #7 binds the active check to TNSW's rules (tnswSaveCheck) and retires the minimum check, so
+// the cases keep their intent with #7's problem codes.
 // Fixture: test/fixtures/acceptance/workspace-npqs (see SOURCES.md there), edited in memory per case.
 import { describe, expect, it } from 'vitest'
 import type { ArtifactRef, WorkflowDefinition } from '@/domain/artifacts/types'
@@ -9,7 +11,8 @@ import { createMemoryStore } from '@/domain/memoryStore'
 import { StudioError } from '@/domain/storage'
 import { findArtifact, openWorkspace, prepareArtifactSave } from '@/domain/workspace'
 import { fixtureFiles, WF } from '@/test/acceptance/fixtureFiles'
-import { SaveCheckError, activeSaveCheck, gateSave, minimumSaveCheck, type SaveProblem } from '@/domain/saveCheck'
+import { SaveCheckError, activeSaveCheck, gateSave, type SaveProblem } from '@/domain/saveCheck'
+import { tnswSaveCheck } from '@/domain/validation/saveGate'
 
 const REF: ArtifactRef = { bundle: 'npqs', kind: 'workflow', id: 'npqs_visual_sample_draw', version: '' }
 
@@ -70,22 +73,22 @@ describe('AT-D6: the gate blocks only on problems in the files a save writes', (
     expect(pick(err.problems)).toEqual(
       expect.arrayContaining([
         { severity: 'error', code: 'duplicate_node_id', path: WF, pointer: '/nodes/3/id' },
-        { severity: 'error', code: 'missing_endpoint', path: WF, pointer: '/edges/1/target_id' },
+        { severity: 'error', code: 'edge_missing_node', path: WF, pointer: '/edges/1/target_id' },
       ]),
     )
-    const dup = err.problems.find((p) => p.code === 'duplicate_node_id')!
-    expect(dup.message).toBe('Nodes 0 and 3 both have id "start"')
-    const missing = err.problems.find((p) => p.code === 'missing_endpoint')!
-    expect(missing.message).toMatch(/Edge "e2"[^]*"finish"[^]*doesn't exist/)
+    const dup = err.problems.find((p) => p.code === 'duplicate_node_id' && p.pointer === '/nodes/3/id')!
+    expect(dup.message).toMatch(/(^|[^\w])start([^\w]|$)/)
+    const missing = err.problems.find((p) => p.code === 'edge_missing_node')!
+    expect(missing.message).toMatch(/\be2\b[^]*\bfinish\b|\bfinish\b[^]*\be2\b/)
   })
 
-  it('AT-D6: the active check is the minimum check until #7 binds its own', () => {
-    expect(activeSaveCheck).toBe(minimumSaveCheck)
+  it('AT-D6: the active check is #7’s TNSW check', () => {
+    expect(activeSaveCheck).toBe(tnswSaveCheck)
   })
 })
 
-describe('AT-N3 (unit): the minimum check', () => {
-  it('AT-N3 (unit): a workflow with no START node is refused with no_start at /nodes', async () => {
+describe('AT-N3 (unit): the active check', () => {
+  it('AT-N3 (unit): a workflow with no START node is refused with no_start', async () => {
     const { ws, value } = await open(fixtureFiles('workspace-npqs'))
     const noStart: WorkflowDefinition = {
       ...value,
@@ -93,19 +96,17 @@ describe('AT-N3 (unit): the minimum check', () => {
       edges: value.edges.filter((e) => e.source_id !== 'start'),
     }
     const parts = await prepareChain(ws, [(w) => prepareArtifactSave(w, REF, noStart)])
-    const problems = minimumSaveCheck(parts, { pins: new Map() })
-    expect(problems).toContainEqual({
-      severity: 'error',
-      code: 'no_start',
-      message: 'There is no START node',
-      path: WF,
-      pointer: '/nodes',
-    })
+    const problems = tnswSaveCheck(parts, { pins: new Map() })
+    const found = problems.filter((p) => p.code === 'no_start')
+    expect(found).toHaveLength(1)
+    expect(found[0]).toMatchObject({ severity: 'error', path: WF })
+    // #5's UI AT-N3 reads this phrase in the refusal's alert.
+    expect(found[0].message).toContain('There is no START node')
     const err = gateError(() => gateSave(parts, { pins: new Map() }))
     expect(err.problems.map((p) => p.code)).toContain('no_start')
   })
 
-  it('AT-N3 (unit): empty and repeated edge ids and a second START are reported where they are', async () => {
+  it('AT-N3 (unit): empty and repeated ids, a second START and a missing endpoint are reported where they are', async () => {
     const { ws, value } = await open(fixtureFiles('workspace-npqs'))
     const broken: WorkflowDefinition = {
       ...value,
@@ -117,22 +118,26 @@ describe('AT-N3 (unit): the minimum check', () => {
       ],
     }
     const parts = await prepareChain(ws, [(w) => prepareArtifactSave(w, REF, broken)])
-    const problems = pick(minimumSaveCheck(parts, { pins: new Map() }))
-    expect(problems).toEqual(
+    const all = tnswSaveCheck(parts, { pins: new Map() })
+    expect(pick(all)).toEqual(
       expect.arrayContaining([
-        { severity: 'error', code: 'empty_node_id', path: WF, pointer: '/nodes/3/id' },
-        { severity: 'error', code: 'several_starts', path: WF, pointer: '/nodes/4/type' },
+        { severity: 'error', code: 'empty_id', path: WF, pointer: '/nodes/3/id' },
         { severity: 'error', code: 'duplicate_edge_id', path: WF, pointer: '/edges/2/id' },
-        { severity: 'error', code: 'empty_edge_id', path: WF, pointer: '/edges/3/id' },
-        { severity: 'error', code: 'missing_endpoint', path: WF, pointer: '/edges/3/target_id' },
+        { severity: 'error', code: 'empty_id', path: WF, pointer: '/edges/3/id' },
+        { severity: 'error', code: 'edge_missing_node', path: WF, pointer: '/edges/3/target_id' },
       ]),
     )
+    // A second START is a warning (TNSW uses only the first), on start_2.
+    const extra = all.filter((p) => p.code === 'extra_start')
+    expect(extra).toHaveLength(1)
+    expect(extra[0]).toMatchObject({ severity: 'warning', path: WF })
+    expect(extra[0].pointer).toMatch(/^\/nodes\/4(\/|$)/)
   })
 
   it('AT-N3 (unit): the fixture as loaded passes', async () => {
     const { ws, value } = await open(fixtureFiles('workspace-npqs'))
     const parts = await prepareChain(ws, [(w) => prepareArtifactSave(w, REF, { ...value, name: 'Edited' })])
-    expect(minimumSaveCheck(parts, { pins: new Map() })).toEqual([])
+    expect(tnswSaveCheck(parts, { pins: new Map() })).toEqual([])
     expect(gateSave(parts, { pins: new Map() })).toEqual([])
   })
 })
