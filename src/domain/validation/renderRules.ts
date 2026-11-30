@@ -6,12 +6,9 @@ import { lookup, type ValidationContext } from '@/domain/validation/context'
 import { RENDER_CONFIG_SHAPE, checkGoShape } from '@/domain/validation/goShape'
 import type { Problem } from '@/domain/validation/problem'
 import { problemFor } from '@/domain/validation/rules'
-
-const text = (v: unknown): string => (typeof v === 'string' ? v : '')
+import { text, lastSegment } from '@/domain/validation/text'
 
 const LAYOUT_PREFIX = '#/layouts/'
-
-const lastSegment = (pointer: string): string => pointer.slice(pointer.lastIndexOf('/') + 1).replace(/~1/g, '/')
 
 /** How a layout differs from a permutation of all the section keys, or null when it is one. */
 function layoutDifference(layout: unknown[], sections: readonly string[]): string | null {

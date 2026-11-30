@@ -155,6 +155,13 @@ function drawnFocus(order: Chosen[], layout: WorkflowLayout, focus: CanvasSelect
   return order.find((o) => o.element === focus.element && o.index === at) ?? null
 }
 
+/** The node an edge the layout doesn't draw hangs on, the one inside a collapsed region; null for an edge that is drawn. */
+function hiddenEdgeEnd(graph: WorkflowGraph, layout: WorkflowLayout, edge: number): number | null {
+  if (layout.routes.has(edge)) return null
+  const anchor = graph.edgeAt(edge)?.source ?? graph.danglingAt(edge)?.anchor
+  return anchor ?? null
+}
+
 const round2 = (n: number): number => Math.round(n * 100) / 100
 
 /** The DOM id of the React Flow element holding `target`, or null. */
@@ -247,10 +254,11 @@ function Canvas({
     const want = wanted.current
     const root = section.current
     if (want === null || root === null) return
-    // A node a collapsed region hides is revealed and centred as Find does, once it is drawn.
-    if (want.element === 'node' && layout.regionOf.has(want.index)) {
+    // A node a collapsed region hides, or an edge it hides (revealed by its source), is expanded and centred as Find does.
+    const hiddenAt = want.element === 'node' ? want.index : hiddenEdgeEnd(graph, layout, want.index)
+    if (hiddenAt !== null && layout.regionOf.has(hiddenAt)) {
       wanted.current = null
-      revealAndCentre(want.index, true)
+      revealAndCentre(hiddenAt, true)
       return
     }
     const element = root.querySelector<HTMLElement>(`[data-id="${displayKey(want, layout)}"]`)

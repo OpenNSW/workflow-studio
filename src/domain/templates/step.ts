@@ -1,5 +1,8 @@
 import { setMember, type JsonValue } from '@/domain/json/parse'
+import type { StepTemplate, WorkflowNode } from '@/domain/artifacts/types'
 import type { CatalogueEntry } from '@/domain/plugins/catalogue'
+import { checkPluginProperties, inputsOfNode } from '@/domain/plugins/step'
+import type { PropertyProblem } from '@/domain/plugins/schema'
 
 type JsonObject = { [k: string]: JsonValue }
 
@@ -28,4 +31,28 @@ export function applyUndeclared(props: JsonObject, declared: readonly string[], 
     if (!declared.includes(key) && !Object.hasOwn(props, key)) setMember(out, key, value)
   }
   return out
+}
+
+/**
+ * The problems of `properties` that TNSW would act on for a step of `entry`'s plugin started by `node`: none when the
+ * plugin ignores invalid properties, else every one but a requirement that the node's optional inputs may or may not cause.
+ */
+export function blockingProperties(
+  entry: CatalogueEntry,
+  properties: JsonValue,
+  node: WorkflowNode,
+): PropertyProblem[] {
+  if (entry.descriptor.propertiesInvalid !== 'parks') return []
+  const step = { id: '', task_type: entry.descriptor.taskType, plugin_properties: properties } as StepTemplate
+  const catalogue = { entries: [entry], problems: [] }
+  return checkPluginProperties(step, catalogue, inputsOfNode(node)).filter((p) => p.certain !== false)
+}
+
+/**
+ * The top-level properties a new step must be given: those its plugin requires, or the node's inputs make required, that
+ * its `x-prefill` doesn't fill.
+ */
+export function askedProperties(entry: CatalogueEntry, node: WorkflowNode): string[] {
+  const names = blockingProperties(entry, prefillProperties(entry), node).map((p) => p.pointer.split('/')[2])
+  return [...new Set(names)]
 }

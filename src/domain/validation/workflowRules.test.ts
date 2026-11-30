@@ -130,7 +130,7 @@ describe('workflowRules', () => {
           w.edges[1].target_id = 'g'
         }),
       )
-      expect(codesOf(none)).toEqual(['error:split_no_out_edges'])
+      expect(codesOf(none)).toEqual(['error:exclusive_split_no_out_edges'])
     })
 
     it('skips the counts for a node whose id is repeated', async () => {

@@ -102,14 +102,20 @@ function Editing({
   // Level pins decide how a workflow reads, and so what its templates' problems are; without them the problems are the
   // unpinned ones.
   const [pins, setPins] = useState<ReadonlyMap<string, 'macro' | 'task'>>(NO_PINS)
+  const [pinsError, setPinsError] = useState<string | null>(null)
   useEffect(() => {
     let cancelled = false
     loadLevelPins(store, workspace).then(
       (loaded) => {
-        if (!cancelled) setPins(loaded.pins)
+        if (cancelled) return
+        setPins(loaded.pins)
+        const [first] = loaded.errors.values()
+        setPinsError(first === undefined ? null : first.message)
       },
-      () => {
-        if (!cancelled) setPins(NO_PINS)
+      (e: unknown) => {
+        if (cancelled) return
+        setPins(NO_PINS)
+        setPinsError(e instanceof Error ? e.message : String(e))
       },
     )
     return () => {
@@ -220,6 +226,9 @@ function Editing({
           </div>
         )}
         <fieldset disabled={draft.saving} className="m-0 flex min-w-0 flex-col gap-4 border-0 px-6 py-5">
+          {pinsError !== null && (
+            <Notice>{`Couldn’t read the level pins: ${pinsError}. Problems are shown as for workflows with no pinned level.`}</Notice>
+          )}
           {shown !== null && (
             <Notice alert>
               {shown.text}

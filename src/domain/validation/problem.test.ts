@@ -3,7 +3,7 @@ import { compareProblems, type Problem } from '@/domain/validation/problem'
 
 const base: Problem = {
   severity: 'error',
-  code: 'x',
+  code: 'no_start',
   message: 'm',
   artifact: { bundle: 'b', kind: 'workflow', id: 'w', version: '' },
   path: 'b/w.json',

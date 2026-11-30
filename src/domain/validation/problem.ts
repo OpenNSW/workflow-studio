@@ -1,4 +1,5 @@
 import type { ArtifactRef } from '@/domain/artifacts/types'
+import type { RuleCode } from '@/domain/validation/rules'
 
 export type Severity = 'error' | 'warning'
 
@@ -12,8 +13,8 @@ export interface RuleSource {
 /** One thing wrong, or doubtful, in one artifact. A superset of `SaveProblem`. */
 export interface Problem {
   severity: Severity
-  /** A key of `RULES`, or `plugin_property`, `plugin_property_for_node` or `check_failed`. */
-  code: string
+  /** A key of `RULES`. */
+  code: RuleCode
   message: string
   artifact: ArtifactRef
   /** Workspace path of the file the pointer is in. */

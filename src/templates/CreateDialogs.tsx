@@ -2,22 +2,19 @@ import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } f
 import { Button, Callout, Dialog, Flex, Text, TextField } from '@radix-ui/themes'
 import { ExclamationTriangleIcon } from '@radix-ui/react-icons'
 import type { WorkflowEditSeam } from '@/canvas/useWorkflowEditor'
-import type { Artifact, ArtifactRef } from '@/domain/artifacts/types'
-import {
-  applyPrepared,
-  mergeWritten,
-  prepareChain,
-  type PrepareStep,
-  type PreparedPart,
-  type AppliedChange,
-} from '@/domain/change'
+import type { Artifact, ArtifactRef, WorkflowNode } from '@/domain/artifacts/types'
+import { applyPrepared, mergeWritten, prepareChain, type PrepareStep, type AppliedChange } from '@/domain/change'
 import { taskTarget, type OpenTarget } from '@/domain/drilldown'
-import { loadLevelPins, parseEditorMeta } from '@/domain/editorMeta'
-import { findEntry } from '@/domain/plugins/catalogue'
+import { loadLevelPins } from '@/domain/editorMeta'
+import { findEntry, type CatalogueEntry } from '@/domain/plugins/catalogue'
 import { buildReferenceIndex } from '@/domain/references'
 import { gateSave, SaveCheckError } from '@/domain/saveCheck'
 import { StudioError, type WorkspaceStore } from '@/domain/storage'
+import { getAt } from '@/domain/json/edit'
+import type { JsonParseError, JsonValue } from '@/domain/json/parse'
+import { askedProperties, blockingProperties, prefillProperties } from '@/domain/templates/step'
 import { createStepSteps, createTaskSteps, defaultTaskId } from '@/domain/templates/create'
+import { PluginPropertiesForm } from '@/templates/PluginPropertiesForm'
 import type { Workspace } from '@/domain/workspace'
 import { CONFLICT_MESSAGE } from '@/domain/workflowEdit/saveSteps'
 
@@ -47,25 +44,18 @@ export interface CreateStepDialogProps extends Props {
 const dirName = (path: string): string => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
 const joinPath = (dir: string, name: string): string => (dir === '' ? name : `${dir}/${name}`)
 
-function nodeOf(workflow: Artifact, nodeIndex: number): { id: string; name: string; templateId: string } {
-  const node = workflow.model?.kind === 'workflow' ? workflow.model.value.nodes[nodeIndex] : undefined
+function nodeOf(
+  workflow: Artifact,
+  nodeIndex: number,
+): { id: string; name: string; templateId: string; node: WorkflowNode } {
+  const found = workflow.model?.kind === 'workflow' ? workflow.model.value.nodes[nodeIndex] : undefined
+  const node = found
   return {
+    node: found ?? { id: '', type: 'TASK' },
     id: node?.id ?? '',
     name: typeof node?.name === 'string' ? node.name : '',
     templateId: typeof node?.task_template_id === 'string' ? node.task_template_id : '',
   }
-}
-
-/** Every pinned level the save check needs: the layouts of the workflows on disk, then those the parts write. */
-function pinsFor(parts: readonly PreparedPart[], onDisk: ReadonlyMap<string, 'macro' | 'task'>) {
-  const pins = new Map(onDisk)
-  for (const part of parts) {
-    if (part.kind !== 'layout_save') continue
-    const level = parseEditorMeta(part.text)?.level
-    if (level === undefined) pins.delete(part.workflowPath)
-    else pins.set(part.workflowPath, level)
-  }
-  return pins
 }
 
 function FieldRow({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ReactNode }) {
@@ -93,6 +83,64 @@ function Failure({ children }: { children: ReactNode }) {
       <Callout.Text>{children}</Callout.Text>
     </Callout.Root>
   )
+}
+
+interface StepProperties {
+  /** The step template as the form edits it: `plugin_properties` starts as the plugin's `x-prefill` ones. */
+  value: JsonValue
+  loaded: JsonValue
+  edit: (f: (value: JsonValue) => JsonValue) => { message: string } | null
+  onJsonError: (pointer: string, error: JsonParseError | null) => void
+  /** The properties the author must give: required, or required by the node's inputs, with no prefill. */
+  asked: string[]
+  /** What TNSW would still refuse in `value`, or text that doesn't parse. */
+  missing: boolean
+}
+
+/** The `plugin_properties` of the step being created, restarted whenever the plugin changes. */
+function useStepProperties(entry: CatalogueEntry | null, node: WorkflowNode): StepProperties {
+  const typeKey = entry?.descriptor.taskType ?? ''
+  const start = (): JsonValue => ({
+    task_type: typeKey,
+    plugin_properties: entry === null ? {} : prefillProperties(entry),
+  })
+  const initial = () => ({ typeKey, loaded: start(), value: start(), errors: new Map<string, JsonParseError>() })
+  const [state, setState] = useState(initial)
+  if (state.typeKey !== typeKey) setState(initial())
+  // One event makes one edit, and React renders between events, so `state` is the latest.
+  const edit = (f: (value: JsonValue) => JsonValue): { message: string } | null => {
+    try {
+      setState({ ...state, value: f(state.value) })
+      return null
+    } catch (e) {
+      if (e instanceof StudioError) return { message: e.message }
+      throw e
+    }
+  }
+  const onJsonError = (pointer: string, error: JsonParseError | null): void => {
+    const errors = new Map(state.errors)
+    if (error === null) errors.delete(pointer)
+    else errors.set(pointer, error)
+    setState({ ...state, errors })
+  }
+  const asked = entry === null ? [] : askedProperties(entry, node)
+  const props = getAt(state.value, ['plugin_properties']) ?? {}
+  const missing = entry !== null && (blockingProperties(entry, props, node).length > 0 || state.errors.size > 0)
+  return { value: state.value, loaded: state.loaded, edit, onJsonError, asked, missing }
+}
+
+/** The step as the properties form needs to know it: where it will be. It is not in the workspace. */
+function stepStandIn(bundle: string, id: string): Artifact {
+  return {
+    ref: { bundle, kind: 'subtask_template', id, version: '' },
+    path: '',
+    rowPath: '',
+    model: null,
+    loadError: null,
+    warnings: [],
+    problems: [],
+    source: null,
+  }
 }
 
 function failureText(e: unknown): string {
@@ -123,7 +171,8 @@ async function createWithNode(args: {
   const release = seam.lock()
   try {
     const parts = await prepareChain(workspace, [...args.files, ...seam.saveStepsWith(nodeId, templateId)])
-    gateSave(parts, { pins: pinsFor(parts, args.pins) })
+    // The check applies the layouts the parts write over the pins on disk.
+    gateSave(parts, { pins: args.pins })
     const applied: AppliedChange = await applyPrepared(store, parts, args.summary)
     seam.commitSaved(applied, nodeId, templateId)
     args.onWorkspaceChange((cur) => mergeWritten(cur, parts, applied))
@@ -336,6 +385,7 @@ export function CreateStepDialog({
   const [error, setError] = useState<string | null>(null)
   const pinsState = useLevelPins(workspace, store)
   const entry = findEntry(workspace.plugins, taskType.trim()) ?? null
+  const properties = useStepProperties(entry, node.node)
   const last = id.trim().split('--').pop() ?? ''
   const shownPath = path ?? joinPath(dirName(workflow.rowPath), `${last}.json`)
   const namespaceMissing = entry?.descriptor.outputNamespace === 'required' && namespace.trim() === ''
@@ -364,6 +414,7 @@ export function CreateStepDialog({
           taskType: taskType.trim(),
           outputNamespace: namespace.trim(),
           entry,
+          properties: getAt(properties.value, ['plugin_properties']),
         }),
         nodeId: node.id,
         templateId: newId,
@@ -386,7 +437,7 @@ export function CreateStepDialog({
       onClose={onClose}
       onSubmit={(e) => void submit(e)}
       busy={busy}
-      canCreate={ready && taskType.trim() !== '' && id.trim() !== ''}
+      canCreate={ready && taskType.trim() !== '' && id.trim() !== '' && !properties.missing}
       error={
         error ?? (pinsState !== null && 'error' in pinsState ? `Couldn’t read the layouts: ${pinsState.error}` : null)
       }
@@ -428,6 +479,22 @@ export function CreateStepDialog({
           autoComplete="off"
         />
       </FieldRow>
+      {entry !== null && properties.asked.length > 0 && (
+        <Flex direction="column" gap="2">
+          <Text size="2" weight="medium">
+            Required properties
+          </Text>
+          <PluginPropertiesForm
+            workspace={workspace}
+            step={stepStandIn(workflow.ref.bundle, id.trim())}
+            value={properties.value}
+            loaded={properties.loaded}
+            edit={properties.edit}
+            onJsonError={properties.onJsonError}
+            only={(field) => properties.asked.includes(field.name)}
+          />
+        </Flex>
+      )}
       <FieldRow id={`${ids}-path`} label="Path" hint="Relative to the bundle.">
         <TextField.Root
           id={`${ids}-path`}

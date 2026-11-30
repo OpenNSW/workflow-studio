@@ -136,6 +136,20 @@ describe('viewProblems', () => {
   })
 
   describe('with a cache', () => {
+    it('builds the saved workspace’s context once while the workspace and pins stay the same', async () => {
+      const ws = await loadVariant('workspace-npqs')
+      const ref = refOf(ws, 'npqs', 'workflow', MACRO)
+      const cache = createProblemCache()
+      const args = { pins: NO_PINS, scope: [ref], cache }
+      viewProblems(ws, { ...args, edits: [] })
+      const first = cache.base?.ctx
+      expect(first).toBeDefined()
+      viewProblems(ws, { ...args, edits: [{ ref, value: { ...definitionOf(ws, MACRO), name: 'x' } }] })
+      expect(cache.base?.ctx).toBe(first)
+      viewProblems(ws, { ...args, pins: new Map(), edits: [] })
+      expect(cache.base?.ctx).not.toBe(first)
+    })
+
     it('reuses the problems of artifacts the edits cannot change, and recomputes those they can', async () => {
       const ws = await loadVariant('workspace-npqs')
       const macro = refOf(ws, 'npqs', 'workflow', MACRO)

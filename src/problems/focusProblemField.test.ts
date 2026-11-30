@@ -4,7 +4,7 @@ import { focusProblemField, problemTarget } from '@/problems/focusProblemField'
 
 const problem = (path: string, pointer: string): Problem => ({
   severity: 'error',
-  code: 'x',
+  code: 'no_start',
   message: 'm',
   artifact: { bundle: 'b', kind: 'workflow', id: 'w', version: '' },
   path,

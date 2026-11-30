@@ -1,11 +1,10 @@
 import { isJsonObject } from '@/domain/artifacts/parse'
 import type { WorkflowDefinition, WorkflowEdge, WorkflowNode } from '@/domain/artifacts/types'
 import { escapePointer } from '@/domain/json/pointer'
-import { edgePlace, nodePlace, type Place, type RuleCode } from '@/domain/validation/rules'
+import { edgePlace, nodePlace, type Place, type FixedCode } from '@/domain/validation/rules'
+import { text } from '@/domain/validation/text'
 
-export type Emit = (code: RuleCode, message: string, place: Place) => void
-
-const text = (v: unknown): string => (typeof v === 'string' ? v : '')
+export type Emit = (code: FixedCode, message: string, place: Place) => void
 
 /** The pairing, mapping and region rules of core's `ValidateBatchGateways` and `ValidateParallelGateways`. */
 interface Kind {

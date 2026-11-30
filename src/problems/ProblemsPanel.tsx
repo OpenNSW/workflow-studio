@@ -10,6 +10,8 @@ export interface ProblemsPanelProps {
   highlight?: Pick<SaveProblem, 'code' | 'path' | 'pointer'> | null
   /** Why the check couldn't run; shown instead of the list. */
   failure?: string | null
+  /** Said above the list, such as where a problem that isn't in the open file is. */
+  note?: string | null
   onActivate: (problem: Problem) => void
 }
 
@@ -20,7 +22,7 @@ const same = (a: Pick<SaveProblem, 'code' | 'path' | 'pointer'>, b: Problem): bo
   a.code === b.code && a.path === b.path && a.pointer === b.pointer
 
 /** The problems of what is open, errors first; each is a button that goes to where it is. */
-export function ProblemsPanel({ problems, highlight, failure, onActivate }: ProblemsPanelProps) {
+export function ProblemsPanel({ problems, highlight, failure, note, onActivate }: ProblemsPanelProps) {
   const refs = useRef(new Map<Problem, HTMLButtonElement>())
   useEffect(() => {
     if (!highlight) return
@@ -29,6 +31,11 @@ export function ProblemsPanel({ problems, highlight, failure, onActivate }: Prob
   }, [highlight, problems])
   return (
     <section aria-label="Problems" className="flex flex-col gap-2 p-4">
+      {note != null && (
+        <Text size="2" color="amber" role="status">
+          {note}
+        </Text>
+      )}
       {failure ? (
         <Text size="2" color="red" role="status">
           Checking failed: {failure}

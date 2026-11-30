@@ -1,10 +1,8 @@
 import type { WorkflowDefinition, WorkflowEdge, WorkflowNode } from '@/domain/artifacts/types'
-import { EVALUATION_ORDER_GATEWAYS } from '@/domain/workflowGateways'
+import { EVALUATION_ORDER_GATEWAYS, NODE_TYPES, isOneOf, type NodeType } from '@/domain/workflowGateways'
 import { compareGoStrings } from '@/shared/goStrings'
 
-export type NodeKind = 'START' | 'END' | 'TASK' | 'GATEWAY' | 'SPLIT_TASK' | 'TIMER' | 'SIGNALING' | 'unknown'
-
-const KNOWN_KINDS: readonly string[] = ['START', 'END', 'TASK', 'GATEWAY', 'SPLIT_TASK', 'TIMER', 'SIGNALING']
+export type NodeKind = NodeType | 'unknown'
 
 export { EVALUATION_ORDER_GATEWAYS, compareGoStrings }
 
@@ -79,7 +77,7 @@ function text(value: unknown): string {
 }
 
 function nodeKind(type: string): NodeKind {
-  return KNOWN_KINDS.includes(type) ? (type as NodeKind) : 'unknown'
+  return isOneOf(NODE_TYPES, type) ? type : 'unknown'
 }
 
 function toGraphNode(node: WorkflowNode, index: number): GraphNode {

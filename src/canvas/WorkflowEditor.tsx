@@ -148,6 +148,7 @@ export function WorkflowEditor({
   )
   const found = useProblems({ workspace, pins, edits, scope, workflow: artifact.ref, graph })
   const [highlight, setHighlight] = useState<SaveProblem | null>(null)
+  const [note, setNote] = useState<string | null>(null)
   // A refused save shows the Problems tab on the first problem that stopped it.
   const [seenRefusal, setSeenRefusal] = useState(editor.problems)
   if (editor.problems !== seenRefusal) {
@@ -381,7 +382,11 @@ export function WorkflowEditor({
 
   /** Goes to where a problem is: its element on the canvas, else its field; the Problems tab stays for an element. */
   function activateProblem(problem: Problem): void {
-    if (problem.path !== path) return
+    if (problem.path !== path) {
+      setNote(`That problem is in ${problem.path}, not in this workflow. Open that file to fix it.`)
+      return
+    }
+    setNote(null)
     const target = elementOf(problem)
     if (target !== null) {
       onSelectionChange(target)
@@ -455,6 +460,7 @@ export function WorkflowEditor({
                 problems={found.problems}
                 highlight={highlight}
                 failure={found.failure}
+                note={note}
                 onActivate={activateProblem}
               />
             ),

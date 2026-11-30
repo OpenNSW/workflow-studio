@@ -1,3 +1,4 @@
+import { plural } from '@/domain/validation/text'
 import type { Problem, Severity } from '@/domain/validation/problem'
 import type { BehindPart, BehindSummary } from '@/domain/validation/validate'
 import type { WorkflowLayout } from '@/canvas/graph/layout'
@@ -13,8 +14,6 @@ export interface CanvasMarker {
   /** What the element's accessible description reads. */
   description: string
 }
-
-const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`
 
 /** `1 error`, `2 warnings` or `1 error and 2 warnings`. */
 export function countsText(errors: number, warnings: number): string {

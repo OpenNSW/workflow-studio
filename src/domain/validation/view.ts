@@ -19,6 +19,8 @@ export interface ProblemCache {
   delete(artifact: Artifact): void
   /** The edits of the last pass; what they changed is stale once they change again. */
   edited: ArtifactRef[]
+  /** The context over the saved workspace, which the cache outlives no more than the workspace and its pins. */
+  base?: { workspace: Workspace; pins: ReadonlyMap<string, 'macro' | 'task'>; ctx: ValidationContext }
 }
 
 export function createProblemCache(): ProblemCache {
@@ -90,17 +92,22 @@ function invalidate(
 export function viewProblems(ws: Workspace, args: ViewArgs): ProblemView {
   const { pins, edits, scope, workflow, cache } = args
   const overlay = overlayEdits(ws, edits)
-  const ctx = createValidationContext(overlay, { pins })
+  // The saved workspace's index is built once for as long as the cache lives; with no edits it is the edited one too.
+  const kept = cache?.base
+  const base =
+    kept !== undefined && kept.workspace === ws && kept.pins === pins ? kept.ctx : createValidationContext(ws, { pins })
+  if (cache !== undefined) cache.base = { workspace: ws, pins, ctx: base }
+  const ctx = overlay === ws ? base : createValidationContext(overlay, { pins })
   if (cache !== undefined) {
     const refs = [...cache.edited, ...edits.map((e) => e.ref)]
-    if (refs.length > 0) invalidate(cache, createValidationContext(ws, { pins }), ctx, refs)
+    if (refs.length > 0) invalidate(cache, base, ctx, refs)
     cache.edited = edits.map((e) => e.ref)
   }
   const validate = (ref: ArtifactRef): Problem[] => {
     const artifact = findArtifact(overlay, ref)
     if (artifact === undefined) return []
-    const kept = cache?.get(artifact)
-    if (kept !== undefined) return kept
+    const known = cache?.get(artifact)
+    if (known !== undefined) return known
     const found = validateArtifact(ctx, ref)
     cache?.set(artifact, found)
     return found

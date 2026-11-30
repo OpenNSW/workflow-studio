@@ -2,7 +2,7 @@ import type { WorkflowDefinition, WorkflowEdge, WorkflowNode } from '@/domain/ar
 import { isJsonObject } from '@/domain/artifacts/parse'
 import type { NodePosition } from '@/domain/editorMeta'
 import { setMember } from '@/domain/json/parse'
-import { EVALUATION_ORDER_GATEWAYS } from '@/domain/workflowGateways'
+import { EVALUATION_ORDER_GATEWAYS, type GatewayType, type NodeType } from '@/domain/workflowGateways'
 import { builtInRegionName, findRegions } from '@/domain/workflowRegions'
 import { checkEdgeId, checkNodeId, nextEdgeId, nextNodeId } from '@/domain/workflowEdit/ids'
 import { sameRegionNames, type Centre, type EditSelection, type EditorState } from '@/domain/workflowEdit/state'
@@ -39,8 +39,8 @@ export type EditOutcome =
   { ok: true; state: EditorState; selection: EditSelection } | { ok: false; refusal: EditRefusal }
 
 export interface NewNodeSpec {
-  type: 'START' | 'END' | 'TASK' | 'GATEWAY'
-  gatewayType?: 'EXCLUSIVE_SPLIT' | 'EXCLUSIVE_JOIN'
+  type: Extract<NodeType, 'START' | 'END' | 'TASK' | 'GATEWAY'>
+  gatewayType?: Extract<GatewayType, 'EXCLUSIVE_SPLIT' | 'EXCLUSIVE_JOIN'>
   taskTemplateId?: string
 }
 

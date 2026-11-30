@@ -1,5 +1,6 @@
 import type { Artifact, ArtifactRef } from '@/domain/artifacts/types'
 import type { PrepareStep } from '@/domain/change'
+import type { JsonValue } from '@/domain/json/parse'
 import { referenceAt, targetOf } from '@/domain/drilldown'
 import { prepareEditorMetaSave } from '@/domain/editorMeta'
 import type { CatalogueEntry } from '@/domain/plugins/catalogue'
@@ -84,15 +85,17 @@ export interface NewStepInput {
   outputNamespace: string
   /** The plugin's catalogue entry; null for a task type with no descriptor. */
   entry: CatalogueEntry | null
+  /** The `plugin_properties` to write; the entry's `x-prefill` properties when left out. */
+  properties?: JsonValue
 }
 
-/** The create part for a step template: its `x-prefill` properties and its manifest row. */
+/** The create part for a step template: its properties (by default the `x-prefill` ones) and its manifest row. */
 export function createStepSteps(input: NewStepInput): PrepareStep[] {
   const value = {
     id: input.id,
     task_type: input.taskType,
     ...(input.outputNamespace === '' ? {} : { output_namespace: input.outputNamespace }),
-    plugin_properties: input.entry === null ? {} : prefillProperties(input.entry),
+    plugin_properties: input.properties ?? (input.entry === null ? {} : prefillProperties(input.entry)),
   }
   return [
     (ws) =>

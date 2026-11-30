@@ -7,27 +7,22 @@ import { parseGoDuration } from '@/domain/validation/duration'
 import { WORKFLOW_SHAPE, checkGoShape } from '@/domain/validation/goShape'
 import type { Problem } from '@/domain/validation/problem'
 import { checkGateways } from '@/domain/validation/regions'
-import { edgePlace, nodePlace, problemFor, type Place, type RuleCode } from '@/domain/validation/rules'
+import {
+  descriptorProblem,
+  edgePlace,
+  nodePlace,
+  problemFor,
+  type FixedCode,
+  type Place,
+} from '@/domain/validation/rules'
+import { GATEWAY_TYPES, NODE_TYPES, isOneOf } from '@/domain/workflowGateways'
+import { text, lastSegment } from '@/domain/validation/text'
 
-const text = (v: unknown): string => (typeof v === 'string' ? v : '')
+type DescriptorArgs = Parameters<typeof descriptorProblem> extends [unknown, ...infer Rest] ? Rest : never
 
-const NODE_TYPES = ['START', 'END', 'TASK', 'GATEWAY', 'SPLIT_TASK', 'TIMER', 'SIGNALING']
-const GATEWAY_TYPES = [
-  'EXCLUSIVE_SPLIT',
-  'EXCLUSIVE_JOIN',
-  'PARALLEL_SPLIT',
-  'PARALLEL_JOIN',
-  'BATCH_SPLIT',
-  'BATCH_JOIN',
-]
-const SPLIT_GATEWAYS = ['EXCLUSIVE_SPLIT', 'PARALLEL_SPLIT', 'BATCH_SPLIT']
+const SPLIT_GATEWAYS: readonly string[] = ['EXCLUSIVE_SPLIT', 'PARALLEL_SPLIT', 'BATCH_SPLIT']
 const SPLIT_MODES = ['SAME_TEMPLATE', 'DIFFERENT_TEMPLATES']
 const FAILURE_MODES = ['FAIL_FAST', 'COLLECT_ALL']
-
-/** The last pointer segment, unescaped, for a message. */
-function lastSegment(pointer: string): string {
-  return (pointer.slice(pointer.lastIndexOf('/') + 1) || 'the file').replace(/~1/g, '/').replace(/~0/g, '~')
-}
 
 /** What a repeated or empty id is called in a message. */
 const quote = (id: string): string => `"${id}"`
@@ -38,8 +33,11 @@ class Collector {
   constructor(artifact: Artifact) {
     this.artifact = artifact
   }
-  add = (code: RuleCode, message: string, place: Place, override?: Parameters<typeof problemFor>[4]): void => {
-    this.problems.push(problemFor(this.artifact, code, message, place, override))
+  add = (code: FixedCode, message: string, place: Place): void => {
+    this.problems.push(problemFor(this.artifact, code, message, place))
+  }
+  descriptor = (...args: DescriptorArgs): void => {
+    this.problems.push(descriptorProblem(this.artifact, ...args))
   }
 }
 
@@ -162,7 +160,12 @@ function checkOutEdges(
         case 'EXCLUSIVE_SPLIT':
         case 'PARALLEL_SPLIT':
         case 'BATCH_SPLIT':
-          if (out.length === 0) c.add('split_no_out_edges', `${name} has no outgoing edges`, at)
+          if (out.length === 0)
+            c.add(
+              node.gateway_type === 'EXCLUSIVE_SPLIT' ? 'exclusive_split_no_out_edges' : 'split_no_out_edges',
+              `${name} has no outgoing edges`,
+              at,
+            )
           break
         case 'EXCLUSIVE_JOIN':
         case 'BATCH_JOIN':
@@ -223,7 +226,7 @@ function checkConfig(ctx: ValidationContext, artifact: Artifact, i: number, node
       checkSplitTask(ctx, artifact, i, node, name, c)
       break
     case 'GATEWAY':
-      if (!GATEWAY_TYPES.includes(text(node.gateway_type))) {
+      if (!isOneOf(GATEWAY_TYPES, node.gateway_type)) {
         c.add(
           'unknown_gateway_type',
           `${name} has gateway_type ${quote(text(node.gateway_type))}, which TNSW doesn't know; it parks with a definition error when reached`,
@@ -258,7 +261,7 @@ function checkSplitTask(
   if (!SPLIT_MODES.includes(mode)) {
     c.add(
       'split_mode_unknown',
-      `${name}: split_task.mode ${quote(mode)} is neither SAME_TEMPLATE nor DIFFERENT_TEMPLATES; TNSW runs it as SAME_TEMPLATE`,
+      `${name}: split_task.mode ${quote(mode)} is neither SAME_TEMPLATE nor DIFFERENT_TEMPLATES; TNSW runs it like SAME_TEMPLATE, without unique branch ids`,
       nodePlace(i, node, '/split_task/mode'),
     )
   }
@@ -390,14 +393,11 @@ function checkNodeInputs(ctx: ValidationContext, artifact: Artifact, def: Workfl
     const parks = entry.descriptor.propertiesInvalid === 'parks'
     for (const p of checkPluginProperties(step.model.value, ctx.catalogue, inputsOfNode(node))) {
       if (p.code !== 'missing_required_when') continue
-      c.add(
+      c.descriptor(
         'plugin_property_for_node',
         `TASK node ${quote(text(node.id))} starts step template ${quote(step.ref.id)}, where ${p.message}`,
         nodePlace(i, node, '/input_mapping'),
-        {
-          severity: parks && p.certain !== false ? 'error' : 'warning',
-          source: { repo: 'core', file: entry.descriptor.source, symbol: 'plugin properties' },
-        },
+        { parks, certain: p.certain, source: entry.descriptor.source },
       )
     }
   })
@@ -418,7 +418,7 @@ export function workflowProblems(ctx: ValidationContext, artifact: Artifact): Pr
   def.edges.forEach((e, i) => outs.set(text(e.source_id), [...(outs.get(text(e.source_id)) ?? []), i]))
   checkStart(def, outs, c)
   def.nodes.forEach((node, i) => {
-    if (!NODE_TYPES.includes(text(node.type))) {
+    if (!isOneOf(NODE_TYPES, node.type)) {
       c.add(
         'unknown_node_type',
         `Node ${quote(text(node.id))} has type ${quote(text(node.type))}, which TNSW doesn't know; it parks with a definition error when reached`,

@@ -4,17 +4,22 @@ import { checkPluginProperties, inputsOfNode } from '@/domain/plugins/step'
 import type { PropertyProblem } from '@/domain/plugins/schema'
 import { lookup, type ValidationContext } from '@/domain/validation/context'
 import type { Problem } from '@/domain/validation/problem'
-import { problemFor, type Place, type RuleCode } from '@/domain/validation/rules'
+import { descriptorProblem, problemFor, STEP_PARSE_SOURCE, type FixedCode, type Place } from '@/domain/validation/rules'
+import { text } from '@/domain/validation/text'
 
 /** The `source.symbol` of the problems a node's inputs cause in a step template, so a summary can tell them apart. */
 export const NODE_INPUTS_SYMBOL = 'plugin properties (node inputs)'
 
-const text = (v: unknown): string => (typeof v === 'string' ? v : '')
-
 /** Core's parse refusals that `Artifact.problems` holds, as problems. */
 function parseRefusals(artifact: Artifact): Problem[] {
   return artifact.problems.map((p) =>
-    problemFor(artifact, 'core_parse_refusal', `${p.pointer} ${p.message}`, { pointer: p.pointer }),
+    problemFor(
+      artifact,
+      'core_parse_refusal',
+      `${p.pointer} ${p.message}`,
+      { pointer: p.pointer },
+      artifact.model?.kind === 'subtask_template' ? STEP_PARSE_SOURCE : undefined,
+    ),
   )
 }
 
@@ -42,7 +47,7 @@ export function taskTemplateProblems(ctx: ValidationContext, artifact: Artifact)
   if (artifact.model?.kind !== 'task_template') return []
   const value: TaskTemplate = artifact.model.value
   const out = [...emptyId(artifact, text(value.id)), ...parseRefusals(artifact)]
-  const links: [RuleCode, 'workflow' | 'generic_template', string, string, string][] = [
+  const links: [FixedCode, 'workflow' | 'generic_template', string, string, string][] = [
     ['workflow_missing', 'workflow', text(value.workflow_id), 'workflow', '/workflow_id'],
     ['render_config_missing', 'generic_template', text(value.render_config_id), 'render config', '/render_config_id'],
   ]
@@ -61,9 +66,11 @@ function propertyProblem(
   place: Place,
   symbol = 'plugin properties',
 ): Problem {
-  return problemFor(artifact, 'plugin_property', p.message, place, {
-    severity: parks && p.certain !== false ? 'error' : 'warning',
-    source: { repo: 'core', file: source, symbol },
+  return descriptorProblem(artifact, 'plugin_property', p.message, place, {
+    parks,
+    certain: p.certain,
+    source,
+    symbol,
   })
 }
 
@@ -132,14 +139,12 @@ export function stepTemplateProblems(ctx: ValidationContext, artifact: Artifact)
   out.push(...nodeConditional(ctx, artifact, value, parks, descriptor.source))
   if (descriptor.outputNamespace === 'required' && text(value.output_namespace) === '') {
     out.push(
-      problemFor(
+      descriptorProblem(
         artifact,
         'output_namespace_required',
         `The ${taskType} plugin needs an output_namespace`,
         { pointer: '/output_namespace' },
-        {
-          source: { repo: 'core', file: descriptor.source, symbol: 'output namespace' },
-        },
+        { parks: true, source: descriptor.source, symbol: 'output namespace' },
       ),
     )
   }

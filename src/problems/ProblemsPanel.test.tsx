@@ -88,6 +88,15 @@ describe('ProblemsPanel', () => {
     expect(document.activeElement).toBe(screen.getAllByRole('button')[1])
   })
 
+  it('says where a problem is that is not in the open file', () => {
+    render(
+      wrap(
+        <ProblemsPanel problems={[problem({})]} note="That problem is in b/step.json." onActivate={() => undefined} />,
+      ),
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('That problem is in b/step.json.')
+  })
+
   it('says there are no problems, or why the check could not run', () => {
     const { rerender } = render(wrap(<ProblemsPanel problems={[]} onActivate={() => undefined} />))
     expect(screen.getByText('No problems.')).toBeInTheDocument()
