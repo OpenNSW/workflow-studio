@@ -138,6 +138,16 @@ function minimapColor(node: WorkflowFlowNode | RegionFlowNode): string {
   return `var(--${color}-${solid ? 9 : 7})`
 }
 
+/**
+ * The element that holds the roving focus, as something drawn: a node a collapsed region hides is its region's box, and
+ * an element that isn't drawn at all is none, so the canvas always keeps one element in the tab order.
+ */
+function drawnFocus(order: Chosen[], layout: WorkflowLayout, focus: CanvasSelection): CanvasSelection {
+  if (focus === null) return null
+  const at = focus.element === 'node' ? (layout.regionOf.get(focus.index) ?? focus.index) : focus.index
+  return order.find((o) => o.element === focus.element && o.index === at) ?? null
+}
+
 const round2 = (n: number): number => Math.round(n * 100) / 100
 
 /** The DOM id of the React Flow element holding `target`, or null. */
@@ -177,7 +187,7 @@ function Canvas({
   const [rawFocus, setRawFocus] = useState<CanvasSelection>(selection)
   const order = useMemo(() => focusOrder(graph, layout), [graph, layout])
   const current = reconcileSelection(graph, selection)
-  const focus = reconcileSelection(graph, rawFocus) ?? order[0] ?? null
+  const focus = drawnFocus(order, layout, reconcileSelection(graph, rawFocus)) ?? order[0] ?? null
   const path = useMemo(() => pathThrough(graph, current), [graph, current])
   const nodes = useMemo(
     () => toFlowNodes(graph, layout, { selection: current, focus, className: NO_PAN, titles, regions, path }),
@@ -504,7 +514,13 @@ function Canvas({
               </Button>
             )}
             {anyCollapsed && (
-              <Button size="1" variant="surface" color="gray" onClick={onExpandAll}>
+              <Button
+                size="1"
+                variant="surface"
+                color="gray"
+                aria-label="Expand all collapsed regions"
+                onClick={onExpandAll}
+              >
                 Expand all
               </Button>
             )}

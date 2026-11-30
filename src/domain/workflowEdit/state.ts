@@ -17,6 +17,13 @@ export interface EditorState {
   positions: ReadonlyMap<string, NodePosition>
   /** Region names by the id of the region's split node; a missing map holds none. */
   regionNames?: ReadonlyMap<string, string>
+  /**
+   * The members of each region's `.layout` entry that Studio doesn't know, by the id of the region's split node. They
+   * travel with the split, as a node position's do, so a rename or a reset of the name keeps them.
+   */
+  regionExtras?: ReadonlyMap<string, Record<string, JsonValue>>
+  /** The layout file's `regions` isn't a list: names can't be set, and a save leaves the member as it was. */
+  regionsReadOnly?: boolean
 }
 
 /** The state the files on disk hold. */
@@ -59,6 +66,22 @@ export function sameRegionNames(
   return true
 }
 
+/** True when both maps hold the same entries; a missing map holds none. */
+export function sameRegionExtras(
+  a: ReadonlyMap<string, Record<string, JsonValue>> | undefined,
+  b: ReadonlyMap<string, Record<string, JsonValue>> | undefined,
+): boolean {
+  if (a === b) return true
+  const x = a ?? new Map<string, Record<string, JsonValue>>()
+  const y = b ?? new Map<string, Record<string, JsonValue>>()
+  if (x.size !== y.size) return false
+  for (const [split, extra] of x) {
+    const other = y.get(split)
+    if (other === undefined || !jsonEqual(extra, other)) return false
+  }
+  return true
+}
+
 /** The nodes' ids and types and the edges' ids and ends, in order, as JSON text. */
 export function structureKey(d: WorkflowDefinition): string {
   return JSON.stringify([d.nodes.map((n) => [n.id, n.type]), d.edges.map((e) => [e.id, e.source_id, e.target_id])])
@@ -68,7 +91,8 @@ export function isDirty(present: EditorState, saved: SavedBaseline): boolean {
   return (
     !jsonEqual(present.definition as unknown as JsonValue, saved.definition as unknown as JsonValue) ||
     !samePositions(present.positions, saved.positions) ||
-    !sameRegionNames(present.regionNames, saved.regionNames)
+    !sameRegionNames(present.regionNames, saved.regionNames) ||
+    !sameRegionExtras(present.regionExtras, saved.regionExtras)
   )
 }
 
@@ -77,6 +101,7 @@ export function layoutPartNeeded(present: EditorState, saved: SavedBaseline): bo
   return (
     !samePositions(present.positions, saved.positions) ||
     !sameRegionNames(present.regionNames, saved.regionNames) ||
+    !sameRegionExtras(present.regionExtras, saved.regionExtras) ||
     structureKey(present.definition) !== structureKey(saved.definition)
   )
 }

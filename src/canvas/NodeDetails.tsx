@@ -85,8 +85,14 @@ const TEMPLATE_LABEL: Record<NodeDrill['kind'], string> = {
   none: 'Template',
 }
 
-function branchCondition(condition: string | null): string {
-  return condition ?? 'Otherwise'
+/**
+ * What a branch with no condition means: an exclusive or batch split tries its branches in order, so it is the one taken
+ * when no other is; a parallel split takes every branch; an edge into a join has no condition to speak of.
+ */
+function branchCondition(condition: string | null, gatewayType: string | null, incoming: boolean): string {
+  if (condition !== null) return condition
+  if (incoming || gatewayType === 'PARALLEL_SPLIT') return 'Always'
+  return 'Otherwise'
 }
 
 /** The edges that leave a gateway, or enter a join, in file order, each a button that selects the edge. */
@@ -110,7 +116,7 @@ function Branches({
       <ol aria-label={incoming ? 'Incoming branches' : 'Branches'} className="m-0 flex list-none flex-col gap-1 p-0">
         {edges.map((edge, i) => {
           const other = title(incoming ? edge.source : edge.target)
-          const condition = branchCondition(edge.condition)
+          const condition = branchCondition(edge.condition, node.gatewayType, incoming)
           return (
             <li key={edge.index}>
               <button

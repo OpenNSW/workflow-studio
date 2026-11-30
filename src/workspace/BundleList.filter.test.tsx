@@ -72,6 +72,7 @@ describe('BundleList macro folders', () => {
       'Folder beta',
     ])
     const tasks = screen.getByRole('button', { name: 'Show task workflows' })
+    expect(tasks).toHaveTextContent('Show task workflows')
     expect(tasks).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByRole('button', { name: 't1' })).toBeNull()
     await userEvent.setup().click(tasks)
@@ -83,6 +84,7 @@ describe('BundleList macro folders', () => {
     render(<Harness ws={await workspace()} />)
     const user = userEvent.setup()
     await user.type(screen.getByLabelText('query'), 'beta')
+    expect(screen.getByRole('button', { name: 'Show task workflows' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'm3' })).toBeVisible()
     expect(screen.queryByRole('button', { name: 'm1' })).toBeNull()
     expect(screen.getByRole('button', { name: 't1' })).toBeVisible()

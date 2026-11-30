@@ -20,6 +20,7 @@ export interface EditRefusal {
     | 'no_such_element'
     | 'locked'
     | 'invalid_value'
+    | 'invalid_layout'
   message: string
   field:
     | 'id'
@@ -125,13 +126,9 @@ export function deleteNode(s: EditorState, index: number): EditOutcome {
   const edges = s.definition.edges.filter((e) => e.source_id !== id && e.target_id !== id)
   const positions = new Map(s.positions)
   positions.delete(id)
-  let regionNames = s.regionNames
-  if (regionNames?.has(id)) {
-    const kept = new Map(regionNames)
-    kept.delete(id)
-    regionNames = kept
-  }
-  return done({ ...s, definition: { ...s.definition, nodes, edges }, positions, regionNames }, null)
+  const regionNames = withoutKey(s.regionNames, id)
+  const regionExtras = withoutKey(s.regionExtras, id)
+  return done({ ...s, definition: { ...s.definition, nodes, edges }, positions, regionNames, regionExtras }, null)
 }
 
 /** Appends an edge from the node at `sourceIndex` to the node with id `targetId`; the selection is the new edge. */
@@ -175,16 +172,25 @@ function renamePosition(positions: ReadonlyMap<string, NodePosition>, from: stri
   return out
 }
 
-function renameRegionKey(
-  names: ReadonlyMap<string, string> | undefined,
+/** `map` without `key`; the same map when it has none. */
+function withoutKey<V>(map: ReadonlyMap<string, V> | undefined, key: string): ReadonlyMap<string, V> | undefined {
+  if (map === undefined || !map.has(key)) return map
+  const out = new Map(map)
+  out.delete(key)
+  return out
+}
+
+/** `map` with the entry under `from` moved to `to`; the same map when it has none. */
+function renameRegionKey<V>(
+  map: ReadonlyMap<string, V> | undefined,
   from: string,
   to: string,
-): ReadonlyMap<string, string> | undefined {
-  const name = names?.get(from)
-  if (names === undefined || name === undefined) return names
-  const out = new Map<string, string>()
+): ReadonlyMap<string, V> | undefined {
+  const entry = map?.get(from)
+  if (map === undefined || entry === undefined) return map
+  const out = new Map<string, V>()
   // A stale entry already under the new id must not take the renamed split's place.
-  for (const [split, text] of names) if (split === from || split !== to) out.set(split === from ? to : split, text)
+  for (const [split, value] of map) if (split === from || split !== to) out.set(split === from ? to : split, value)
   return out
 }
 
@@ -215,6 +221,7 @@ export function renameNode(s: EditorState, index: number, id: string): EditOutco
   let edges = s.definition.edges
   let positions = s.positions
   let regionNames = s.regionNames
+  let regionExtras = s.regionExtras
   if (cascade) {
     edges = edges.map((e) => {
       let next = e
@@ -224,8 +231,12 @@ export function renameNode(s: EditorState, index: number, id: string): EditOutco
     })
     positions = renamePosition(s.positions, old, id)
     regionNames = renameRegionKey(regionNames, old, id)
+    regionExtras = renameRegionKey(regionExtras, old, id)
   }
-  return done({ ...s, definition: { ...s.definition, nodes, edges }, positions, regionNames }, nodeSelection(index, id))
+  return done(
+    { ...s, definition: { ...s.definition, nodes, edges }, positions, regionNames, regionExtras },
+    nodeSelection(index, id),
+  )
 }
 
 export function renameEdge(s: EditorState, index: number, id: string): EditOutcome {
@@ -370,9 +381,13 @@ export function moveNode(s: EditorState, index: number, centre: Centre): EditOut
 
 /**
  * Names the region that starts at the split gateway at `splitIndex`. A name equal to the region's default, after
- * trimming, removes the stored name. Refuses a node that doesn't start a closed region.
+ * trimming, removes the stored name; the entry's other members stay. Refuses a node that doesn't start a closed region,
+ * and refuses with `invalid_layout` while the state's `regionsReadOnly` is set.
  */
 export function renameRegion(s: EditorState, splitIndex: number, name: string): EditOutcome {
+  if (s.regionsReadOnly === true) {
+    return refuse('invalid_layout', 'region_name', 'Region names are read-only: the layout file’s regions isn’t a list')
+  }
   const node = s.definition.nodes[splitIndex]
   const region = node === undefined ? undefined : findRegions(s.definition).find((r) => r.split === splitIndex)
   if (node === undefined || region === undefined) {

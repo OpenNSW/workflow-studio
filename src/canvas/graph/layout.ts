@@ -197,6 +197,8 @@ function labelReach(condition: string | null, order: number | null): number | nu
   return pill / 2 + (order === null ? 0 : 28)
 }
 
+// TODO(#21): place labels clear of the nodes, the labels already placed and the other routes (first free candidate along
+// the route) — this point is only the middle of the route, so labels can sit on other edges in a dense workflow.
 /** The middle segment of a three-segment route, else the longest segment; the point itself for a route of one. */
 function labelPoint(points: Point[]): Point {
   if (points.length < 2) return points[0] ?? { x: 0, y: 0 }

@@ -1185,7 +1185,7 @@ A TNSW-only minimal task, for comparison: `artifacts/tnsw/trade/1-cha_selection/
   with two-space indentation and a trailing newline, with this content: `schema`
   (`"workflow-studio/layout@1"`), an optional `level` (`macro` or `task`), `nodes` (one
   `{ "id", "x", "y" }` per positioned node, sorted by `id`; `x` and `y` are the node's centre in canvas pixels, whole numbers), `regions`
-  (one `{ "split", "name" }` per region the user named, sorted by `split`, the id of the region's split gateway), and any member Studio
+  (one `{ "split", "name" }` per region, sorted by `split`, the id of the region's split gateway; `name` is optional, an entry's members Studio doesn't know are kept when the split is renamed or its name is reset to the default, and a split has one entry), and any member Studio
   doesn't know, which it keeps. Members after `nodes` are written sorted by name, `regions` among them, so an older Studio that
   keeps `regions` as an unknown member writes the same bytes. A `regions` that isn't a list is kept as it is and region names are
   read-only. Which regions a viewer has collapsed is not stored here: it is browser state. A node that no longer exists in the

@@ -4,6 +4,7 @@ import { useUnsavedGuard, useUnsavedGuardState } from '@/app/unsavedGuard'
 import type { Artifact, ArtifactRef, WorkflowDefinition } from '@/domain/artifacts/types'
 import { applyPrepared, mergeWritten, prepareChain, type AppliedChange, type PrepareStep } from '@/domain/change'
 import { loadEditorMeta, type LoadedEditorMeta, type NodePosition, type WorkflowEditorMeta } from '@/domain/editorMeta'
+import type { JsonValue } from '@/domain/json/parse'
 import { gateSave, SaveCheckError, type SaveProblem } from '@/domain/saveCheck'
 import { StudioError, type WorkspaceStore } from '@/domain/storage'
 import { findArtifact, openWorkspace, type Workspace } from '@/domain/workspace'
@@ -119,8 +120,18 @@ function startSession(
   const failed = 'readFailed' in loaded
   const meta: WorkflowEditorMeta = failed ? { nodes: new Map<string, NodePosition>() } : loaded.meta
   const regionNames = new Map<string, string>()
-  for (const [split, region] of meta.regions ?? []) regionNames.set(split, region.name)
-  const state: EditorState = { definition, positions: filledPositions(definition, meta.nodes), regionNames }
+  const regionExtras = new Map<string, Record<string, JsonValue>>()
+  for (const [split, region] of meta.regions ?? []) {
+    if (region.name !== undefined) regionNames.set(split, region.name)
+    if (region.extra !== undefined) regionExtras.set(split, region.extra)
+  }
+  const state: EditorState = {
+    definition,
+    positions: filledPositions(definition, meta.nodes),
+    regionNames,
+    regionExtras,
+    ...(meta.regionsReadOnly ? { regionsReadOnly: true } : {}),
+  }
   return {
     history: startHistory(state, selection),
     saved: state,

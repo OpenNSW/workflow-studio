@@ -149,6 +149,21 @@ describe('SidePanel width', () => {
     expect(width()).toBe(PANEL_MIN_WIDTH)
   })
 
+  it('keeps the width when the pointer is released away from the separator, or the drag is cancelled', () => {
+    render(<Panel tabs={two} />)
+    const separator = screen.getByRole('separator', { name: 'Resize panel' })
+    const panel = separator.parentElement as HTMLElement
+    vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1024, 768))
+    fireEvent.pointerDown(separator)
+    fireEvent.pointerMove(window, { clientX: 1024 - 360 })
+    fireEvent.pointerUp(window)
+    expect(window.localStorage.getItem('workflow-studio.panelWidth')).toBe('360')
+    fireEvent.pointerDown(separator)
+    fireEvent.pointerMove(window, { clientX: 1024 - 340 })
+    fireEvent.pointerCancel(window)
+    expect(window.localStorage.getItem('workflow-studio.panelWidth')).toBe('340')
+  })
+
   it('works when browser storage is blocked', async () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('blocked', 'SecurityError')

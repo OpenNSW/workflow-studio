@@ -22,6 +22,7 @@ const definition: WorkflowDefinition = {
     { id: 'merge', type: 'GATEWAY', gateway_type: 'BATCH_JOIN', batch_join: { gateway_node_id: 'fan' } },
     { id: 'choose', type: 'GATEWAY', gateway_type: 'EXCLUSIVE_SPLIT' },
     { id: 'end', type: 'END' },
+    { id: 'par', type: 'GATEWAY', gateway_type: 'PARALLEL_SPLIT' },
   ],
   edges: [
     { id: 'e0', source_id: 'start', target_id: 'fan' },
@@ -30,6 +31,7 @@ const definition: WorkflowDefinition = {
     { id: 'e3', source_id: 'a', target_id: 'merge' },
     { id: 'e4', source_id: 'b', target_id: 'merge' },
     { id: 'e5', source_id: 'merge', target_id: 'end' },
+    { id: 'ep', source_id: 'par', target_id: 'end' },
   ],
 }
 
@@ -112,7 +114,12 @@ describe('a gateway’s branches', () => {
     await setup(node(4, 'merge'))
     const list = screen.getByRole('list', { name: 'Incoming branches' })
     expect(within(list).getAllByRole('button')).toHaveLength(2)
-    expect(within(list).getByRole('button', { name: 'Branch 1: Alpha — Otherwise' })).toBeInTheDocument()
+    expect(within(list).getByRole('button', { name: 'Branch 1: Alpha — Always' })).toBeInTheDocument()
+  })
+
+  it('says Always, not Otherwise, for a branch of a parallel split that has no condition', async () => {
+    await setup(node(7, 'par'))
+    expect(screen.getByRole('button', { name: 'Branch 1: end — Always' })).toBeInTheDocument()
   })
 
   it('has no list for a gateway with no branches, or for a node that is no gateway', async () => {

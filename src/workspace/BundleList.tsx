@@ -218,12 +218,12 @@ function WorkflowGroups({
                   type="button"
                   data-workflow-group="task"
                   aria-expanded={open}
-                  aria-label="Show task workflows"
+                  disabled={filtering}
                   onClick={onToggleTasks}
                   className="flex cursor-pointer items-center gap-1 rounded-(--radius-2) border-0 bg-transparent px-1.5 py-0.5 text-(length:--font-size-1) text-(--accent-11) hover:bg-(--accent-a3)"
                 >
                   <ChevronRightIcon className={open ? 'rotate-90' : undefined} />
-                  {open ? 'Hide' : 'Show'}
+                  Show task workflows
                 </button>
               </div>
               <div hidden={!open}>

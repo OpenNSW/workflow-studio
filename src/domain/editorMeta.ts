@@ -18,8 +18,8 @@ export interface NodePosition {
 }
 
 export interface RegionMeta {
-  /** The name shown for the region that starts at the split gateway. */
-  name: string
+  /** The name shown for the region that starts at the split gateway; absent when the entry holds only other members. */
+  name?: string
   /** Members of the entry the studio doesn't know, kept as they were. */
   extra?: Record<string, JsonValue>
 }
@@ -34,7 +34,7 @@ export interface WorkflowEditorMeta {
   unmodelledNodes?: JsonValue[]
   /** Region names by the id of the region's split gateway. */
   regions?: Map<string, RegionMeta>
-  /** `regions` entries the studio can't model (no string `split`, no non-empty `name`, a repeated `split`), kept as they were. */
+  /** `regions` entries the studio can't model (no string `split`, a `name` that isn't a non-empty string, a repeated `split`), kept as they were. */
   unmodelledRegions?: JsonValue[]
   /** Set when `regions` isn't a list: it stays in `extra` untouched and names can't be edited. */
   regionsReadOnly?: true
@@ -93,7 +93,7 @@ function regionEntries(meta: WorkflowEditorMeta, ids: ReadonlySet<string>): Json
     .map(([split, region]) => {
       const entry: { [k: string]: JsonValue } = {}
       setMember(entry, 'split', split)
-      setMember(entry, 'name', region.name)
+      if (region.name !== undefined) setMember(entry, 'name', region.name)
       for (const key of Object.keys(region.extra ?? {}).sort(byCodeUnit)) {
         setMember(entry, key, (region.extra as Record<string, JsonValue>)[key])
       }
@@ -156,14 +156,13 @@ function readRegions(entries: JsonValue[], meta: WorkflowEditorMeta): void {
     if (
       !isJsonObject(entry) ||
       typeof entry.split !== 'string' ||
-      typeof entry.name !== 'string' ||
-      entry.name === '' ||
+      (Object.hasOwn(entry, 'name') && (typeof entry.name !== 'string' || entry.name === '')) ||
       regions.has(entry.split)
     ) {
       unmodelled.push(entry)
       continue
     }
-    const region: RegionMeta = { name: entry.name }
+    const region: RegionMeta = typeof entry.name === 'string' ? { name: entry.name } : {}
     const extra = extraMembers(entry, ['split', 'name'])
     if (extra) region.extra = extra
     regions.set(entry.split, region)

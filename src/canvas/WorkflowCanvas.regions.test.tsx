@@ -157,7 +157,7 @@ describe('WorkflowCanvas with a collapsed region', () => {
     const open = render(<Harness collapsed={false} onCollapseAll={onCollapseAll} onExpandAll={onExpandAll} />)
     await canvas()
     const tools = screen.getByRole('toolbar', { name: 'Canvas tools' })
-    expect(within(tools).queryByRole('button', { name: 'Expand all' })).toBeNull()
+    expect(within(tools).queryByRole('button', { name: 'Expand all collapsed regions' })).toBeNull()
     await user.click(within(tools).getByRole('button', { name: 'Collapse all regions' }))
     expect(onCollapseAll).toHaveBeenCalledOnce()
     open.unmount()
@@ -166,8 +166,28 @@ describe('WorkflowCanvas with a collapsed region', () => {
     await canvas()
     const closed = screen.getByRole('toolbar', { name: 'Canvas tools' })
     expect(within(closed).queryByRole('button', { name: 'Collapse all regions' })).toBeNull()
-    await user.click(within(closed).getByRole('button', { name: 'Expand all' }))
+    await user.click(within(closed).getByRole('button', { name: 'Expand all collapsed regions' }))
     expect(onExpandAll).toHaveBeenCalledOnce()
+  })
+})
+
+describe('the canvas’s place in the tab order', () => {
+  it('keeps one element in the tab order when the focused edge is hidden by a collapse', async () => {
+    const { rerender } = render(<Harness collapsed={false} />)
+    const c = await canvas()
+    c.querySelector<HTMLElement>('[aria-label="edge e1"]')?.focus()
+    rerender(<Harness collapsed />)
+    await waitFor(() => expect(c.querySelector('[aria-label="edge e1"]')).toBeNull())
+    expect(c.querySelectorAll('[data-id][tabindex="0"]')).toHaveLength(1)
+  })
+
+  it('moves the tab stop to the region box when the focused node is inside the region that collapses', async () => {
+    const { rerender } = render(<Harness collapsed={false} />)
+    const c = await canvas()
+    c.querySelector<HTMLElement>('[aria-label="TASK work"]')?.focus()
+    rerender(<Harness collapsed />)
+    await waitFor(() => expect(box(c)).not.toBeNull())
+    expect(box(c)).toHaveAttribute('tabindex', '0')
   })
 })
 

@@ -259,9 +259,11 @@ export function WorkflowEditor({
     settleMoves()
     moving.current = null
   }
-  /** A node a region is about to hide can't stay selected, so the inspector goes back to the workflow. */
+  /** A node a region is about to hide can't stay selected, so the inspector goes back to the workflow; the tab stays. */
   function clearSelectionIn(members: readonly number[]): void {
-    if (selection?.element === 'node' && members.includes(selection.index)) onSelectionChange(null)
+    if (selection?.element !== 'node' || !members.includes(selection.index)) return
+    onSelectionChange(null)
+    onTabChange(tab)
   }
   function toggleRegion(split: number): void {
     endMoveRun()

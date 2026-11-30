@@ -55,6 +55,13 @@ export interface WorkflowViewProps {
   workspaceRoot?: string
 }
 
+/** The names of the regions that have one, by split id. */
+function regionNamesOf(regions: ReadonlyMap<string, { name?: string }>): ReadonlyMap<string, string> {
+  const names = new Map<string, string>()
+  for (const [split, region] of regions) if (region.name !== undefined) names.set(split, region.name)
+  return names
+}
+
 const NO_NODES: ReadonlyMap<string, { x: number; y: number }> = new Map()
 
 /** What reading the layout file gave: its content, or why the read failed. */
@@ -199,7 +206,7 @@ function LoadedWorkflow(props: WorkflowViewProps & { tab: PanelTabId; onTabChang
       definition={definition}
       graph={graph}
       stored={meta?.nodes ?? NO_NODES}
-      names={meta?.regions ? new Map([...meta.regions].map(([split, region]) => [split, region.name])) : undefined}
+      names={meta?.regions ? regionNamesOf(meta.regions) : undefined}
       pin={meta?.level}
       selection={reconcileSelection(graph, raw)}
       onSelect={setRaw}
@@ -260,9 +267,11 @@ function ReadOnlyWorkflow({
     if (region === undefined || label === undefined) return null
     return { ...label, collapsed: regions.collapsed.has(nodeIndex), onToggle: () => toggleRegion(nodeIndex) }
   }
-  /** A node a region is about to hide can't stay selected, so the inspector goes back to the workflow. */
+  /** A node a region is about to hide can't stay selected, so the inspector goes back to the workflow; the tab stays. */
   const clearSelectionIn = (members: readonly number[]) => {
-    if (selection?.element === 'node' && members.includes(selection.index)) onSelect(null)
+    if (selection?.element !== 'node' || !members.includes(selection.index)) return
+    onSelect(null)
+    onTabChange(tab)
   }
   const toggleRegion = (split: number) => {
     if (!regions.collapsed.has(split)) {

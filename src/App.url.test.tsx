@@ -14,6 +14,7 @@ import { loadFixture, node, waitForNodes } from '@/test/acceptance/canvasApp'
 const MACRO = 'npqs_visual_sample_draw'
 const VIEW_HASH = `#/b=npqs;w=${MACRO}`
 const enc = encodeURIComponent
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 beforeEach(() => {
   forgetSessionToken()
@@ -114,5 +115,56 @@ describe('Back and Forward into another workspace', () => {
     await waitFor(() => expect(client.open).toHaveBeenCalledWith('/other'))
     await waitFor(() => expect(parseStudioUrl(window.location).workspace).toBe('/other'))
     expect(await screen.findByRole('region', { name: 'Workflow canvas' })).toBeInTheDocument()
+  })
+
+  it('shows the open screen with the reason, and the address of that workspace, when it can’t be reopened', async () => {
+    const { store } = await loadFixture('workspace-npqs')
+    const workspace = await openWorkspace(store)
+    const open = vi.fn((path: string) =>
+      path === '/other'
+        ? Promise.reject(new Error('the folder moved'))
+        : Promise.resolve<OpenedWorkspace>({ root: path, selectedBundle: 'npqs', store, workspace }),
+    )
+    const client: StudioClient = { open, create: vi.fn(() => Promise.reject(new Error('unused'))) }
+    window.history.replaceState(null, '', `/?workspace=${enc('/other')}${VIEW_HASH}`)
+    window.history.pushState(null, '', `/?workspace=${enc('/ws')}${VIEW_HASH}`)
+    render(<App client={client} />)
+    await screen.findByRole('region', { name: 'Workflow canvas' })
+    act(() => window.history.back())
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t reopen /other: the folder moved')
+    expect(screen.getByRole('button', { name: 'Open workspace' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Workflow canvas' })).toBeNull()
+    expect(screen.queryByText('npqs')).toBeNull()
+    expect(window.location.search).toBe(`?workspace=${enc('/other')}`)
+    expect(window.location.hash).toBe('')
+  })
+
+  it('shows the latest request when an earlier reopen finishes after it', async () => {
+    const { store } = await loadFixture('workspace-npqs')
+    const workspace = await openWorkspace(store)
+    let release: () => void = () => {}
+    const slow = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const open = vi.fn(async (path: string) => {
+      if (path === '/slow') await slow
+      const opened: OpenedWorkspace = { root: path, selectedBundle: 'npqs', store, workspace }
+      return opened
+    })
+    const client: StudioClient = { open, create: vi.fn(() => Promise.reject(new Error('unused'))) }
+    window.history.replaceState(null, '', `/?workspace=${enc('/slow')}${VIEW_HASH}`)
+    window.history.pushState(null, '', `/?workspace=${enc('/ws')}${VIEW_HASH}`)
+    render(<App client={client} />)
+    await screen.findByRole('region', { name: 'Workflow canvas' })
+    act(() => window.history.back())
+    await waitFor(() => expect(open).toHaveBeenCalledWith('/slow'))
+    act(() => window.history.forward())
+    await act(async () => {
+      release()
+      await Promise.resolve()
+    })
+    await pause(50)
+    expect(screen.getByRole('region', { name: 'Workflow canvas' })).toBeInTheDocument()
+    expect(parseStudioUrl(window.location).workspace).toBe('/ws')
   })
 })

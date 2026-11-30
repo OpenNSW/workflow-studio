@@ -2,12 +2,11 @@ import { KIND_RULES } from '@/domain/artifacts/kinds'
 import type { ArtifactKind, ArtifactRef } from '@/domain/artifacts/types'
 import { findArtifact, type Workspace } from '@/domain/workspace'
 import type { CanvasSelection } from '@/canvas/graph/selection'
-import type { PanelTabId } from '@/ui/SidePanel'
+import { PANEL_TAB_IDS, type PanelTabId } from '@/ui/panelTabs'
 import type { StudioView } from '@/workspace/viewStack'
 
 export type { PanelTabId }
 
-const TABS: readonly PanelTabId[] = ['task', 'selection', 'add', 'problems']
 const KINDS = Object.keys(KIND_RULES) as ArtifactKind[]
 const DEFAULT_KINDS = 'task_template'
 
@@ -102,7 +101,7 @@ function parseEntry(text: string): UrlEntry | null {
     entry.selection = selection
   }
   const tab = values.get('tab')
-  if (tab !== undefined && TABS.includes(tab as PanelTabId)) entry.tab = tab as PanelTabId
+  if (tab !== undefined && (PANEL_TAB_IDS as readonly string[]).includes(tab)) entry.tab = tab as PanelTabId
   return entry
 }
 

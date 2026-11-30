@@ -120,6 +120,9 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
   const [restoring, setRestoring] = useState(initialUrl.entries.length > 0 && initialUrl.workspace !== null)
   const [restoreError, setRestoreError] = useState<string | null>(null)
   // How the next stack reaches the address bar, and whether the bar has been written at all.
+  // `held`: the address bar was put back and the history holds one extra entry for it. `waiting`: a Back waits for a save
+  // to end. `request`: the latest request to show an address.
+  const backState = useRef({ held: false, waiting: false, request: 0 })
   const urlMode = useRef<UrlMode>('replace')
   const wroteUrl = useRef(false)
   // The state browser history events act on, as of the last render.
@@ -148,16 +151,24 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
     if ('error' in result) {
       setRestoreError(`Couldn’t reopen ${target.workspace ?? ''}: ${result.error}`)
       dropHash()
+      // The open screen, with the reason, matches the address; the workspace that was open is not kept under it.
+      setOpened(null)
+      setSessions(createEditorSessions())
+      setListState(EMPTY_LIST_STATE)
       setStack([WORKSPACE_VIEW])
       return
     }
+    setRestoreError(null)
     setOpened(result.opened)
     setSessions(createEditorSessions())
     setListState(EMPTY_LIST_STATE)
     setStack(urlToStack(target, result.opened.workspace))
   }
-  function openAddress(target: StudioUrlState, api: StudioClient): void {
-    void reopen(target, api).then((result) => showReopened(target, result))
+  /** The latest request to show an address; a reopen that finishes after a newer request is ignored. */
+  function openAddress(target: StudioUrlState, api: StudioClient, request: number): void {
+    void reopen(target, api).then((result) => {
+      if (request === backState.current.request) showReopened(target, result)
+    })
   }
 
   const finishRestore = useEffectEvent((result: Reopened) => {
@@ -191,12 +202,19 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
     else window.history.replaceState(null, '', next)
   }, [stack, root, restoring])
 
+  /** A navigation made here supersedes a Back that was waiting for a save, and any reopen still under way. */
+  function supersede(): void {
+    backState.current.waiting = false
+    backState.current.held = false
+    backState.current.request++
+  }
   function commitStack(
     change: (stack: StudioView[]) => StudioView[],
     focus?: boolean,
     mode: UrlMode = 'replace',
   ): void {
     if (focus !== undefined) setFocusOnOpen(focus)
+    if (mode === 'push') supersede()
     urlMode.current = mode
     setStack(change)
   }
@@ -235,15 +253,13 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
       setSessions(createEditorSessions())
       setListState(EMPTY_LIST_STATE)
       setRestoreError(null)
+      supersede()
       commitStack(() => [WORKSPACE_VIEW])
     })
   }
 
   // Browser Back and Forward. The address bar is put back to what is shown while the change is asked about or waits for
-  // a save, so the bar and the view agree. `urlHeld` says the bar has been put back and the history holds one extra
-  // entry for it; `waiting` says a Back is waiting for a save to end.
-  const urlHeld = useRef(false)
-  const waiting = useRef(false)
+  // a save, so the bar and the view agree.
   const expectPop = useRef<StudioUrlState | null>(null)
 
   function shownUrl(): string {
@@ -251,13 +267,14 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
     return formatStudioUrl(stackToUrl(shown, open?.root ?? null), window.location.pathname)
   }
   function hold(): void {
-    if (urlHeld.current) return
+    if (backState.current.held) return
     window.history.pushState(null, '', shownUrl())
-    urlHeld.current = true
+    backState.current.held = true
   }
   /** Shows what the address names; the bar already agrees, or `history.back()` is about to make it. */
   function commitAddress(target: StudioUrlState): void {
     const { opened: open, built: api } = live.current
+    const request = ++backState.current.request
     if (target.workspace !== (open?.root ?? null)) {
       if (target.workspace === null || api === null) {
         urlMode.current = 'none'
@@ -265,7 +282,7 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
         setStack([WORKSPACE_VIEW])
         return
       }
-      openAddress(target, api)
+      openAddress(target, api, request)
       return
     }
     urlMode.current = 'none'
@@ -273,9 +290,9 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
     setStack(open === null ? [WORKSPACE_VIEW] : urlToStack(target, open.workspace))
   }
   function proceed(target: StudioUrlState): void {
-    if (urlHeld.current) {
+    if (backState.current.held) {
       expectPop.current = target
-      urlHeld.current = false
+      backState.current.held = false
       window.history.back()
     } else {
       commitAddress(target)
@@ -283,14 +300,14 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
   }
   function decide(target: StudioUrlState): void {
     if (guard.busy()) {
-      if (!waiting.current) {
+      if (!backState.current.waiting) {
         hold()
-        waiting.current = true
+        backState.current.waiting = true
       }
       guard.afterBusy(() => decide(target))
       return
     }
-    waiting.current = false
+    backState.current.waiting = false
     const { stack: shown, opened: open } = live.current
     const sameWorkspace = target.workspace === (open?.root ?? null)
     const next = sameWorkspace && open !== null ? urlToStack(target, open.workspace) : [WORKSPACE_VIEW]
@@ -312,7 +329,7 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
         return
       }
       // The browser has left the entry that was put back.
-      urlHeld.current = false
+      backState.current.held = false
       decide(parseStudioUrl(window.location))
     }
   })

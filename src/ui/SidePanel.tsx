@@ -9,8 +9,9 @@ import {
   type ReactNode,
 } from 'react'
 import { Badge } from '@radix-ui/themes'
+import type { PanelTabId } from '@/ui/panelTabs'
 
-export type PanelTabId = 'task' | 'selection' | 'add' | 'problems'
+export type { PanelTabId } from '@/ui/panelTabs'
 
 export interface PanelTab {
   id: PanelTabId
@@ -78,9 +79,13 @@ export function SidePanel({ tabs, active, onActiveChange, inert }: SidePanelProp
   const [container, setContainer] = useState(() => window.innerWidth)
   const [stored, setStored] = useState(readStoredWidth)
   const dragging = useRef(false)
+  const widthNow = useRef(PANEL_DEFAULT_WIDTH)
   const panelId = useId()
   const hasTabs = tabs.length > 0
   const width = panelWidth(stored, container)
+  useEffect(() => {
+    widthNow.current = width
+  })
 
   useLayoutEffect(() => {
     const measure = () => setContainer(containerWidth(root.current))
@@ -97,14 +102,19 @@ export function SidePanel({ tabs, active, onActiveChange, inert }: SidePanelProp
       if (!dragging.current || root.current === null) return
       setStored(panelWidth(root.current.getBoundingClientRect().right - event.clientX, container))
     }
+    // The drag ends wherever the pointer is released or cancelled, and the width it reached is kept.
     const stop = () => {
+      if (!dragging.current) return
       dragging.current = false
+      storeWidth(widthNow.current)
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', stop)
+    window.addEventListener('pointercancel', stop)
     return () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', stop)
+      window.removeEventListener('pointercancel', stop)
     }
   }, [container])
 
@@ -158,7 +168,6 @@ export function SidePanel({ tabs, active, onActiveChange, inert }: SidePanelProp
         tabIndex={0}
         onKeyDown={onResizeKeyDown}
         onPointerDown={onPointerDown}
-        onPointerUp={() => storeWidth(width)}
         className="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize touch-none hover:bg-(--accent-a5) focus-visible:bg-(--accent-a7) focus-visible:outline-none"
       />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
