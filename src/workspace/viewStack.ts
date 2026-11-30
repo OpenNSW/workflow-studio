@@ -123,6 +123,8 @@ export interface TrailCrumb {
   depth: number | null
   title?: string
   kind?: 'bundle' | 'node' | 'view'
+  /** What `data-crumb` carries instead of `label`, set when the trail has titles and `label` could equal another crumb's. */
+  id?: string
 }
 
 /** The names the trail shows for ids; null for one that isn't known, which keeps its id. */
@@ -158,7 +160,7 @@ function labelOf(view: ArtifactView): string {
 /**
  * The crumbs for a stack: the first view's bundle, which goes back to the workspace screen; then for each view the node
  * it was opened from (a workflow only), a label when the bundle changes, and the view itself. With `titles`, each crumb
- * also has a `kind` and the `title` to show: a workflow's name, a node's title, a bundle's name; a task view opened from a
+ * also has a `kind` and the `title` to show (and a task opened with no node an `id` of `task:<templateId>`): a workflow's name, a node's title, a bundle's name; a task view opened from a
  * node is titled by that node, else by its template id. An unknown name leaves the id.
  */
 export function breadcrumbTrail(stack: StudioView[], titles?: CrumbTitles): TrailCrumb[] {
@@ -169,7 +171,11 @@ export function breadcrumbTrail(stack: StudioView[], titles?: CrumbTitles): Trai
     depth: number | null,
     kind: NonNullable<TrailCrumb['kind']>,
     title: string | null,
-  ): TrailCrumb => (titles === undefined ? { label, depth } : { label, depth, kind, title: title ?? label })
+    id?: string,
+  ): TrailCrumb =>
+    titles === undefined
+      ? { label, depth }
+      : { label, depth, kind, title: title ?? label, ...(id === undefined ? {} : { id }) }
   const crumbs: TrailCrumb[] = [crumb(bundleOf(first), 0, 'bundle', bundleOf(first))]
   let previous: string | null = null
   stack.forEach((view, depth) => {
@@ -179,7 +185,9 @@ export function breadcrumbTrail(stack: StudioView[], titles?: CrumbTitles): Trai
       crumbs.push(crumb(view.from.nodeId, depth - 1, 'node', titles?.node(view.from) ?? null))
     }
     if (previous !== null && bundle !== previous) crumbs.push(crumb(bundle, null, 'bundle', bundle))
-    crumbs.push(crumb(labelOf(view), depth, 'view', viewTitle(view, titles)))
+    // A task opened with no node is labelled by its template id, which can be its workflow's id too.
+    const taskId = view.screen === 'task' && view.from === undefined ? `task:${view.templateId}` : undefined
+    crumbs.push(crumb(labelOf(view), depth, 'view', viewTitle(view, titles), taskId))
     previous = bundle
   })
   return crumbs

@@ -8,6 +8,8 @@ export interface Crumb {
   title?: string
   /** A bundle crumb that goes nowhere is a badge. */
   kind?: 'bundle' | 'node' | 'view'
+  /** What `data-crumb` carries when it must differ from `label`. */
+  id?: string
   /** Without it, a crumb that isn't the last is plain text. */
   onActivate?: () => void
 }
@@ -42,7 +44,11 @@ export function Breadcrumbs({ crumbs }: { crumbs: Crumb[] }) {
                   ›
                 </li>
               )}
-              <li data-crumb={crumb.label} title={tooltip} className={`flex items-center ${sizing(i, last)}`}>
+              <li
+                data-crumb={crumb.id ?? crumb.label}
+                title={tooltip}
+                className={`flex items-center ${sizing(i, last)}`}
+              >
                 {last ? (
                   <Text size="2" weight="medium" aria-current="page" className="truncate">
                     {shown}

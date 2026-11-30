@@ -274,7 +274,7 @@ describe('AT-N2: dangling links inside a task are marked, the rest works', () =>
     await waitForNodes(taskCanvas, 'TASK officer_draw')
     expect(drawnNodes(taskCanvas)).toHaveLength(3)
     expect(trail()).toMatch(
-      trailPattern(['tnsw', 'npqs-visual-sample-draw-at-site', 'npqs-visual-sample-draw-at-site']),
+      trailPattern(['tnsw', 'npqs-visual-sample-draw-at-site', 'task:npqs-visual-sample-draw-at-site']),
     )
   })
 })

@@ -411,10 +411,11 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
     () => (workspace === null ? undefined : crumbTitles(workspace)),
     [workspace],
   )
-  const crumbs: Crumb[] = breadcrumbTrail(stack, titles).map(({ label, depth: to, title, kind }) => ({
+  const crumbs: Crumb[] = breadcrumbTrail(stack, titles).map(({ label, depth: to, title, kind, id }) => ({
     label,
     title,
     kind,
+    id,
     onActivate: to === null ? undefined : () => navigate((s) => backTo(s, to), true),
   }))
   const crossing = crossingNote()
