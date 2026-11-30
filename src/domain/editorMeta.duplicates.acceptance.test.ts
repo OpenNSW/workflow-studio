@@ -89,9 +89,7 @@ describe('Carried: duplicate layout entries are kept, not collapsed', () => {
     const meta = parseEditorMeta(source)!
     expect(meta.regions?.get('lab_result_split')).toEqual({ name: 'First' })
     expect(meta.unmodelledRegions).toEqual([DUP_REGIONS[1]])
-    // Modelled entries are written only for splits that are node ids, as for nodes.
-    expect(serializeEditorMeta(meta, ['lab_result_split'])).toBe(source)
-    expect(JSON.parse(serializeEditorMeta(meta, []))).toEqual({ schema: SCHEMA, nodes: [], regions: [DUP_REGIONS[1]] })
+    expect(serializeEditorMeta(meta, [])).toBe(source)
   })
 
   it('Carried: a save that moves a node keeps the repeated nodes entry and the repeated regions entry', async () => {

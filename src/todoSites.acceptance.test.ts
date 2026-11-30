@@ -1,4 +1,4 @@
-// Acceptance tests for #21b: the to-do sites left for #21 are settled (TODO-1, and the TaskPanelSlot workaround carried from #6's
+// Acceptance tests for #21b: the TODO(#21) sites are settled (TODO-1, and the TaskPanelSlot workaround carried from #6's
 // debt review). They read the source tree under src/, as a grep would.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
@@ -19,7 +19,7 @@ function sourceFiles(dir: string = SRC): string[] {
 }
 
 describe('TODO-1: the per-edit reference index', () => {
-  it('TODO-1: no to-do marker for #21 is left anywhere under src/', () => {
+  it('TODO-1: no TODO(#21) is left anywhere under src/', () => {
     const left = sourceFiles()
       .filter((f) => readFileSync(f, 'utf8').includes(MARKER))
       .map((f) => relative(SRC, f))

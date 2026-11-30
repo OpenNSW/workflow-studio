@@ -66,7 +66,7 @@ describe('AT-6: create a workflow', () => {
     await waitForNodes(canvas, 'START start')
     expect(drawnNodes(canvas).map((n) => n.getAttribute('aria-label'))).toEqual(['START start', 'END end'])
     expect(drawnEdges(canvas).map((e) => e.getAttribute('aria-label'))).toEqual(['edge e1'])
-    await waitFor(() => expect(textOf(inspector())).toMatch(/level\W*task(?: workflow)?\W*\(?pinned\)?/i))
+    await waitFor(() => expect(textOf(inspector())).toMatch(/level\W*task\W*\(?pinned\)?/i))
     expect(textOf(inspector())).toContain(NEW_WF)
   }, 30_000)
 })
