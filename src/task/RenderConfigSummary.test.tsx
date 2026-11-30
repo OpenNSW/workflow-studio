@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { Theme } from '@radix-ui/themes'
 import type { Artifact } from '@/domain/artifacts/types'
 import { buildReferenceIndex } from '@/domain/references'
@@ -81,5 +82,36 @@ describe('RenderConfigSummary warnings', () => {
   it('shows the warnings of the render config file', async () => {
     const panel = await setup({ id: 'another-id', sections: {} })
     expect(panel.textContent).toContain('another-id')
+  })
+})
+
+describe('RenderConfigSummary edit', () => {
+  async function withEdit(onEdit: (() => void) | undefined, config?: object) {
+    const { workspace } = await taskWorkspace((files) => {
+      if (config !== undefined) files['b/render.json'] = JSON.stringify(config)
+    })
+    const renderConfig = findArtifact(workspace, { bundle: 'b', kind: 'generic_template', id: 'tt:render' }) as Artifact
+    render(
+      <Theme>
+        <RenderConfigSummary
+          workspace={workspace}
+          index={buildReferenceIndex(workspace)}
+          renderConfig={renderConfig}
+          onEdit={onEdit}
+        />
+      </Theme>,
+    )
+    return screen.getByRole('region', { name: 'Render config' })
+  }
+
+  it('has an "Edit render config" button that calls onEdit', async () => {
+    const onEdit = vi.fn()
+    const panel = await withEdit(onEdit)
+    await userEvent.setup().click(within(panel).getByRole('button', { name: 'Edit render config' }))
+    expect(onEdit).toHaveBeenCalledTimes(1)
+  })
+
+  it('has no edit button without onEdit', async () => {
+    expect(within(await withEdit(undefined)).queryByRole('button', { name: 'Edit render config' })).toBeNull()
   })
 })

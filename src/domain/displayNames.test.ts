@@ -25,6 +25,7 @@ function artifact(ref: Partial<Artifact['ref']>, model: Artifact['model'], path:
     model,
     loadError: null,
     warnings: [],
+    problems: [],
     source: null,
   }
 }

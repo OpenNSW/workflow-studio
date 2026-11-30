@@ -2,10 +2,16 @@ import { rulesFor } from '@/domain/artifacts/kinds'
 import { isJsonObject, parseArtifact } from '@/domain/artifacts/parse'
 import type { ArtifactWarning, LoadError } from '@/domain/artifacts/types'
 
-/** The checks a file must pass before it is written; null when the text is acceptable. */
+/**
+ * The checks a file must pass before it is written; null when the text is acceptable. A parse error, or the first
+ * problem core's parse step would refuse, is returned as an `invalid_artifact` error that names the path and pointer.
+ */
 export function checkBeforeSave(kind: string, path: string, text: string): LoadError | null {
   const result = parseArtifact(kind, path, text)
-  return 'error' in result ? result.error : null
+  if ('error' in result) return result.error
+  const [first] = result.problems
+  if (first === undefined) return null
+  return { code: 'invalid_artifact', message: `${path}: ${first.pointer} ${first.message}` }
 }
 
 /**

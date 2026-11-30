@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { Theme } from '@radix-ui/themes'
 import { TaskView } from '@/task/TaskView'
 import { taskWorkspace } from '@/test/taskWorkspace'
@@ -91,5 +92,25 @@ describe('TaskView', () => {
     })
     expect(await screen.findByRole('alert')).toHaveTextContent('b/task_wf.json')
     expect(canvas()).not.toBeInTheDocument()
+  })
+
+  it('keeps the same task panel element when the workflow’s layout finishes loading', async () => {
+    await setup()
+    const panel = screen.getByRole('complementary', { name: 'Task' })
+    expect(screen.getByText('Loading layout…')).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Workflow canvas' })).toBeInTheDocument()
+    expect(screen.queryByText('Loading layout…')).not.toBeInTheDocument()
+    expect(screen.getByRole('complementary', { name: 'Task' })).toBe(panel)
+    expect(panel.isConnected).toBe(true)
+  })
+
+  it('takes the panel out of the page while another tab shows, and puts the same element back', async () => {
+    await setup()
+    const panel = screen.getByRole('complementary', { name: 'Task' })
+    await screen.findByRole('region', { name: 'Workflow canvas' })
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'Selection' }))
+    expect(screen.queryByRole('complementary', { name: 'Task' })).not.toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'Task' }))
+    expect(screen.getByRole('complementary', { name: 'Task' })).toBe(panel)
   })
 })

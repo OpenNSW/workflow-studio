@@ -20,11 +20,23 @@ export function Notice({
   )
 }
 
-/** The warnings of an artifact that loaded, one notice each; nothing when it has none. */
+/**
+ * The problems and warnings of an artifact that loaded, one notice each; nothing when it has none. A problem is a rule of
+ * core's parse step that the file breaks, which the studio won't write until it is fixed.
+ */
 export function ArtifactNotices({ artifact }: { artifact: Artifact }) {
-  return artifact.warnings.map((w) => (
-    <Notice key={`${w.code}${w.pointer ?? ''}`} color="amber" icon="warning">
-      {w.message}
-    </Notice>
-  ))
+  return (
+    <>
+      {artifact.problems.map((p) => (
+        <Notice key={`${p.code}${p.pointer}`} color="red" icon="warning">
+          {`${p.pointer} ${p.message}. TNSW would refuse this file.`}
+        </Notice>
+      ))}
+      {artifact.warnings.map((w) => (
+        <Notice key={`${w.code}${w.pointer ?? ''}`} color="amber" icon="warning">
+          {w.message}
+        </Notice>
+      ))}
+    </>
+  )
 }

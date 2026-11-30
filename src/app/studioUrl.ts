@@ -12,13 +12,15 @@ const DEFAULT_KINDS = 'task_template'
 
 /** One view of the stack as the address bar holds it. */
 export interface UrlEntry {
-  screen: 'workflow' | 'task'
+  screen: 'workflow' | 'task' | 'template'
   bundle: string
-  /** The workflow id, or the task template id. */
+  /** The workflow id, the task template id, or the id of the artifact a template view edits. */
   id: string
   version: string
   /** What a task view looked for; left out for exactly `task_template`. */
   kinds?: ArtifactKind[]
+  /** The kind of the artifact a template view edits. */
+  kind?: string
   /** The id of the node the view was opened from, in the workflow of the view below. */
   from?: string
   selection?: CanvasSelection
@@ -45,8 +47,9 @@ function parseSelection(text: string): NonNullable<CanvasSelection> | null {
 function entryText(entry: UrlEntry): string {
   const pairs: [string, string][] = [
     ['b', entry.bundle],
-    [entry.screen === 'workflow' ? 'w' : 't', entry.id],
+    [entry.screen === 'workflow' ? 'w' : entry.screen === 'template' ? 'art' : 't', entry.id],
   ]
+  if (entry.kind !== undefined) pairs.push(['kind', entry.kind])
   if (entry.version !== '') pairs.push(['v', entry.version])
   if (entry.kinds !== undefined && entry.kinds.join(',') !== DEFAULT_KINDS) pairs.push(['k', entry.kinds.join(',')])
   if (entry.from !== undefined) pairs.push(['from', entry.from])
@@ -62,7 +65,7 @@ export function formatStudioUrl(state: StudioUrlState, pathname: string): string
   return `${pathname}${search}${hash}`
 }
 
-/** One entry's text, or null when it is malformed: bad escapes, no bundle, not exactly one of `w` and `t`, or a bad `sel`. */
+/** One entry's text, or null when it is malformed: bad escapes, no bundle, not exactly one of `w` and `t` (or, with neither, `art` with its `kind`), or a bad `sel`. */
 function parseEntry(text: string): UrlEntry | null {
   const values = new Map<string, string>()
   for (const pair of text.split(';')) {
@@ -78,14 +81,21 @@ function parseEntry(text: string): UrlEntry | null {
   const bundle = values.get('b')
   const workflow = values.get('w')
   const task = values.get('t')
-  if (bundle === undefined || bundle === '' || (workflow === undefined) === (task === undefined)) return null
-  const id = workflow ?? task ?? ''
+  const template = workflow === undefined && task === undefined ? values.get('art') : undefined
+  const named = [workflow, task, template].filter((v) => v !== undefined)
+  if (bundle === undefined || bundle === '' || named.length !== 1) return null
+  const id = workflow ?? task ?? template ?? ''
   if (id === '') return null
   const entry: UrlEntry = {
-    screen: workflow === undefined ? 'task' : 'workflow',
+    screen: workflow !== undefined ? 'workflow' : template !== undefined ? 'template' : 'task',
     bundle,
     id,
     version: values.get('v') ?? '',
+  }
+  if (template !== undefined) {
+    const kind = values.get('kind')
+    if (kind === undefined || kind === '') return null
+    entry.kind = kind
   }
   const kinds = values
     .get('k')
@@ -126,6 +136,16 @@ export function stackToUrl(stack: readonly StudioView[], workspace: string | nul
   const entries: UrlEntry[] = []
   for (const view of stack) {
     if (view.screen === 'workspace') continue
+    if (view.screen === 'template') {
+      entries.push({
+        screen: 'template',
+        bundle: view.ref.bundle,
+        id: view.ref.id,
+        version: view.ref.version,
+        kind: view.ref.kind,
+      })
+      continue
+    }
     const common = {
       ...(view.from === undefined ? {} : { from: view.from.nodeId }),
       ...(view.selection ? { selection: view.selection } : {}),
@@ -178,7 +198,12 @@ export function urlToStack(state: StudioUrlState, ws: Workspace): StudioView[] {
       ...(entry.selection ? { selection: entry.selection } : {}),
       ...(entry.tab === undefined ? {} : { tab: entry.tab }),
     }
-    if (entry.screen === 'workflow') {
+    if (entry.screen === 'template') {
+      stack.push({
+        screen: 'template',
+        ref: { bundle: entry.bundle, kind: entry.kind ?? '', id: entry.id, version: entry.version },
+      })
+    } else if (entry.screen === 'workflow') {
       stack.push({
         screen: 'workflow',
         ref: { bundle: entry.bundle, kind: 'workflow', id: entry.id, version: entry.version },

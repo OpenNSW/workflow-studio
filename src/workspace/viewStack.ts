@@ -23,6 +23,11 @@ export type StudioView =
       tab?: PanelTabId
       from?: ViewOrigin
     }
+  /** The editor of a task template, step template or render config. */
+  | { screen: 'template'; ref: ArtifactRef }
+
+/** A view with a canvas: a workflow or a task. */
+export type CanvasView = Exclude<StudioView, { screen: 'workspace' | 'template' }>
 
 /** A view that shows an artifact, as opposed to the workspace screen. */
 export type ArtifactView = Exclude<StudioView, { screen: 'workspace' }>
@@ -47,6 +52,9 @@ export function viewFor(target: OpenTarget, from: ViewOrigin | null): StudioView
     case 'workflow':
       view = { screen: 'workflow', ref: target.ref }
       break
+    case 'template':
+      // An editor is not entered from a node, so it has no origin.
+      return { screen: 'template', ref: target.ref }
     default:
       return assertNever(target)
   }
@@ -70,6 +78,8 @@ export function viewKey(view: StudioView): string {
       return `task:${view.bundle}\0${view.templateId}`
     case 'workflow':
       return `workflow:${view.ref.bundle}\0${view.ref.kind}\0${view.ref.id}\0${view.ref.version}`
+    case 'template':
+      return `template:${view.ref.bundle}\0${view.ref.kind}\0${view.ref.id}\0${view.ref.version}`
     default:
       return assertNever(view)
   }
@@ -96,7 +106,7 @@ const sameSelection = (a: CanvasSelection, b: CanvasSelection): boolean =>
  * The tab to show after `next` replaces the view's selection: a newly chosen element opens Selection; clearing it goes
  * back to Task in a task view and stays on Selection elsewhere; an unchanged selection keeps the view's tab.
  */
-export function tabAfterSelection(view: ArtifactView, next: CanvasSelection): PanelTabId | undefined {
+export function tabAfterSelection(view: CanvasView, next: CanvasSelection): PanelTabId | undefined {
   if (sameSelection(view.selection ?? null, next)) return view.tab
   if (next !== null) return 'selection'
   return view.screen === 'task' ? 'task' : 'selection'
@@ -113,6 +123,7 @@ function bundleOf(view: ArtifactView): string {
     case 'task':
       return view.bundle
     case 'workflow':
+    case 'template':
       return view.ref.bundle
     default:
       return assertNever(view)
@@ -122,6 +133,7 @@ function bundleOf(view: ArtifactView): string {
 function labelOf(view: ArtifactView): string {
   switch (view.screen) {
     case 'workflow':
+    case 'template':
       return view.ref.id
     case 'task':
       return view.from === undefined ? view.templateId : `${view.from.nodeId} (${view.templateId})`

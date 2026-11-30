@@ -13,6 +13,7 @@ const artifact = (id: string): Artifact => ({
   model: null,
   loadError: null,
   warnings: [],
+  problems: [],
   source: null,
 })
 

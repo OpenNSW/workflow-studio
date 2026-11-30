@@ -124,6 +124,7 @@ describe('workflowGroups helpers', () => {
       model: { kind: 'workflow', value: { id: 'x', ...(name === '' ? {} : { name }), nodes: [], edges: [] } },
       loadError: null,
       warnings: [],
+      problems: [],
       source: null,
     },
     runBy: [],

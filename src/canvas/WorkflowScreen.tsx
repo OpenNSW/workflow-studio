@@ -5,6 +5,7 @@ import { findArtifact, type Workspace } from '@/domain/workspace'
 import { WorkflowView } from '@/canvas/WorkflowView'
 import type { CanvasSelection } from '@/canvas/graph/selection'
 import { TaskView } from '@/task/TaskView'
+import { TemplateView } from '@/templates/TemplateView'
 import { Breadcrumbs, type Crumb } from '@/workspace/Breadcrumbs'
 import type { PanelTabId } from '@/ui/SidePanel'
 import { assertNever, type ArtifactView, type ViewOrigin } from '@/workspace/viewStack'
@@ -34,7 +35,7 @@ export function WorkflowScreen({
   onWorkspaceChange,
 }: WorkflowScreenProps) {
   const { workspace, store } = opened
-  const selection = view.selection ?? null
+  const selection = view.screen === 'template' ? null : (view.selection ?? null)
   const body = screenBody()
 
   function screenBody() {
@@ -80,6 +81,8 @@ export function WorkflowScreen({
           </div>
         )
       }
+      case 'template':
+        return <TemplateView opened={opened} target={view.ref} onWorkspaceChange={onWorkspaceChange} />
       default:
         return assertNever(view)
     }
@@ -87,7 +90,9 @@ export function WorkflowScreen({
   return (
     <div className="flex h-screen flex-col">
       <header className="flex items-center gap-6 border-b border-(--gray-a5) bg-(--color-panel-solid) px-5 py-2.5">
-        <Heading size="3">Workflow Studio</Heading>
+        <Heading size="3" className="shrink-0 whitespace-nowrap">
+          Workflow Studio
+        </Heading>
         <Breadcrumbs crumbs={crumbs} />
       </header>
       <main className="min-h-0 flex-1">{body}</main>

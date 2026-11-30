@@ -19,6 +19,7 @@ import type { CanvasSelection } from '@/canvas/graph/selection'
 import type { PanelTabId } from '@/ui/SidePanel'
 import type { Workspace } from '@/domain/workspace'
 import { createEditorSessions, EditorSessionsContext } from '@/app/editorSessions'
+import { createTemplateDrafts, TemplateDraftsContext } from '@/app/templateDrafts'
 import { formatStudioUrl, parseStudioUrl, stackToUrl, urlToStack, type StudioUrlState } from '@/app/studioUrl'
 import {
   discardedBy,
@@ -110,6 +111,7 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
   const guard = useUnsavedGuardState()
   // Editor sessions are keyed by path, so each opened workspace gets its own.
   const [sessions, setSessions] = useState(createEditorSessions)
+  const [drafts, setDrafts] = useState(createTemplateDrafts)
   const built = useMemo(() => client ?? (token === null ? null : createStudioClient({ token })), [client, token])
   const path = initialPath ?? readWorkspaceParam(window.location.search)
   const depth = stack.length - 1
@@ -141,6 +143,11 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
     return () => window.removeEventListener('beforeunload', warn)
   }, [guard])
 
+  function resetSessions(): void {
+    setSessions(createEditorSessions())
+    setDrafts(createTemplateDrafts())
+  }
+
   function dropHash(): void {
     window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
   }
@@ -160,7 +167,7 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
     }
     setRestoreError(null)
     setOpened(result.opened)
-    setSessions(createEditorSessions())
+    resetSessions()
     setListState(EMPTY_LIST_STATE)
     setStack(urlToStack(target, result.opened.workspace))
   }
@@ -250,7 +257,7 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
     }
     guarded(discardedBy(guard.registrations(), stack, [WORKSPACE_VIEW], true), () => {
       setOpened(next)
-      setSessions(createEditorSessions())
+      resetSessions()
       setListState(EMPTY_LIST_STATE)
       setRestoreError(null)
       supersede()
@@ -348,7 +355,10 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
       const view = s[depth]
       return setViewState(s, depth, {
         selection,
-        tab: view === undefined || view.screen === 'workspace' ? undefined : tabAfterSelection(view, selection),
+        tab:
+          view === undefined || view.screen === 'workspace' || view.screen === 'template'
+            ? undefined
+            : tabAfterSelection(view, selection),
       })
     })
   }
@@ -370,69 +380,73 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
   return (
     <Theme appearance="inherit" accentColor="indigo" radius="medium">
       <EditorSessionsContext.Provider value={sessions}>
-        {top.screen !== 'workspace' && opened ? (
-          <ScreenErrorBoundary
-            attempt={attempt}
-            onRetry={() => setAttempt((n) => n + 1)}
-            onBack={() => {
-              setAttempt((n) => n + 1)
-              navigate((s) => backTo(s, 0))
-            }}
-          >
-            <Suspense
-              fallback={
-                <div className="p-6">
-                  <Text color="gray">Loading workflow…</Text>
-                </div>
-              }
+        <TemplateDraftsContext.Provider value={drafts}>
+          {top.screen !== 'workspace' && opened ? (
+            <ScreenErrorBoundary
+              attempt={attempt}
+              onRetry={() => setAttempt((n) => n + 1)}
+              onBack={() => {
+                setAttempt((n) => n + 1)
+                navigate((s) => backTo(s, 0))
+              }}
             >
-              <ViewDepthContext.Provider value={depth}>
-                <ViewKeyContext.Provider value={viewKey(top)}>
-                  {createElement(workflowScreenFor(attempt), {
-                    key: `${depth}:${viewKey(top)}`,
-                    opened,
-                    view: top,
-                    crumbs,
-                    autoFocus: focusOnOpen,
-                    onOpen: openTarget,
-                    onSelectionChange: selectIn,
-                    onTabChange: selectTab,
-                    onWorkspaceChange: updateWorkspace,
-                  })}
-                </ViewKeyContext.Provider>
-              </ViewDepthContext.Provider>
-            </Suspense>
-          </ScreenErrorBoundary>
-        ) : (
-          <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-8 px-6 py-14">
-            <Flex direction="column" gap="1">
-              <Heading size="7">Workflow Studio</Heading>
-              <Text color="gray">Visual editor for OpenNSW workflows.</Text>
-            </Flex>
-            {restoring && built ? (
-              <Text color="gray">Opening workspace…</Text>
-            ) : built ? (
-              <WorkspaceScreen
-                client={built}
-                initialPath={path}
-                opened={opened}
-                onOpenedChange={changeOpened}
-                onSelect={(artifact) => navigate((s) => openView(s, { screen: 'workflow', ref: artifact.ref }), false)}
-                onCreated={created}
-                listState={listState}
-                onListStateChange={setListState}
-                notice={restoreError}
-              />
-            ) : (
-              <SessionTokenPrompt
-                onSubmit={(value) => {
-                  rememberSessionToken(value, browserSessionStorage())
-                  setToken(value)
-                }}
-              />
-            )}
-          </main>
-        )}
+              <Suspense
+                fallback={
+                  <div className="p-6">
+                    <Text color="gray">Loading workflow…</Text>
+                  </div>
+                }
+              >
+                <ViewDepthContext.Provider value={depth}>
+                  <ViewKeyContext.Provider value={viewKey(top)}>
+                    {createElement(workflowScreenFor(attempt), {
+                      key: `${depth}:${viewKey(top)}`,
+                      opened,
+                      view: top,
+                      crumbs,
+                      autoFocus: focusOnOpen,
+                      onOpen: openTarget,
+                      onSelectionChange: selectIn,
+                      onTabChange: selectTab,
+                      onWorkspaceChange: updateWorkspace,
+                    })}
+                  </ViewKeyContext.Provider>
+                </ViewDepthContext.Provider>
+              </Suspense>
+            </ScreenErrorBoundary>
+          ) : (
+            <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-8 px-6 py-14">
+              <Flex direction="column" gap="1">
+                <Heading size="7">Workflow Studio</Heading>
+                <Text color="gray">Visual editor for OpenNSW workflows.</Text>
+              </Flex>
+              {restoring && built ? (
+                <Text color="gray">Opening workspace…</Text>
+              ) : built ? (
+                <WorkspaceScreen
+                  client={built}
+                  initialPath={path}
+                  opened={opened}
+                  onOpenedChange={changeOpened}
+                  onSelect={(artifact) =>
+                    navigate((s) => openView(s, { screen: 'workflow', ref: artifact.ref }), false)
+                  }
+                  onCreated={created}
+                  listState={listState}
+                  onListStateChange={setListState}
+                  notice={restoreError}
+                />
+              ) : (
+                <SessionTokenPrompt
+                  onSubmit={(value) => {
+                    rememberSessionToken(value, browserSessionStorage())
+                    setToken(value)
+                  }}
+                />
+              )}
+            </main>
+          )}
+        </TemplateDraftsContext.Provider>
       </EditorSessionsContext.Provider>
       {pending !== null && (
         <DiscardChangesDialog

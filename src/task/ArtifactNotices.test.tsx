@@ -45,3 +45,21 @@ describe('Notice', () => {
     expect(screen.getByText('hello')).toBeInTheDocument()
   })
 })
+
+describe('ArtifactNotices problems', () => {
+  it('shows one notice per problem, with its pointer, before the warnings', async () => {
+    const { workspace } = await taskWorkspace((files) => {
+      files['b/tt.json'] = JSON.stringify({ id: 'other', workflow_id: 'task-wf', read: { roles: ['', null] } })
+    })
+    const artifact = findArtifact(workspace, { bundle: 'b', kind: 'task_template', id: 'tt' }) as Artifact
+    const { container } = render(
+      <Theme>
+        <ArtifactNotices artifact={artifact} />
+      </Theme>,
+    )
+    const text = container.textContent ?? ''
+    expect(text).toContain('/read/roles/0')
+    expect(text).toContain('/read/roles/1')
+    expect(text.indexOf('/read/roles/0')).toBeLessThan(text.indexOf(artifact.warnings[0].message))
+  })
+})

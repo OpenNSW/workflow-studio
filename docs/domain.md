@@ -583,6 +583,11 @@ Runtime only, nothing to author, but it explains `output_namespace` and drafts
 | `claimable`        | boolean  | no                             | Must be a JSON boolean; agency templates set `true`, tnsw omit it (`artifacts/CLAUDE.md`; CI `check_agency_authz.py`).                                                                                                                                                                                                                                                                                                                                                  |
 | `read.roles`       | string[] | no to core; **required by CI** | Ordered precedence. No empty or null entry (parse fails). tnsw: `["trader","cha"]` or `["cha","trader"]`; agency: `["officer"]`. Must include every role any step's `authz` names (`check_agency_authz.py`). Names are catalog role names: the `catalog:` section of `host/configs/config.example.yaml` (TNSW) and of `host/configs/agency/<agency>/config.yaml` (`artifacts/CLAUDE.md` still names separate `catalog*.json` files, which no longer exist in the host). |
 
+A task template that breaks one of these parse rules (an empty or null role, a `claimable` that
+isn't a boolean or null) still opens in the studio: it loads with its model and a `problems` list,
+which the task panel and the editor show. The studio won't write the file until each problem is
+fixed.
+
 Host startup check for agency client flows: the workflow listed in `flows.clients` must have
 exactly one TASK node, whose task template has non-empty `read.roles` all in the catalog
 (`host/internal/caseflow/config.go` `CheckWorkflows`, `Owner`).
@@ -620,6 +625,10 @@ exactly one TASK node, whose task template has non-empty `read.roles` all in the
 | `output_namespace`  | string                      | for any step that takes a submission or writes output      | Top-level key in task data. Required with `draft`, and by `HTML_DOCUMENT_GENERATOR`.                                                                                                                                                                       |
 | `extensions`        | `{id, phase, properties}`[] | no to core; `authz` required by host for completable steps | `phase`: `PRE_RESUME` \| `POST_RESUME`. An extension id the host does not register fails every PRE_RESUME submission (`runExtensions`).                                                                                                                    |
 | `draft`             | `{command: string}`         | no                                                         | Enables `SaveDraft`; needs non-empty `command` and `output_namespace` (parse fails otherwise). Convention `{"command": "save_as_draft"}` with a render handle `"element": "draft_action"` (`artifacts/CLAUDE.md`, "Drafts never go through the workflow"). |
+
+A step template that breaks a parse rule (`draft` without a non-empty `command` or
+`output_namespace`, an `extensions` entry whose `id` or `phase` isn't a string) opens with
+`problems` in the same way, and is written only once they are fixed.
 
 `step_template` vs `subtask_template`: the kind string on disk is `subtask_template` (TODO to
 rename in `steptemplate.go`). Write `subtask_template`.
@@ -704,6 +713,14 @@ start) is stale.
 | `layouts.<name>`              | string[]                       | Permutation of **all** section keys; order only.                                                                                                                                                                  |
 | `states.<STATE>.actions[]`    | `{command}`                    | Commands legal in that state; a handle shows only if its command is listed.                                                                                                                                       |
 | `states.<STATE>.order`        | `{"$ref": "#/layouts/<name>"}` | Must name a defined layout or render fails.                                                                                                                                                                       |
+
+**What a state shows, and in what order** (`core/taskflow/renderer/zoneview/renderer.go`
+`orderSlots`): the sections visible in the state (no `visibleWhen`, or empty `states`, or the state
+matches case-insensitively), the keys of `states.<STATE>.order` first in that order (unknown and
+repeated keys skipped), then every other visible key sorted by byte order. File order never
+matters. A handle shows only when its command is in `states.<STATE>.actions`; the `states` key is
+looked up exactly, not case-insensitively. A `$ref` that isn't `#/layouts/<name>` of a defined list
+fails the render of that state.
 
 Coupling rules the editor should check:
 

@@ -139,3 +139,37 @@ describe('StepInspector warnings and wrong kinds', () => {
     expect(screen.getByText('macro is not a step template')).toBeInTheDocument()
   })
 })
+
+describe('StepInspector edit and problems', () => {
+  async function withEdit(onEdit?: () => void, edit?: (files: Record<string, string>) => void) {
+    const { workspace } = await taskWorkspace(edit)
+    const stepArtifact = findArtifact(workspace, { bundle: 'b', kind: 'subtask_template', id: 'st' }) as Artifact
+    render(
+      <Theme>
+        <StepInspector
+          workspace={workspace}
+          index={buildReferenceIndex(workspace)}
+          step={stepArtifact}
+          onEdit={onEdit}
+        />
+      </Theme>,
+    )
+    return screen.getByRole('region', { name: 'Step template' })
+  }
+
+  it('has an "Edit step template" button that calls onEdit', async () => {
+    const onEdit = vi.fn()
+    const panel = await withEdit(onEdit)
+    await userEvent.setup().click(within(panel).getByRole('button', { name: 'Edit step template' }))
+    expect(onEdit).toHaveBeenCalledTimes(1)
+  })
+
+  it('has no edit button without onEdit', async () => {
+    expect(within(await withEdit()).queryByRole('button', { name: 'Edit step template' })).toBeNull()
+  })
+
+  it('lists a problem of the file at its pointer', async () => {
+    const panel = await withEdit(undefined, step({ draft: {} }))
+    expect(panel).toHaveTextContent('/draft/command')
+  })
+})

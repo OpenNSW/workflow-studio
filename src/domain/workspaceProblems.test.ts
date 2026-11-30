@@ -11,6 +11,7 @@ function artifact(id: string, extra: Partial<Artifact> = {}): Artifact {
     model: null,
     loadError: null,
     warnings: [],
+    problems: [],
     source: null,
     ...extra,
   }
