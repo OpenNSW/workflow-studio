@@ -164,11 +164,10 @@ describe('BundleList onSelect', () => {
     })
     render(<BundleList workspace={ws} />)
     expect(screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent?.trim())).toEqual([
+      'Macro workflows 1',
       'Task workflows 1',
-      'Other workflows 1',
     ])
     expect(screen.getByText('Run by task template tt-1')).toBeInTheDocument()
-    expect(screen.getByText("Its level can't be told from its links.")).toBeInTheDocument()
   })
 
   it('moves a workflow to its pinned group', async () => {

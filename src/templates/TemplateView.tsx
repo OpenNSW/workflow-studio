@@ -6,12 +6,17 @@ import { TemplateDraftsContext } from '@/app/templateDrafts'
 import { useUnsavedGuard, useUnsavedGuardState } from '@/app/unsavedGuard'
 import type { Artifact, ArtifactRef } from '@/domain/artifacts/types'
 import { mergeWritten } from '@/domain/change'
+import { loadLevelPins } from '@/domain/editorMeta'
 import { notFoundMessage } from '@/domain/drilldown'
 import type { SaveProblem } from '@/domain/saveCheck'
 import { findArtifact, type Workspace } from '@/domain/workspace'
 import { commandKeyAction } from '@/ui/keys'
 import { FieldCommitContext, type FieldCommitApi, type Refusal } from '@/ui/fieldCommitContext'
 import { LoadErrorNote } from '@/task/LoadErrorNote'
+import { ProblemsButton } from '@/problems/ProblemsButton'
+import { ProblemsPanel } from '@/problems/ProblemsPanel'
+import { focusProblemField } from '@/problems/focusProblemField'
+import { useProblems } from '@/problems/useProblems'
 import { RenderConfigEditor } from '@/templates/RenderConfigEditor'
 import { StepTemplateEditor } from '@/templates/StepTemplateEditor'
 import { TaskTemplateEditor, type EditorProps } from '@/templates/TaskTemplateEditor'
@@ -58,6 +63,8 @@ function Centered({ children }: { children: ReactNode }) {
   return <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-6 py-8">{children}</div>
 }
 
+const NO_PINS: ReadonlyMap<string, 'macro' | 'task'> = new Map()
+
 interface Message {
   text: string
   problems: SaveProblem[]
@@ -92,6 +99,28 @@ function Editing({
     return () => guard.setBusy(sessionKey, false)
   }, [guard, sessionKey, draft.saving])
 
+  // Level pins decide how a workflow reads, and so what its templates' problems are; without them the problems are the
+  // unpinned ones.
+  const [pins, setPins] = useState<ReadonlyMap<string, 'macro' | 'task'>>(NO_PINS)
+  useEffect(() => {
+    let cancelled = false
+    loadLevelPins(store, workspace).then(
+      (loaded) => {
+        if (!cancelled) setPins(loaded.pins)
+      },
+      () => {
+        if (!cancelled) setPins(NO_PINS)
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [store, workspace])
+  const edits = useMemo(() => [{ ref: artifact.ref, value: draft.draft }], [artifact.ref, draft.draft])
+  const scope = useMemo(() => [artifact.ref], [artifact.ref])
+  const found = useProblems({ workspace, pins, edits, scope })
+  const [showProblems, setShowProblems] = useState(false)
+  const form = useRef<HTMLFormElement>(null)
   const [message, setMessage] = useState<Message | null>(null)
   const [saved, setSaved] = useState(false)
   const shown = message !== null && message.about === draft.draft ? message : null
@@ -120,13 +149,14 @@ function Editing({
         setMessage({ text: `Not saved: ${refused.message}`, problems: [], about: draft.draft })
         return
       }
-      const outcome = await draft.save(workspace, store)
+      const outcome = await draft.save(workspace, store, pins)
       if (outcome.saved) {
         setMessage(null)
         setSaved(true)
         if (outcome.applied.written) onWorkspaceChange?.((cur) => mergeWritten(cur, outcome.parts, outcome.applied))
       } else {
         setMessage({ text: outcome.refused, problems: outcome.problems ?? [], about: draft.draft })
+        if (outcome.problems !== undefined) setShowProblems(true)
       }
     }
   })
@@ -145,6 +175,7 @@ function Editing({
   return (
     <FieldCommitContext.Provider value={commitApi}>
       <form
+        ref={form}
         aria-label={`${kind.label} ${artifact.ref.id}`}
         className="flex flex-col"
         onSubmit={(e) => e.preventDefault()}
@@ -164,6 +195,11 @@ function Editing({
           <Text role="status" size="2" color={draft.dirty ? 'amber' : 'gray'}>
             {status}
           </Text>
+          <ProblemsButton
+            counts={found.counts}
+            expanded={showProblems}
+            onToggle={() => setShowProblems((open) => !open)}
+          />
           <Button
             type="button"
             disabled={draft.saving || (!draft.dirty && draft.problems.length === 0)}
@@ -172,6 +208,17 @@ function Editing({
             Save
           </Button>
         </div>
+        {showProblems && (
+          <div className="border-b border-(--gray-a5)">
+            <ProblemsPanel
+              problems={found.problems}
+              failure={found.failure}
+              onActivate={(problem) => {
+                if (form.current !== null) focusProblemField(form.current, problem)
+              }}
+            />
+          </div>
+        )}
         <fieldset disabled={draft.saving} className="m-0 flex min-w-0 flex-col gap-4 border-0 px-6 py-5">
           {shown !== null && (
             <Notice alert>

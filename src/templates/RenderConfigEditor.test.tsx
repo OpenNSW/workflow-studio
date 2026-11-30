@@ -12,6 +12,8 @@ import { TemplateView } from '@/templates/TemplateView'
 const PATH = 'npqs/npqs_visual_sample_draw/render.json'
 const REF = { bundle: 'npqs', kind: 'generic_template', id: 'npqs-visual-sample-draw--review:render', version: '' }
 
+const TEMPLATE = 'npqs-sample-draw--submission-view'
+
 const CONFIG: JsonValue = {
   id: REF.id,
   title: 'Title',
@@ -20,10 +22,11 @@ const CONFIG: JsonValue = {
   sections: {
     first: {
       projector: 'RAW',
+      templateId: TEMPLATE,
       visibleWhen: { states: ['PENDING_USER'] },
       handles: [{ command: 'go', label: 'Go', element: 'primary_action' }],
     },
-    second: { projector: 'RAW' },
+    second: { projector: 'RAW', templateId: TEMPLATE },
   },
   layouts: { main: ['second', 'first'] },
   states: { PENDING_USER: { order: { $ref: '#/layouts/main' }, actions: [{ command: 'go' }] }, COMPLETED: {} },
@@ -77,6 +80,9 @@ describe('RenderConfigEditor', () => {
     await user.type(within(form).getByRole('textbox', { name: 'New section key' }), 'third')
     await user.click(within(form).getByRole('button', { name: 'Add section' }))
     expect(section(form, 'third')).toBeInTheDocument()
+    const templateField = within(section(form, 'third')).getByLabelText('templateId')
+    await user.type(templateField, `${TEMPLATE}{Enter}`)
+    await user.type(within(section(form, 'third')).getByLabelText('projector'), 'RAW{Enter}')
     await user.click(within(form).getByRole('button', { name: 'Remove section second' }))
     const out = (await saved(calls, user)) as { sections: object; layouts: { main: string[] } }
     expect(Object.keys(out.sections)).toEqual(['first', 'third'])

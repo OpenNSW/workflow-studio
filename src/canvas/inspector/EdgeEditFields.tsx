@@ -3,6 +3,7 @@ import { moveOutEdge, renameEdge, setEdgeCondition } from '@/domain/workflowEdit
 import type { GraphEdge } from '@/canvas/graph/workflowGraph'
 import type { InspectorEditApi } from '@/canvas/inspector/editApi'
 import { CommitField } from '@/ui/CommitField'
+import { problemTarget } from '@/problems/focusProblemField'
 
 /**
  * An edge's editable fields: its id and condition, and, on a split gateway's out-edges, buttons that move it earlier or
@@ -11,6 +12,8 @@ import { CommitField } from '@/ui/CommitField'
 export function EdgeEditFields({ edge, edit }: { edge: GraphEdge; edit: InspectorEditApi }) {
   const { position, of } = edge.outPosition
   const condition = typeof edge.edge.condition === 'string' ? edge.edge.condition : ''
+  const target = (member: string) =>
+    edit.path === undefined ? undefined : problemTarget(edit.path, `/edges/${edge.index}${member}`)
   return (
     <div className="flex flex-col gap-3">
       <CommitField
@@ -18,6 +21,7 @@ export function EdgeEditFields({ edge, edit }: { edge: GraphEdge; edit: Inspecto
         label="Edge id"
         caption="id"
         value={edge.id}
+        inputProps={target('/id')}
         onCommit={(text) => edit.apply((s) => renameEdge(s, edge.index, text))}
       />
       <CommitField
@@ -25,6 +29,7 @@ export function EdgeEditFields({ edge, edit }: { edge: GraphEdge; edit: Inspecto
         label="Condition"
         caption="condition"
         value={condition}
+        inputProps={target('/condition')}
         onCommit={(text) => edit.apply((s) => setEdgeCondition(s, edge.index, text))}
       />
       <div className="flex flex-wrap gap-2">

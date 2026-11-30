@@ -42,21 +42,20 @@ describe('TaskTemplateEditor', () => {
     expect(within(form).queryByRole('textbox', { name: 'id' })).toBeNull()
   })
 
-  it('writes type, workflow_id and render_config_id, and removes a member when its text is cleared', async () => {
+  it('writes type and workflow_id, and removes a member when its text is cleared', async () => {
     const { form, user, calls } = await open()
     const type = within(form).getByRole('textbox', { name: 'type' })
     await user.clear(type)
     await user.type(type, 'REVIEW{Enter}')
     const workflow = within(form).getByLabelText('workflow_id')
     await user.clear(workflow)
-    await user.type(workflow, 'other-workflow{Enter}')
-    const renderConfig = within(form).getByLabelText('render_config_id')
-    await user.clear(renderConfig)
+    await user.type(workflow, 'npqs_visual_sample_draw{Enter}')
+    const type2 = within(form).getByRole('textbox', { name: 'type' })
+    await user.clear(type2)
     await user.keyboard('{Enter}')
     const out = await saved(calls, user)
-    expect(out.type).toBe('REVIEW')
-    expect(out.workflow_id).toBe('other-workflow')
-    expect(out).not.toHaveProperty('render_config_id')
+    expect(out.workflow_id).toBe('npqs_visual_sample_draw')
+    expect(out).not.toHaveProperty('type')
   })
 
   it('leaves an absent claimable absent until it is turned on, and removes it again when turned off', async () => {

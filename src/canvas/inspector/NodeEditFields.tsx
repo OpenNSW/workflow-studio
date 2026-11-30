@@ -4,6 +4,7 @@ import { connect, renameNode, setNodeText, type EditRefusal } from '@/domain/wor
 import type { GraphNode } from '@/canvas/graph/workflowGraph'
 import type { InspectorEditApi } from '@/canvas/inspector/editApi'
 import { CommitField } from '@/ui/CommitField'
+import { problemTarget } from '@/problems/focusProblemField'
 
 function AddEdge({ node, edit }: { node: GraphNode; edit: InspectorEditApi }) {
   const [target, setTarget] = useState('')
@@ -72,6 +73,8 @@ export function NodeEditFields({
 }) {
   const templatesId = useId()
   const entry = node.node
+  const target = (member: string) =>
+    edit.path === undefined ? undefined : problemTarget(edit.path, `/nodes/${node.index}${member}`)
   return (
     <div className="flex flex-col gap-3">
       <CommitField
@@ -79,6 +82,7 @@ export function NodeEditFields({
         label="Node id"
         caption="id"
         value={node.id}
+        inputProps={target('/id')}
         onCommit={(text) => edit.apply((s) => renameNode(s, node.index, text))}
       />
       <CommitField
@@ -86,6 +90,7 @@ export function NodeEditFields({
         label="Node name"
         caption="name"
         value={typeof entry.name === 'string' ? entry.name : ''}
+        inputProps={target('/name')}
         onCommit={(text) => edit.apply((s) => setNodeText(s, node.index, 'name', text))}
       />
       {node.kind === 'TASK' && (
@@ -96,6 +101,7 @@ export function NodeEditFields({
             caption="task_template_id"
             value={node.taskTemplateId ?? ''}
             listId={templatesId}
+            inputProps={target('/task_template_id')}
             onCommit={(text) => edit.apply((s) => setNodeText(s, node.index, 'task_template_id', text))}
           />
           <datalist id={templatesId}>

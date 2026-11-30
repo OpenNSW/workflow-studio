@@ -6,10 +6,14 @@ import { loadErrorText, type OpenTarget } from '@/domain/drilldown'
 import { nodeTitle } from '@/domain/displayNames'
 import { editorMetaPath, loadEditorMeta, type LoadedEditorMeta } from '@/domain/editorMeta'
 import { buildReferenceIndex } from '@/domain/references'
+import type { ValidationContext } from '@/domain/validation/context'
+import { taskScope } from '@/domain/validation/validate'
+import { ProblemsPanel } from '@/problems/ProblemsPanel'
+import { useProblems } from '@/problems/useProblems'
 import type { WorkspaceStore } from '@/domain/storage'
 import type { Workspace } from '@/domain/workspace'
 import { layoutOrFallback } from '@/canvas/graph/layout'
-import { reconcileSelection, type CanvasSelection, type Chosen } from '@/canvas/graph/selection'
+import { reconcileShown, type CanvasSelection, type Chosen } from '@/canvas/graph/selection'
 import { buildWorkflowGraph, type WorkflowGraph } from '@/canvas/graph/workflowGraph'
 import { activateNode } from '@/canvas/activateNode'
 import { CanvasShell } from '@/canvas/CanvasShell'
@@ -62,6 +66,7 @@ function regionNamesOf(regions: ReadonlyMap<string, { name?: string }>): Readonl
   return names
 }
 
+const NO_EDITS: never[] = []
 const NO_NODES: ReadonlyMap<string, { x: number; y: number }> = new Map()
 
 /** What reading the layout file gave: its content, or why the read failed. */
@@ -112,7 +117,7 @@ function LoadedWorkflow(props: WorkflowViewProps & { tab: PanelTabId; onTabChang
     ? onSelectionChange
     : (next: CanvasSelection) => {
         setOwn(next)
-        if (next !== null) onTabChange('selection')
+        if (next !== null) onTabChange(tab === 'problems' ? tab : 'selection')
       }
   const path = artifact.path
   const etag = artifact.source?.etag ?? ''
@@ -208,7 +213,7 @@ function LoadedWorkflow(props: WorkflowViewProps & { tab: PanelTabId; onTabChang
       stored={meta?.nodes ?? NO_NODES}
       names={meta?.regions ? regionNamesOf(meta.regions) : undefined}
       pin={meta?.level}
-      selection={reconcileSelection(graph, raw)}
+      selection={reconcileShown(graph, raw)}
       onSelect={setRaw}
       notices={notices}
       tab={tab}
@@ -260,6 +265,36 @@ function ReadOnlyWorkflow({
     () => new Map(graph.nodes.map((n) => [n.index, nodeTitle(workspace, index, artifact, n.index)])),
     [graph, workspace, index, artifact],
   )
+  const pins = useMemo(() => new Map<string, 'macro' | 'task'>(pin ? [[path, pin]] : []), [pin, path])
+  const scope = useMemo(
+    () => (shownBy === undefined ? [artifact.ref] : (ctx: ValidationContext) => taskScope(ctx, shownBy)),
+    [artifact.ref, shownBy],
+  )
+  const found = useProblems({ workspace, pins, edits: NO_EDITS, scope, workflow: artifact.ref, graph })
+  const problemsTab: PanelTab[] =
+    found.counts.errors + found.counts.warnings > 0 || tab === 'problems'
+      ? [
+          {
+            id: 'problems',
+            label: 'Problems',
+            count: found.counts.errors,
+            content: (
+              <ProblemsPanel
+                problems={found.problems}
+                failure={found.failure}
+                onActivate={(problem) => {
+                  const target = problem.nodeIndex !== undefined ? graph.nodeAt(problem.nodeIndex) : undefined
+                  if (target !== undefined) onSelect({ element: 'node', index: target.index, id: target.id })
+                  else if (problem.edgeIndex !== undefined) {
+                    const e = graph.edgeAt(problem.edgeIndex) ?? graph.danglingAt(problem.edgeIndex)
+                    if (e !== undefined) onSelect({ element: 'edge', index: e.index, id: e.id })
+                  }
+                }}
+              />
+            ),
+          },
+        ]
+      : []
   const activate = onOpen ? (chosen: Chosen) => activateNode(workspace, index, artifact, chosen, onOpen) : undefined
   const regionAt = (nodeIndex: number) => {
     const region = regions.regions.find((r) => r.split === nodeIndex)
@@ -312,6 +347,7 @@ function ReadOnlyWorkflow({
             focusRequest={focusRequest}
             titles={titles}
             regions={regions.labels}
+            markers={found.markers}
             onExpandRegion={toggleRegion}
             onCollapseAll={collapseAll}
             onExpandAll={regions.expandAll}
@@ -340,6 +376,7 @@ function ReadOnlyWorkflow({
             />
           ),
         },
+        ...problemsTab,
       ]}
       tab={tab}
       onTabChange={onTabChange}

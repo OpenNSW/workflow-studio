@@ -4,6 +4,11 @@ import { escapePointer } from '@/domain/json/pointer'
 import { pluginReferenceSource } from '@/domain/plugins/step'
 import type { Workspace } from '@/domain/workspace'
 
+/**
+ * A workflow runs at task level only when a task template's `workflow_id` names it (TNSW starts a workflow on the task
+ * queue only through `StartTask`); every other workflow is macro, unless pinned. `unknown` is a ref that isn't a loaded
+ * workflow. `conflict` is never returned.
+ */
 export type WorkflowLevel = 'macro' | 'task' | 'unknown' | 'conflict'
 
 export interface Reference {
@@ -32,6 +37,8 @@ export interface ReferenceIndex {
   outgoing(ref: ArtifactRef): Reference[]
   incoming(ref: ArtifactRef): Reference[]
   levelOf(ref: ArtifactRef): LevelInfo
+  /** The task templates whose `/workflow_id` names the workflow, in index order, whatever its level. */
+  taskTemplatesOf(ref: ArtifactRef): ArtifactRef[]
   readonly dangling: Reference[]
 }
 
@@ -178,33 +185,33 @@ export function buildReferenceIndex(
     }
   }
 
+  const taskTemplatesOf = (ref: ArtifactRef): ArtifactRef[] =>
+    (incoming.get(refKey(ref)) ?? []).filter((r) => r.pointer === '/workflow_id').map((r) => r.from)
+
   const levelOf = (ref: ArtifactRef): LevelInfo => {
     const artifact = all.find((a) => refKey(a.ref) === refKey(ref))
     if (artifact?.model?.kind !== 'workflow') return { level: 'unknown', pinned: false, reasons: [] }
+    const runBy = taskTemplatesOf(ref)
     const pin = pins.get(artifact.path)
     if (pin) return { level: pin, pinned: true, reasons: ['the level is pinned'] }
-
-    const reasons: string[] = []
-    const levels = new Set<'macro' | 'task'>()
-    const used = (incoming.get(refKey(ref)) ?? []).filter((r) => r.pointer === '/workflow_id')
-    if (used.length > 0) {
-      levels.add('task')
-      reasons.push(`task template "${used[0].from.id}" runs it as its workflow_id`)
+    if (runBy.length > 0) {
+      return {
+        level: 'task',
+        pinned: false,
+        reasons: [`task template "${runBy[0].id}" runs it as its workflow_id`],
+      }
     }
-    const kinds = new Set<string>()
-    for (const r of outgoing.get(refKey(ref)) ?? []) {
-      if (r.nodeId !== undefined && r.targetKinds.includes('task_template') && r.target) kinds.add(r.target.kind)
+    const targets = (outgoing.get(refKey(ref)) ?? []).filter(
+      (r) => r.nodeId !== undefined && r.targetKinds.includes('task_template') && r.target !== null,
+    )
+    const startsTaskTemplates = targets.length > 0 && targets.every((r) => r.target?.kind === 'task_template')
+    return {
+      level: 'macro',
+      pinned: false,
+      reasons: [
+        startsTaskTemplates ? 'its TASK nodes start task templates' : 'no task template runs it as its workflow_id',
+      ],
     }
-    if (kinds.size === 1 && kinds.has('task_template')) {
-      levels.add('macro')
-      reasons.push('its TASK nodes start task templates')
-    } else if (kinds.size === 1 && kinds.has('subtask_template')) {
-      levels.add('task')
-      reasons.push('its TASK nodes start subtask templates')
-    }
-    if (levels.size === 2) return { level: 'conflict', pinned: false, reasons }
-    const [only] = levels
-    return { level: only ?? 'unknown', pinned: false, reasons }
   }
 
   return {
@@ -212,6 +219,7 @@ export function buildReferenceIndex(
     outgoing: (ref) => outgoing.get(refKey(ref)) ?? [],
     incoming: (ref) => incoming.get(refKey(ref)) ?? [],
     levelOf,
+    taskTemplatesOf,
     dangling,
   }
 }

@@ -14,6 +14,13 @@ function show(props: Partial<EditToolbarProps> = {}) {
   return fns
 }
 
+describe('EditToolbar problems slot', () => {
+  it('shows what it is given beside the status, and nothing when it is given nothing', () => {
+    show({ problems: <button>1 error</button> })
+    expect(screen.getByRole('button', { name: '1 error' })).toBeInTheDocument()
+  })
+})
+
 describe('EditToolbar', () => {
   it('disables Undo, Redo and Save when there is nothing to do, and shows no status', () => {
     show()

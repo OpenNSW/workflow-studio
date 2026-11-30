@@ -34,7 +34,7 @@ function crowds(a: Rect, b: Rect): boolean {
 
 /**
  * Where a new node of `kind` goes: right of `near` when there is room, else right of everything drawn at the top row.
- * While the node would crowd another, it moves down past it.
+ * While the node would crowd another node or a stand-in for a missing node, it moves down past it.
  */
 export function freeSpot(layout: WorkflowLayout, kind: NodeKind, near: NodeBox | null): Centre {
   const size = nodeSize(kind)
@@ -45,8 +45,9 @@ export function freeSpot(layout: WorkflowLayout, kind: NodeKind, near: NodeBox |
         ? { x: 100, y: 100 }
         : { x: layout.bounds.maxX + RIGHT_OF_NEAR + size.width / 2, y: layout.bounds.minY + size.height / 2 }
   const at = { x: Math.round(start.x), y: Math.round(start.y) }
-  for (let attempt = 0; attempt <= layout.boxes.length; attempt++) {
-    const hit = layout.boxes.find((b) => crowds({ ...at, ...size }, b))
+  const occupied: Rect[] = [...layout.boxes, ...layout.ghosts]
+  for (let attempt = 0; attempt <= occupied.length; attempt++) {
+    const hit = occupied.find((b) => crowds({ ...at, ...size }, b))
     if (hit === undefined) break
     at.y = Math.round(hit.y + hit.height / 2 + SHIFT_GAP + size.height / 2)
   }
@@ -59,7 +60,7 @@ export function freeSpot(layout: WorkflowLayout, kind: NodeKind, near: NodeBox |
  */
 export function snapAway(layout: WorkflowLayout, kind: NodeKind, exceptIndex: number | null, centre: Centre): Centre {
   const size = nodeSize(kind)
-  const others = layout.boxes.filter((b) => b.index !== exceptIndex)
+  const others: Rect[] = [...layout.boxes.filter((b) => b.index !== exceptIndex), ...layout.ghosts]
   const at = { x: Math.round(centre.x), y: Math.round(centre.y) }
   if (!others.some((b) => crowds({ ...at, ...size }, b))) return at
   const candidates: Centre[] = others.flatMap((b) => [
@@ -72,5 +73,5 @@ export function snapAway(layout: WorkflowLayout, kind: NodeKind, exceptIndex: nu
   const clear = candidates
     .filter((c) => !others.some((b) => crowds({ ...c, ...size }, b)))
     .sort((a, b) => distance(a) - distance(b))
-  return clear[0] ?? freeSpot({ ...layout, boxes: others }, kind, null)
+  return clear[0] ?? freeSpot({ ...layout, boxes: layout.boxes.filter((b) => b.index !== exceptIndex) }, kind, null)
 }

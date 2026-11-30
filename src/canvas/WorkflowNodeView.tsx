@@ -2,6 +2,7 @@ import { Handle, Position, useStore, type NodeProps } from '@xyflow/react'
 import { LOW_DETAIL_ZOOM } from '@/canvas/graph/layout'
 import type { WorkflowFlowNode } from '@/canvas/canvasModel'
 import { NODE_KIND_STYLE, nodePalette } from '@/canvas/nodeStyle'
+import { ProblemMarker } from '@/canvas/ProblemMarker'
 
 const HEXAGON = '0,50 7,0 93,0 100,50 93,100 7,100'
 
@@ -13,7 +14,7 @@ const CONNECT_HANDLE =
  * One node: its shape and colour come from its kind, and its text is left out when the canvas is zoomed far out. While
  * the canvas can connect nodes, its two handles are drawn.
  */
-export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowFlowNode>) {
+export function WorkflowNodeView({ id, data, selected }: NodeProps<WorkflowFlowNode>) {
   const lowDetail = useStore((s) => s.transform[2] < LOW_DETAIL_ZOOM)
   const connectable = useStore((s) => s.nodesConnectable)
   const style = NODE_KIND_STYLE[data.kind]
@@ -110,6 +111,7 @@ export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowFlowNode>
         className={connectable ? CONNECT_HANDLE : HIDDEN_HANDLE}
       />
       {body}
+      <ProblemMarker id={id} marker={data.marker} />
       <Handle
         type="source"
         position={Position.Right}

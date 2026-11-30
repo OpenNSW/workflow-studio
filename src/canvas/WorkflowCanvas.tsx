@@ -32,11 +32,12 @@ import {
   displayKey,
   focusOrder,
   moveFocus,
-  reconcileSelection,
+  reconcileShown,
   selectionKey,
   selectionOfKey,
   type CanvasSelection,
   type Chosen,
+  type ElementKey,
 } from '@/canvas/graph/selection'
 import type { WorkflowGraph } from '@/canvas/graph/workflowGraph'
 import { editKeyAction, isTextEntry, type EditKeyAction } from '@/canvas/graph/editKeys'
@@ -46,10 +47,13 @@ import {
   toFlowEdges,
   toFlowNodes,
   type RegionLabel,
+  type GhostFlowNode,
   type RegionFlowNode,
   type WorkflowFlowNode,
 } from '@/canvas/canvasModel'
+import type { CanvasMarker } from '@/canvas/graph/markers'
 import { FindNode } from '@/canvas/FindNode'
+import { GhostNodeView } from '@/canvas/GhostNodeView'
 import { RegionNodeView } from '@/canvas/RegionNodeView'
 import { usePageDark } from '@/canvas/usePageDark'
 import { NODE_KIND_STYLE } from '@/canvas/nodeStyle'
@@ -98,11 +102,13 @@ export interface WorkflowCanvasProps {
   onExpandAll?: () => void
   /** Find node picked a node hidden in a collapsed region: expand what holds it so it is drawn. */
   onReveal?: (nodeIndex: number) => void
+  /** The problem marker of each node, edge and region box, by element key. */
+  markers?: ReadonlyMap<ElementKey, CanvasMarker>
   /** Said, politely, when a move or an add is tried while regions are collapsed and `edit` is on. */
   geometryHint?: string
 }
 
-const NODE_TYPES = { workflow: WorkflowNodeView, region: RegionNodeView }
+const NODE_TYPES = { workflow: WorkflowNodeView, region: RegionNodeView, ghost: GhostNodeView }
 const EDGE_TYPES = { workflow: WorkflowEdgeView }
 const ELEMENT = '.react-flow__node[data-id], .react-flow__edge[data-id]'
 
@@ -132,8 +138,9 @@ function centreOfElement(layout: WorkflowLayout, chosen: Chosen): Centre | null 
   return layout.routes.get(chosen.index)?.label ?? null
 }
 
-function minimapColor(node: WorkflowFlowNode | RegionFlowNode): string {
+function minimapColor(node: WorkflowFlowNode | RegionFlowNode | GhostFlowNode): string {
   if (node.type === 'region') return 'var(--amber-8)'
+  if (node.type === 'ghost') return 'var(--red-8)'
   const { color, solid } = NODE_KIND_STYLE[node.data.kind]
   return `var(--${color}-${solid ? 9 : 7})`
 }
@@ -171,6 +178,7 @@ function Canvas({
   onCollapseAll,
   onExpandAll,
   onReveal,
+  markers,
   geometryHint,
 }: WorkflowCanvasProps) {
   const { setViewport, setCenter, getViewport, screenToFlowPosition } = useReactFlow()
@@ -186,16 +194,16 @@ function Canvas({
   const opened = useRef(false)
   const [rawFocus, setRawFocus] = useState<CanvasSelection>(selection)
   const order = useMemo(() => focusOrder(graph, layout), [graph, layout])
-  const current = reconcileSelection(graph, selection)
-  const focus = drawnFocus(order, layout, reconcileSelection(graph, rawFocus)) ?? order[0] ?? null
+  const current = reconcileShown(graph, selection)
+  const focus = drawnFocus(order, layout, reconcileShown(graph, rawFocus)) ?? order[0] ?? null
   const path = useMemo(() => pathThrough(graph, current), [graph, current])
   const nodes = useMemo(
-    () => toFlowNodes(graph, layout, { selection: current, focus, className: NO_PAN, titles, regions, path }),
-    [graph, layout, current, focus, titles, regions, path],
+    () => toFlowNodes(graph, layout, { selection: current, focus, className: NO_PAN, titles, regions, path, markers }),
+    [graph, layout, current, focus, titles, regions, path, markers],
   )
   const edges = useMemo(
-    () => toFlowEdges(graph, layout, { selection: current, focus, className: NO_PAN, path }),
-    [graph, layout, current, focus, path],
+    () => toFlowEdges(graph, layout, { selection: current, focus, className: NO_PAN, path, markers }),
+    [graph, layout, current, focus, path, markers],
   )
   const editing = edit !== undefined
   const geometryLocked = editing && layout.collapsedView
@@ -239,6 +247,12 @@ function Canvas({
     const want = wanted.current
     const root = section.current
     if (want === null || root === null) return
+    // A node a collapsed region hides is revealed and centred as Find does, once it is drawn.
+    if (want.element === 'node' && layout.regionOf.has(want.index)) {
+      wanted.current = null
+      revealAndCentre(want.index, true)
+      return
+    }
     const element = root.querySelector<HTMLElement>(`[data-id="${displayKey(want, layout)}"]`)
     if (element === null) return
     wanted.current = null
@@ -320,10 +334,15 @@ function Canvas({
     )
   }
 
+  /** Centres the node once it is drawn, after expanding the region that hides it. */
+  function revealAndCentre(index: number, hiddenInRegion: boolean) {
+    centreOnPick.current = index
+    if (hiddenInRegion) onReveal?.(index)
+  }
+
   function pick(found: FoundNode) {
     setFindOpen(false)
-    centreOnPick.current = found.index
-    if (found.inRegion !== null) onReveal?.(found.index)
+    revealAndCentre(found.index, found.inRegion !== null)
     onSelect({ element: 'node', index: found.index, id: found.id })
     section.current?.focus()
   }

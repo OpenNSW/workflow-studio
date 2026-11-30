@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Badge, Button } from '@radix-ui/themes'
 
 export interface EditToolbarProps {
@@ -13,6 +14,8 @@ export interface EditToolbarProps {
   onUndo: () => void
   onRedo: () => void
   onSave: () => void
+  /** The problem count, beside the save status. */
+  problems?: ReactNode
 }
 
 function status(p: Pick<EditToolbarProps, 'dirty' | 'saving' | 'justSaved' | 'problemCount'>) {
@@ -38,6 +41,7 @@ export function EditToolbar({
   onUndo,
   onRedo,
   onSave,
+  problems,
 }: EditToolbarProps) {
   const shown = status({ dirty, saving, justSaved, problemCount })
   return (
@@ -62,6 +66,7 @@ export function EditToolbar({
           </Badge>
         )}
       </span>
+      {problems !== undefined && <span className="ml-auto">{problems}</span>}
     </div>
   )
 }

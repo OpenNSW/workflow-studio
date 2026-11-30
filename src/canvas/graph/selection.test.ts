@@ -62,17 +62,35 @@ describe('canvasKeyAction', () => {
 describe('focusOrder and moveFocus', () => {
   const order = focusOrder(graph)
 
-  it('lists drawn nodes in file order, then drawn edges', () => {
-    expect(order.map(selectionKey)).toEqual(['n0', 'n1', 'e0', 'e2'])
+  it('lists drawn nodes in file order, then drawn edges with the dangling edge at its file index', () => {
+    expect(order.map(selectionKey)).toEqual(['n0', 'n1', 'e0', 'e1', 'e2'])
+  })
+
+  it('leaves out an edge whose both ends are missing, and a dangling edge the layout does not route', () => {
+    const both = buildWorkflowGraph({
+      ...definition,
+      edges: [...definition.edges, { id: 'lost', source_id: 'x', target_id: 'y' }],
+    })
+    expect(focusOrder(both).map(selectionKey)).toEqual(['n0', 'n1', 'e0', 'e1', 'e2'])
+    const unrouted = {
+      hidden: new Set<number>(),
+      regionOf: new Map<number, number>(),
+      regionBoxes: [],
+      routes: new Map([
+        [0, {}],
+        [2, {}],
+      ]),
+    }
+    expect(focusOrder(graph, unrouted as never).map(selectionKey)).toEqual(['n0', 'n1', 'e0', 'e2'])
   })
 
   it('moves by one, clamping at both ends', () => {
     expect(moveFocus(order, order[0], 'next')).toEqual(order[1])
-    expect(moveFocus(order, order[3], 'next')).toEqual(order[3])
+    expect(moveFocus(order, order[4], 'next')).toEqual(order[4])
     expect(moveFocus(order, order[0], 'previous')).toEqual(order[0])
     expect(moveFocus(order, order[2], 'previous')).toEqual(order[1])
     expect(moveFocus(order, order[1], 'first')).toEqual(order[0])
-    expect(moveFocus(order, order[1], 'last')).toEqual(order[3])
+    expect(moveFocus(order, order[1], 'last')).toEqual(order[4])
   })
 
   it('starts from the first element when nothing has focus, and keeps focus for other actions', () => {
@@ -88,8 +106,11 @@ describe('selectionOfKey', () => {
     expect(selectionOfKey(graph, 'e2')).toEqual({ element: 'edge', index: 2, id: 'e2' })
   })
 
-  it('gives null for an undrawn entry, an unknown index or a malformed key', () => {
-    expect(selectionOfKey(graph, 'e1')).toBeNull()
+  it('names a dangling edge too', () => {
+    expect(selectionOfKey(graph, 'e1')).toEqual({ element: 'edge', index: 1, id: 'gone' })
+  })
+
+  it('gives null for an unknown index or a malformed key', () => {
     expect(selectionOfKey(graph, 'n9')).toBeNull()
     expect(selectionOfKey(graph, 'x1')).toBeNull()
     expect(selectionOfKey(graph, 'n')).toBeNull()

@@ -3,7 +3,7 @@ import type { NodePosition } from '@/domain/editorMeta'
 import type { WorkflowRegion } from '@/domain/workflowRegions'
 import { CONDITION_DISPLAY_MAX } from '@/canvas/graph/format'
 import { isClear, routeAround, searchRoute, simplify } from '@/canvas/graph/orthogonal'
-import type { GraphEdge, GraphNode, NodeKind, WorkflowGraph } from '@/canvas/graph/workflowGraph'
+import type { DanglingEdge, GraphEdge, GraphNode, NodeKind, WorkflowGraph } from '@/canvas/graph/workflowGraph'
 
 /** The lowest zoom React Flow allows; the largest real workflow fits at about 0.05. */
 export const CANVAS_MIN_ZOOM = 0.02
@@ -55,11 +55,23 @@ export interface Collapse {
   collapsed: ReadonlySet<number>
 }
 
+/** The stand-in for the node a dangling edge names, which doesn't exist. `x` and `y` are the centre. */
+export interface GhostBox {
+  edgeIndex: number
+  missingId: string
+  x: number
+  y: number
+  width: 160
+  height: 40
+}
+
 export interface WorkflowLayout {
   /** The drawn nodes; none that a collapsed region hides. */
   boxes: NodeBox[]
+  /** The stand-ins for missing nodes: obstacles for the router and part of `bounds`, but not nodes. */
+  ghosts: GhostBox[]
   byIndex: ReadonlyMap<number, NodeBox>
-  /** By edge index. */
+  /** By edge index; a dangling edge's route runs between its anchor node and its ghost. */
   routes: ReadonlyMap<number, EdgeRoute>
   /** Everything drawn: the boxes, the region boxes, the routes and the edge labels. */
   bounds: { minX: number; minY: number; maxX: number; maxY: number }
@@ -272,6 +284,57 @@ function routeEdges(graph: WorkflowGraph, placement: Placement, byIndex: Map<num
 }
 
 const REGION_SIZE = { width: 240, height: 72 } as const
+const GHOST_SIZE = { width: 160, height: 40 } as const
+const GHOST_GAP = 80
+
+/** A ghost as a box the router and the overlap pass treat as an obstacle. */
+function ghostObstacle(ghost: GhostBox): NodeBox {
+  return { index: -1_000_000 - ghost.edgeIndex, id: `g${ghost.edgeIndex}`, ...ghost, placed: 'auto' }
+}
+
+/**
+ * A ghost for each dangling edge whose anchor is drawn: `GHOST_GAP` beside the anchor (right of a source, left of a
+ * target), moved down while it overlaps a node or an earlier ghost.
+ */
+function placeGhosts(
+  dangling: readonly DanglingEdge[],
+  byIndex: ReadonlyMap<number, NodeBox>,
+  boxes: NodeBox[],
+): GhostBox[] {
+  const ghosts: GhostBox[] = []
+  for (const edge of dangling) {
+    const anchor = byIndex.get(edge.anchor)
+    if (anchor === undefined) continue
+    const side = edge.anchorEnd === 'source' ? 1 : -1
+    const ghost: GhostBox = {
+      edgeIndex: edge.index,
+      missingId: edge.missingId,
+      x: anchor.x + side * (anchor.width / 2 + GHOST_GAP + GHOST_SIZE.width / 2),
+      y: anchor.y,
+      ...GHOST_SIZE,
+    }
+    const taken = (): NodeBox[] => [...boxes, ...ghosts.map(ghostObstacle)]
+    while (taken().some((other) => overlapping(ghostObstacle(ghost), other, OVERLAP_MARGIN))) {
+      ghost.y += ghost.height + SHIFT_GAP
+    }
+    ghosts.push(ghost)
+  }
+  return ghosts
+}
+
+/** The route of a dangling edge, from its source's right handle to its target's left, around every obstacle. */
+function routeDangling(edge: DanglingEdge, anchor: NodeBox, ghost: GhostBox, obstacles: NodeBox[]): EdgeRoute {
+  const from: Point =
+    edge.anchorEnd === 'source'
+      ? { x: anchor.x + anchor.width / 2, y: anchor.y }
+      : { x: ghost.x + ghost.width / 2, y: ghost.y }
+  const to: Point =
+    edge.anchorEnd === 'source'
+      ? { x: ghost.x - ghost.width / 2, y: ghost.y }
+      : { x: anchor.x - anchor.width / 2, y: anchor.y }
+  const points = routeAround(from, to, obstacles)
+  return { kind: 'direct', points, label: labelPoint(points) }
+}
 
 /** A region's box takes the index `-(split + 1)` among the display nodes. */
 const regionKey = (split: number): number => -(split + 1)
@@ -340,6 +403,8 @@ function displayGraph(graph: WorkflowGraph, collapse: Collapse): DisplayGraph | 
     cantDraw: graph.cantDraw,
     nodeAt: (i) => byIndex.get(i),
     edgeAt: (i) => edges.find((e) => e.index === i),
+    danglingEdges: graph.danglingEdges,
+    danglingAt: (i) => graph.danglingAt(i),
   }
   return {
     graph: display,
@@ -364,10 +429,18 @@ export function layoutWorkflow(
   const drawn = display === null ? graph : display.graph
   const placement = placeNodes(drawn, display === null ? stored : new Map())
   const byIndex = new Map(placement.boxes.map((b) => [b.index, b]))
-  const routes = routeEdges(drawn, placement, byIndex)
-  const xs = placement.boxes.flatMap((b) => [b.x - b.width / 2, b.x + b.width / 2])
-  const ys = placement.boxes.flatMap((b) => [b.y - b.height / 2, b.y + b.height / 2])
-  for (const e of drawn.edges) {
+  const ghosts = placeGhosts(drawn.danglingEdges, byIndex, placement.boxes)
+  const obstacles = [...placement.boxes, ...ghosts.map(ghostObstacle)]
+  const routes = routeEdges(drawn, { boxes: obstacles }, byIndex)
+  for (const ghost of ghosts) {
+    const edge = drawn.danglingAt(ghost.edgeIndex)
+    const anchor = edge === undefined ? undefined : byIndex.get(edge.anchor)
+    if (edge !== undefined && anchor !== undefined)
+      routes.set(edge.index, routeDangling(edge, anchor, ghost, obstacles))
+  }
+  const xs = obstacles.flatMap((b) => [b.x - b.width / 2, b.x + b.width / 2])
+  const ys = obstacles.flatMap((b) => [b.y - b.height / 2, b.y + b.height / 2])
+  for (const e of [...drawn.edges, ...drawn.danglingEdges.map((d) => ({ ...d, condition: null, order: null }))]) {
     const route = routes.get(e.index)
     if (!route) continue
     for (const p of route.points) {
@@ -392,6 +465,7 @@ export function layoutWorkflow(
   }
   return {
     boxes,
+    ghosts,
     byIndex: new Map(boxes.map((b) => [b.index, b])),
     routes,
     bounds,

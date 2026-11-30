@@ -24,7 +24,9 @@ export function JsonField({ label, pointer, value, onChange, onError }: JsonFiel
   const [text, setText] = useState(textOf(value))
   const [error, setError] = useState<JsonParseError | null>(null)
   const [seen, setSeen] = useState(value)
-  if (value !== seen) {
+  // A parent that rebuilds an equal value on each render must not reset what is being typed.
+  const unchanged = value === seen || (value !== undefined && seen !== undefined && jsonEqual(value, seen))
+  if (!unchanged) {
     setSeen(value)
     const parsed = parseJson(text)
     const same = value === undefined ? text.trim() === '' : parsed.ok && jsonEqual(parsed.value, value)
