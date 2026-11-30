@@ -35,7 +35,7 @@ async function expectOneProblem(edit: (files: Files) => void, ref: typeof TASK, 
   const { artifact, text } = await load(edit, ref)
   expect(artifact.loadError).toBeNull()
   expect(artifact.model).not.toBeNull()
-  expect(artifact.problems).toEqual([{ code: 'core_parse_refusal', pointer, message: expect.any(String) }])
+  expect(artifact.problems).toEqual([{ code: 'core_parse_refusal', pointer, message: expect.any(String) as string }])
   if (!artifact.model || !('value' in artifact.model)) throw new Error('no value model')
   expect(checkModelValue(ref.kind, artifact.model.value)).toEqual(artifact.problems)
 
