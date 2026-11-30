@@ -3,7 +3,7 @@
 // Fixture: test/fixtures/acceptance/workspace-npqs (see SOURCES.md there), edited in memory per case.
 import { describe, expect, it } from 'vitest'
 import type { Artifact } from '@/domain/artifacts/types'
-import { buildReferenceIndex } from '@/domain/references'
+import { buildReferenceIndex, type ReferenceIndex } from '@/domain/references'
 import { findArtifact, type Workspace } from '@/domain/workspace'
 import { createActionFor, defaultTaskId } from '@/domain/templates/create'
 import { loadFixture } from '@/test/acceptance/canvasApp'
@@ -128,7 +128,13 @@ describe('Decision: createActionFor', () => {
       f[MANIFEST] = JSON.stringify(manifest, null, 2) + '\n'
     }
     const { workspace } = await loadFixture('workspace-npqs', edit)
-    const index = buildReferenceIndex(workspace)
+    // #7's host rule reads an unlinked workflow as macro, never unknown; levelOf is stubbed so the case still covers an
+    // unknown level (approved, 2026-11-30).
+    const real = buildReferenceIndex(workspace)
+    const index: ReferenceIndex = {
+      ...real,
+      levelOf: (ref) => (ref.id === 'orphan' ? { level: 'unknown', pinned: false, reasons: [] } : real.levelOf(ref)),
+    }
     const orphan = workflow(workspace, 'orphan')
     expect(index.levelOf(orphan.ref).level).toBe('unknown')
     expect(createActionFor(workspace, index, orphan, indexOf(orphan, 'lonely'))).toBe('task')

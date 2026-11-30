@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest'
 import { createMemoryStore } from '@/domain/memoryStore'
 import { openWorkspace, type Workspace } from '@/domain/workspace'
-import { buildReferenceIndex } from '@/domain/references'
-import type { Artifact } from '@/domain/artifacts/types'
+import { buildReferenceIndex, type LevelInfo, type ReferenceIndex } from '@/domain/references'
+import type { Artifact, ArtifactRef } from '@/domain/artifacts/types'
 import { fixtureFiles, MANIFEST, WF } from '@/test/acceptance/fixtureFiles'
 import { groupWorkflows } from '@/workspace/workflowGroups'
 
@@ -36,6 +36,14 @@ function editManifest(
   const manifest = JSON.parse(files[MANIFEST]) as { artifacts: Record<string, string>[] }
   manifest.artifacts = change(manifest.artifacts)
   files[MANIFEST] = `${JSON.stringify(manifest, null, 2)}\n`
+}
+
+/**
+ * The real index with `levelOf` replaced. #7 makes levelOf follow the host rule, which never answers `unknown` or
+ * `conflict` for a loaded workflow, so the cases that group those levels stub them (approved, 2026-11-30).
+ */
+function withLevels(index: ReferenceIndex, levelOf: (ref: ArtifactRef) => LevelInfo): ReferenceIndex {
+  return { ...index, levelOf }
 }
 
 describe('groupWorkflows (design unit cases)', () => {
@@ -74,8 +82,7 @@ describe('groupWorkflows (design unit cases)', () => {
   it('puts a workflow whose level is unknown under other, with the reason, in manifest order', async () => {
     const ws = await open('workspace-tnsw-macros')
     const workflows = workflowsOf(ws, 'tnsw')
-    const index = buildReferenceIndex(ws)
-    for (const w of workflows) expect(index.levelOf(w.ref).level).toBe('unknown')
+    const index = withLevels(buildReferenceIndex(ws), () => ({ level: 'unknown', pinned: false, reasons: [] }))
 
     const groups = groupWorkflows(workflows, index)
     expect(groups.map((g) => [g.key, g.title])).toEqual([['other', 'Other workflows']])
@@ -103,19 +110,28 @@ describe('groupWorkflows (design unit cases)', () => {
   })
 
   it('puts a conflicting workflow under other with "Its level is ambiguous: " and the reasons', async () => {
-    // The task template runs the macro workflow, whose TASK nodes start task templates: both levels.
+    // The task template runs the macro workflow, so no template runs the review workflow. The macro's level is stubbed
+    // as a conflict and the review workflow's as task.
     const ws = await open('workspace-npqs', (files) => {
       files[TEMPLATE_PATH] = files[TEMPLATE_PATH].replace(`"workflow_id": "${TASK_WF}"`, `"workflow_id": "${MACRO}"`)
     })
     const workflows = workflowsOf(ws)
-    const index = buildReferenceIndex(ws)
+    const index = withLevels(buildReferenceIndex(ws), (ref) =>
+      ref.id === MACRO
+        ? {
+            level: 'conflict',
+            pinned: false,
+            reasons: [`task template "${TEMPLATE}" runs it as its workflow_id`, 'its TASK nodes start task templates'],
+          }
+        : { level: 'task', pinned: false, reasons: ['its TASK nodes start subtask templates'] },
+    )
     const macro = workflows.find((w) => w.ref.id === MACRO)!
     const level = index.levelOf(macro.ref)
     expect(level.level).toBe('conflict')
 
     const groups = groupWorkflows(workflows, index)
     expect(groups.map((g) => g.key)).toEqual(['task', 'other'])
-    // The review workflow is still task-level (its TASK nodes start subtask templates), but no template runs it.
+    // The review workflow is task-level, but no template runs it.
     expect(ids(groups[0].rows)).toEqual([TASK_WF])
     expect(groups[0].rows[0].runBy).toEqual([])
     expect(ids(groups[1].rows)).toEqual([MACRO])

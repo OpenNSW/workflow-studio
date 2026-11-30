@@ -6,7 +6,7 @@
 // Fixtures: test/fixtures/acceptance/workspace-npqs, workspace-npqs-apply and workspace-tnsw-macros (see SOURCES.md in
 // each); broken variants are made in memory per case (noted per case).
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { cleanup, screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { validateArtifacts } from '@/domain/validation/validate'
 import type { Problem } from '@/domain/validation/problem'
 import {
@@ -33,7 +33,7 @@ import {
   writtenPaths,
   writtenText,
 } from '@/test/acceptance/editorApp'
-import { openSpied } from '@/test/acceptance/templateApp'
+import { openSpied, resetApp } from '@/test/acceptance/templateApp'
 import {
   alertText,
   openProblems,
@@ -257,7 +257,7 @@ describe('AT-N1: validation never writes or blocks viewing', () => {
       expect(drawnNodes(canvas)).toHaveLength(3)
       expect(textOf(document.body)).not.toMatch(SCREEN_CRASH)
       expect(calls).toHaveLength(0)
-      cleanup()
+      resetApp()
     }
 
     // AT-10's variants, each in the review task view (the task template, step templates and render config in scope).
@@ -305,7 +305,7 @@ describe('AT-N1: validation never writes or blocks viewing', () => {
       expect(drawnNodes(canvas).length, name).toBeGreaterThan(0)
       expect(textOf(document.body), name).not.toMatch(SCREEN_CRASH)
       expect(app.calls, name).toHaveLength(0)
-      cleanup()
+      resetApp()
     }
   }, 90_000)
 })
