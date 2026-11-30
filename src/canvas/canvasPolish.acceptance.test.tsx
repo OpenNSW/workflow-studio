@@ -25,6 +25,7 @@ import {
 } from '@/test/acceptance/canvasApp'
 import { trail, trailPattern } from '@/test/acceptance/drilldownApp'
 import { selectEdge } from '@/test/acceptance/editorApp'
+import { turnOnEdit } from '@/test/acceptance/editMode'
 import { sizeLayout, viewportOf } from '@/test/acceptance/panelApp'
 
 const UI = 30_000
@@ -87,7 +88,11 @@ describe('F2a: spatial arrow keys', () => {
   it(
     'F2a: Alt+Shift+→ is still #5’s 50 px move and leaves focus on the node',
     async () => {
-      const { user, canvas } = await openNpqsMacro()
+      const { user } = await openNpqsMacro()
+      // Moving a node is editing, so it needs Edit on.
+      turnOnEdit()
+      const canvas = await findCanvas()
+      await waitForNodes(canvas, 'START start')
       const before = centreOf(node(canvas, 'START start'))
       node(canvas, 'START start').focus()
       await user.keyboard('{Alt>}{Shift>}{ArrowRight}{/Shift}{/Alt}')
@@ -331,7 +336,10 @@ describe('TODO-2: the mapping table has no hidden text copy', () => {
   it(
     'TODO-2: review_application’s input mapping has no aria-hidden .sr-only copy, and its inputs hold the values',
     async () => {
-      const { user, canvas } = await openNpqsMacro()
+      const { user } = await openNpqsMacro()
+      // The mapping table's inputs are edit mode's; view mode shows the values as text.
+      turnOnEdit()
+      const canvas = await findCanvas()
       await waitForNodes(canvas, 'TASK review_application')
       await user.click(node(canvas, 'TASK review_application'))
       const table = await within(inspector()).findByRole('table', { name: /input mapping/i })

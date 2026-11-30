@@ -37,7 +37,8 @@ import {
   toggleControl,
   topField,
 } from '@/test/acceptance/templateApp'
-import { findStepSection } from '@/test/acceptance/drilldownApp'
+import { findStepSection, findTaskPanel } from '@/test/acceptance/drilldownApp'
+import { turnOnEdit } from '@/test/acceptance/editMode'
 
 const TEMPLATE = 'npqs/npqs_visual_sample_draw/task_template.json'
 const RENDER = 'npqs/npqs_visual_sample_draw/render.json'
@@ -419,7 +420,10 @@ describe('Spec: entry points', () => {
   it(
     'Spec: the task panel offers "Edit task template" and "Edit render config"; the step inspector "Edit step template"',
     async () => {
-      const { user, panel, canvas } = await openReviewTaskSpied()
+      const { user, canvas } = await openReviewTaskSpied()
+      // The entry points are edit mode's.
+      turnOnEdit()
+      const panel = await findTaskPanel()
       expect(
         within(within(panel).getByRole('region', { name: 'Task template' })).getByRole('button', {
           name: 'Edit task template',

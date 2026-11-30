@@ -38,6 +38,7 @@ import {
 } from './canvasApp'
 import { findStepSection, findTaskPanel, openReviewTask } from './drilldownApp'
 import { spyStore } from './spyStore'
+import { turnOnEdit } from './editMode'
 import type { Api } from './localApi'
 
 export type EditorKind = 'Task template' | 'Step template' | 'Render config'
@@ -96,27 +97,30 @@ export function findEditor(kind: EditorKind, id: string): Promise<HTMLElement> {
   return screen.findByRole('form', { name: `${kind} ${id}` }, { timeout: 5000 })
 }
 
-/** Activates "Edit task template" in the task panel and returns the editor. */
+/** Presses "Edit", then activates "Edit task template" in the task panel and returns the editor. */
 export async function openTaskTemplateEditor(user: User, panel: HTMLElement, id: string): Promise<HTMLElement> {
+  turnOnEdit()
   const region = within(panel).getByRole('region', { name: 'Task template' })
   await user.click(within(region).getByRole('button', { name: 'Edit task template' }))
   return findEditor('Task template', id)
 }
 
-/** Activates "Edit render config" in the task panel and returns the editor. */
+/** Presses "Edit", then activates "Edit render config" in the task panel and returns the editor. */
 export async function openRenderConfigEditor(user: User, panel: HTMLElement, id: string): Promise<HTMLElement> {
+  turnOnEdit()
   const region = within(panel).getByRole('region', { name: 'Render config' })
   await user.click(within(region).getByRole('button', { name: 'Edit render config' }))
   return findEditor('Render config', id)
 }
 
-/** Selects `nodeName` on the task-level canvas, then activates "Edit step template" and returns the editor. */
+/** Presses "Edit", selects `nodeName` on the task-level canvas, then activates "Edit step template" and returns the editor. */
 export async function openStepEditor(
   user: User,
   canvas: HTMLElement,
   nodeName: string,
   id: string,
 ): Promise<HTMLElement> {
+  turnOnEdit()
   await user.click(node(canvas, nodeName))
   const section = await findStepSection()
   await waitFor(() => expect(textOf(section)).toContain(id))

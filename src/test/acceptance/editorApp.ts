@@ -6,6 +6,7 @@ import type { Change } from '@/domain/storage'
 import type { MemoryStore } from '@/domain/memoryStore'
 import { edge, inspector, loadFixture, node, openWorkflow, renderOpenedApp, waitForNodes, type User } from './canvasApp'
 import { spyStore } from './spyStore'
+import { turnOnEdit } from './editMode'
 
 export interface EditableApp {
   user: User
@@ -19,7 +20,7 @@ export interface EditableApp {
 
 /**
  * Loads `fixture` (optionally edited first), renders the app over a spying store, opens `bundle`, then the workflow
- * named `workflowId` in the bundle list, and waits for `firstNode` to be drawn.
+ * named `workflowId` in the bundle list, waits for `firstNode` to be drawn, and presses "Edit".
  */
 export async function openEditable(
   fixture: string,
@@ -32,15 +33,18 @@ export async function openEditable(
   const { user } = await renderOpenedApp(store, bundle)
   const canvas = await openWorkflow(user, workflowId)
   await waitForNodes(canvas, firstNode)
+  turnOnEdit()
   return { user, canvas, store, calls, files: { ...files } }
 }
 
-/** The editing toolbar, `role="toolbar"` named "Workflow editing". */
+/** The editing toolbar, `role="toolbar"` named "Workflow editing"; presses "Edit" first when needed. */
 export function toolbar(): HTMLElement {
+  turnOnEdit()
   return screen.getByRole('toolbar', { name: 'Workflow editing' })
 }
 
 export function findToolbar(): Promise<HTMLElement> {
+  turnOnEdit()
   return screen.findByRole('toolbar', { name: 'Workflow editing' }, { timeout: 3000 })
 }
 
@@ -54,8 +58,12 @@ export function showsDirty(): boolean {
   return status !== null && /unsaved changes/i.test(status.textContent ?? '')
 }
 
-/** Selects the side panel's tab `name` when it is there and not selected. Radix tabs activate on mouse down. */
+/**
+ * Presses "Edit" when needed, then selects the side panel's tab `name` when it is there and not selected. Radix tabs
+ * activate on mouse down.
+ */
 function showTab(name: 'Add' | 'Selection'): void {
+  turnOnEdit()
   const tab = screen.queryByRole('tab', { name })
   if (tab === null || tab.getAttribute('aria-selected') === 'true') return
   fireEvent.mouseDown(tab, { button: 0 })
@@ -93,12 +101,13 @@ export function buttonNames(container: HTMLElement): string[] {
     .map((s) => s.trim())
 }
 
-/** An inspector field by its label. */
+/** An inspector field by its label; presses "Edit" first when needed. */
 export function field(label: string): HTMLInputElement {
+  turnOnEdit()
   return within(inspector()).getByLabelText<HTMLInputElement>(label, { exact: true })
 }
 
-/** An inspector field by its label, once it shows; selects the side panel's "Selection" tab first when needed. */
+/** An inspector field by its label, once it shows; presses "Edit" and selects the "Selection" tab first when needed. */
 export async function findField(label: string): Promise<HTMLInputElement> {
   return waitFor(
     () => {

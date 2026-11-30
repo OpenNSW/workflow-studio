@@ -16,6 +16,7 @@ import { findArtifact, openWorkspace } from '@/domain/workspace'
 import { findCanvas, loadFixture, renderOpenedApp, ROOT, textOf, workflowButton } from '@/test/acceptance/canvasApp'
 import { crumbButton, findTaskPanel } from '@/test/acceptance/drilldownApp'
 import { fixtureFiles } from '@/test/acceptance/fixtureFiles'
+import { turnOnEdit } from '@/test/acceptance/editMode'
 
 const UI = 30_000
 const BROKEN = 'tnsw/npqs/1-apply/workflow.json'
@@ -267,7 +268,8 @@ describe('F29: an empty bundle offers "New workflow"', () => {
       await waitFor(() => expect(bundleSection('cda').open).toBe(true))
       expect(textOf(cda)).toContain('This bundle has no artifacts yet.')
       expect(textOf(cda)).toContain('A workflow is the series of tasks a consignment goes through.')
-      await user.click(within(cda).getByRole('button', { name: 'New workflow' }))
+      turnOnEdit()
+      await user.click(await within(bundleSection('cda')).findByRole('button', { name: 'New workflow' }))
       const dialog = await screen.findByRole('dialog')
       expect(within(dialog).getByLabelText<HTMLSelectElement>('Bundle').value).toBe('cda')
     },

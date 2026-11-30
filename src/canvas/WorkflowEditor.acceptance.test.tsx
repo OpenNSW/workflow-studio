@@ -27,6 +27,7 @@ import {
 } from '@/test/acceptance/canvasApp'
 import { crumbButton, findTaskPanel, openTaskButton } from '@/test/acceptance/drilldownApp'
 import { WF } from '@/test/acceptance/fixtureFiles'
+import { turnOnEdit } from '@/test/acceptance/editMode'
 import {
   clearSelection,
   commitField,
@@ -573,6 +574,8 @@ describe('AT-D12: the task view edits the same session', () => {
       await clearSelection(user, canvas, 'TASK officer_form')
       await user.click(openTaskButton())
       await findTaskPanel()
+      // Edit mode is per view; the task view's unsaved session shows once Edit is on.
+      turnOnEdit()
       const taskCanvas = await findCanvas()
       await waitForNodes(taskCanvas, 'TASK officer_form')
       expect(drawnNodes(taskCanvas).map((n) => n.getAttribute('aria-label'))).toContain('TASK officer_form')
