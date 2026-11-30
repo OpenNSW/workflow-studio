@@ -173,6 +173,8 @@ describe('AT-8: build a branch with the keyboard and save it', () => {
       // Reopening the workspace shows the same graph at the saved positions.
       const after = store.files()
       cleanup()
+      // A reload starts from the bare address; the one above still names the open workflow.
+      window.history.replaceState(null, '', '/')
       const reopened = createMemoryStore(after)
       const { user: again } = await renderOpenedApp(reopened, 'npqs')
       const canvas2 = await openWorkflow(again, 'npqs_visual_sample_draw')

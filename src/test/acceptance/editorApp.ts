@@ -54,13 +54,15 @@ export function showsDirty(): boolean {
   return status !== null && /unsaved changes/i.test(status.textContent ?? '')
 }
 
-/** Selects the side panel's "Add" tab when it is there and not selected. Radix tabs activate on mouse down. */
-function showAddTab(): void {
-  const tab = screen.queryByRole('tab', { name: 'Add' })
+/** Selects the side panel's tab `name` when it is there and not selected. Radix tabs activate on mouse down. */
+function showTab(name: 'Add' | 'Selection'): void {
+  const tab = screen.queryByRole('tab', { name })
   if (tab === null || tab.getAttribute('aria-selected') === 'true') return
   fireEvent.mouseDown(tab, { button: 0 })
   fireEvent.click(tab)
 }
+
+const showAddTab = (): void => showTab('Add')
 
 /** The palette, `<section aria-label="Palette">`, in the side panel's "Add" tab. */
 export function palette(): HTMLElement {
@@ -96,8 +98,15 @@ export function field(label: string): HTMLInputElement {
   return within(inspector()).getByLabelText<HTMLInputElement>(label, { exact: true })
 }
 
+/** An inspector field by its label, once it shows; selects the side panel's "Selection" tab first when needed. */
 export async function findField(label: string): Promise<HTMLInputElement> {
-  return within(inspector()).findByLabelText<HTMLInputElement>(label, { exact: true }, { timeout: 3000 })
+  return waitFor(
+    () => {
+      showTab('Selection')
+      return within(inspector()).getByLabelText<HTMLInputElement>(label, { exact: true })
+    },
+    { timeout: 3000 },
+  )
 }
 
 /** Replaces an inspector field's text and commits it with Enter. Returns the field. */
