@@ -356,13 +356,21 @@ describe('AT-D1: a template that breaks a core parse rule opens, shows the probl
       const template = within(panel).getByRole('region', { name: 'Task template' })
       expect(textOf(template)).toContain('/read/roles/1')
 
-      const form = await openTaskTemplateEditor(user, panel, TASK_ID)
+      let form = await openTaskTemplateEditor(user, panel, TASK_ID)
       expect(textOf(form)).toContain('/read/roles/1')
       await user.click(saveButton())
       await waitFor(() => expect(alertsText()).toMatch(/roles/))
       await settle()
       expect(calls).toHaveLength(0)
 
+      // The refused save ends before the next edit: wait for the editable form (fieldset enabled) and act on it.
+      form = await waitFor(() => {
+        const current = screen.getByRole('form', { name: `Task template ${TASK_ID}` })
+        expect(current.querySelector('fieldset')).not.toBeNull()
+        expect(current.querySelector('fieldset:disabled')).toBeNull()
+        return current
+      })
+      await waitFor(() => expect(within(form).getByRole('button', { name: 'Remove read.roles 2' })).toBeEnabled())
       await user.click(within(form).getByRole('button', { name: 'Remove read.roles 2' }))
       await waitFor(() => expect(textOf(form)).not.toContain('/read/roles/1'))
       await user.click(saveButton())
