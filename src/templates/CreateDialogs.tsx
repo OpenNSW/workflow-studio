@@ -99,7 +99,7 @@ function failureText(e: unknown): string {
   if (e instanceof SaveCheckError) {
     return `Nothing was created: ${e.problems.map((p) => `${p.message} (${p.path})`).join('; ')}`
   }
-  // TODO(#6): a stale editor session also needs #5's "copy my JSON" and "discard and reload" buttons; the seam doesn't expose them, so the dialog shows the message alone.
+  // TODO(#31): a stale editor session also needs #5's "copy my JSON" and "discard and reload" buttons; the seam doesn't expose them, so the dialog shows the message alone.
   if (e instanceof StudioError && e.code === 'conflict') return CONFLICT_MESSAGE(e.path ?? '')
   return e instanceof Error ? e.message : String(e)
 }
