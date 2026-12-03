@@ -93,8 +93,8 @@ export function resetApp(): void {
 }
 
 /**
- * The editor form of `kind` for artifact `id`, once the template screen shows it; then presses "Edit", since a template
- * screen opens read-only, and returns the editable form (the screen draws it anew for edit mode).
+ * The editor form of `kind` for artifact `id`, once the template screen shows it; presses "Edit" when the screen opened
+ * read-only, and returns the form once it is in edit mode (Save shows). The screen draws the form anew for edit mode.
  */
 export async function findEditor(kind: EditorKind, id: string): Promise<HTMLElement> {
   const name = `${kind} ${id}`
@@ -103,10 +103,8 @@ export async function findEditor(kind: EditorKind, id: string): Promise<HTMLElem
     () => {
       turnOnEdit()
       expect(isEditing()).toBe(true)
-      const form = screen.getByRole('form', { name })
-      expect(form.querySelector('fieldset')).not.toBeNull()
-      expect(form.querySelector('fieldset:disabled')).toBeNull()
-      return form
+      expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
+      return screen.getByRole('form', { name })
     },
     { timeout: 3000 },
   )

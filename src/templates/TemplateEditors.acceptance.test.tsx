@@ -38,7 +38,7 @@ import {
   topField,
 } from '@/test/acceptance/templateApp'
 import { findStepSection, findTaskPanel } from '@/test/acceptance/drilldownApp'
-import { turnOnEdit } from '@/test/acceptance/editMode'
+import { isEditing, turnOnEdit } from '@/test/acceptance/editMode'
 
 const TEMPLATE = 'npqs/npqs_visual_sample_draw/task_template.json'
 const RENDER = 'npqs/npqs_visual_sample_draw/render.json'
@@ -363,12 +363,11 @@ describe('AT-D1: a template that breaks a core parse rule opens, shows the probl
       await settle()
       expect(calls).toHaveLength(0)
 
-      // The refused save ends before the next edit: wait for the editable form (fieldset enabled) and act on it.
+      // The refused save ends before the next edit: wait for the form in edit mode (Save shows) and act on it.
       form = await waitFor(() => {
-        const current = screen.getByRole('form', { name: `Task template ${TASK_ID}` })
-        expect(current.querySelector('fieldset')).not.toBeNull()
-        expect(current.querySelector('fieldset:disabled')).toBeNull()
-        return current
+        expect(isEditing()).toBe(true)
+        expect(saveButton()).toBeInTheDocument()
+        return screen.getByRole('form', { name: `Task template ${TASK_ID}` })
       })
       await waitFor(() => expect(within(form).getByRole('button', { name: 'Remove read.roles 2' })).toBeEnabled())
       await user.click(within(form).getByRole('button', { name: 'Remove read.roles 2' }))

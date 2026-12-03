@@ -26,6 +26,13 @@ import { spyStore } from '@/test/acceptance/spyStore'
 const UI = 30_000
 const MACRO = 'npqs_visual_sample_draw'
 const MACRO_NAME = 'NPQS Draw Sample (Visual Inspection)'
+const TASK_ID = 'npqs-visual-sample-draw--review'
+const RENDER_ID = 'npqs-visual-sample-draw--review:render'
+/** The editor's own text fields: the form's textboxes outside the render preview, which shows what an officer sees. */
+const editorBoxes = (form: HTMLElement): HTMLElement[] =>
+  within(form)
+    .getAllByRole('textbox')
+    .filter((box) => box.closest('section[aria-label="Preview"]') === null)
 
 const toggle = (): HTMLElement => {
   const t = editToggle()
@@ -163,7 +170,39 @@ describe('Edit toggle: Edit shows the editing controls', () => {
   )
 
   it(
-    'Edit toggle: a template screen opens read-only with the Edit toggle; pressing Edit makes it editable',
+    'Edit toggle: a template screen opened from an id link in view mode is read-only; pressing Edit makes it editable',
+    async () => {
+      const { store } = await loadFixture('workspace-npqs')
+      const { user } = await renderOpenedApp(store, 'npqs')
+      const { panel } = await openReviewTask(user)
+      expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+      await user.click(within(panel).getByRole('button', { name: RENDER_ID }))
+      const name = `Render config ${RENDER_ID}`
+      const readOnly = await screen.findByRole('form', { name }, { timeout: 5000 })
+
+      // Opened from view mode, the template screen is read-only: text fields can be selected but not changed.
+      expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+      expect(editorBoxes(readOnly).length).toBeGreaterThan(0)
+      for (const box of editorBoxes(readOnly)) expect(box).toHaveAttribute('readonly')
+      expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+
+      await user.click(toggle())
+      expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+      await waitFor(() => {
+        const form = screen.getByRole('form', { name })
+        expect(editorBoxes(form).length).toBeGreaterThan(0)
+        for (const box of editorBoxes(form)) {
+          expect(box).not.toHaveAttribute('readonly')
+          expect(box).toBeEnabled()
+        }
+      })
+      expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
+    },
+    UI,
+  )
+
+  it(
+    'Edit toggle: "Edit task template" opens the template screen in edit mode',
     async () => {
       const { store } = await loadFixture('workspace-npqs')
       const { user } = await renderOpenedApp(store, 'npqs')
@@ -171,23 +210,14 @@ describe('Edit toggle: Edit shows the editing controls', () => {
       await user.click(toggle())
       const panel = await findTaskPanel()
       await user.click(await within(panel).findByRole('button', { name: 'Edit task template' }))
-      const name = 'Task template npqs-visual-sample-draw--review'
-      const readOnly = await screen.findByRole('form', { name }, { timeout: 5000 })
-
-      // The template screen is a view of its own, so it opens in view mode.
-      expect(toggle()).toHaveAttribute('aria-pressed', 'false')
-      expect(within(readOnly).getAllByRole('textbox').length).toBeGreaterThan(0)
-      for (const box of within(readOnly).getAllByRole('textbox')) expect(box).toBeDisabled()
-      expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
-
-      await user.click(toggle())
+      const form = await screen.findByRole('form', { name: `Task template ${TASK_ID}` }, { timeout: 5000 })
       expect(toggle()).toHaveAttribute('aria-pressed', 'true')
-      await waitFor(() => {
-        const form = screen.getByRole('form', { name })
-        expect(within(form).getAllByRole('textbox').length).toBeGreaterThan(0)
-        for (const box of within(form).getAllByRole('textbox')) expect(box).toBeEnabled()
-      })
       expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
+      expect(editorBoxes(form).length).toBeGreaterThan(0)
+      for (const box of editorBoxes(form)) {
+        expect(box).not.toHaveAttribute('readonly')
+        expect(box).toBeEnabled()
+      }
     },
     UI,
   )
