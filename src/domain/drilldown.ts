@@ -88,14 +88,12 @@ export function plainLoadError(error: LoadError, kind?: string): { summary: stri
       : ` (line ${error.line}${error.column === undefined ? '' : `, column ${error.column}`})`
   switch (error.code) {
     case 'invalid_json': {
-      // An error not built by the loader names its code only in the message.
-      const reported = error.parser ?? error.message
-      const code = Object.keys(PARSER_PHRASES).find((name) => reported.includes(name))
+      const code = Object.keys(PARSER_PHRASES).find((name) => error.parser?.includes(name))
       const phrase = code === undefined ? '' : `: ${PARSER_PHRASES[code]}`
       return { summary: `This file isn’t valid JSON${phrase}${at}.`, detail }
     }
     case 'duplicate_key': {
-      const key = /"([^"]*)"/.exec(error.parser ?? error.message)?.[1]
+      const key = /"([^"]*)"/.exec(error.parser ?? '')?.[1]
       return { summary: `This file repeats a key${key === undefined ? '' : `: “${key}”`}${at}.`, detail }
     }
     case 'not_found':

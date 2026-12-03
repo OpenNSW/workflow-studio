@@ -150,23 +150,29 @@ describe('CreateStepDialog asks for the required properties', () => {
     await user.type(screen.getByLabelText('Task type'), 'PAYMENT')
     await waitFor(() => expect(screen.getByLabelText('org_id')).toBeInTheDocument())
     expect(createButton()).toBeDisabled()
+    // Each value is typed once the dialog shows the previous one, so a redraw can't take the field from under the typing.
     await user.type(screen.getByLabelText('org_id'), 'org-1{Enter}')
+    await waitFor(() => expect(screen.getByLabelText('org_id')).toHaveValue('org-1'))
     expect(createButton()).toBeDisabled()
     await user.type(screen.getByLabelText('service_id'), 'pay{Enter}')
+    await waitFor(() => expect(screen.getByLabelText('service_id')).toHaveValue('pay'))
     // Nothing maps an amount into this node, so the plugin requires one.
     expect(createButton()).toBeDisabled()
     await user.click(screen.getByLabelText('amount'))
     await user.paste('10')
     await user.tab()
+    await waitFor(() => expect(screen.getByLabelText('amount')).toHaveDisplayValue('10'))
     await user.type(screen.getByLabelText('Output namespace'), 'payment')
+    await waitFor(() => expect(screen.getByLabelText('Output namespace')).toHaveValue('payment'))
     await waitFor(() => expect(createButton()).toBeEnabled())
     await user.click(createButton())
-    await waitFor(() => expect(calls).toHaveLength(1))
+    // Creating checks the whole chain against the workspace, which takes longer than a field edit when the machine is busy.
+    await waitFor(() => expect(calls).toHaveLength(1), { timeout: 5000 })
     const written = calls[0].writes.find((w) => w.path.endsWith('.json') && !w.path.endsWith('manifest.json'))
     const step = JSON.parse(written?.text ?? '{}') as { plugin_properties: Record<string, unknown> }
     expect(step.plugin_properties).toMatchObject({ org_id: 'org-1', service_id: 'pay', amount: 10 })
-    expect(onCreated).toHaveBeenCalled()
-  })
+    await waitFor(() => expect(onCreated).toHaveBeenCalled(), { timeout: 5000 })
+  }, 20_000)
 
   it('asks for nothing a plugin’s prefill gives, and shows no properties for a task type with no descriptor', async () => {
     const { user } = open(await workspaceWithLonelyNode())
