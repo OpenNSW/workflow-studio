@@ -1,3 +1,4 @@
+import { FieldLockContext } from '@/ui/fieldLock'
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, Callout, Heading, Text } from '@radix-ui/themes'
 import { ExclamationTriangleIcon } from '@radix-ui/react-icons'
@@ -232,7 +233,7 @@ function Editing({
             />
           </div>
         )}
-        <fieldset disabled={draft.saving || readOnly} className="m-0 flex min-w-0 flex-col gap-4 border-0 px-6 py-5">
+        <fieldset disabled={draft.saving} className="m-0 flex min-w-0 flex-col gap-4 border-0 px-6 py-5">
           {pinsError !== null && (
             <Notice>{`Couldn’t read the level pins: ${pinsError}. Problems are shown as for workflows with no pinned level.`}</Notice>
           )}
@@ -255,7 +256,9 @@ function Editing({
                 .join('; ')}`}
             </Notice>
           )}
-          <Editor workspace={workspace} artifact={artifact} draft={draft} />
+          <FieldLockContext.Provider value={readOnly}>
+            <Editor workspace={workspace} artifact={artifact} draft={draft} />
+          </FieldLockContext.Provider>
         </fieldset>
       </form>
     </FieldCommitContext.Provider>

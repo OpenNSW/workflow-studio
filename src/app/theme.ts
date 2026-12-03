@@ -3,7 +3,11 @@ import type { ThemeChoice } from '@/ui/appChrome'
 
 export type { ThemeChoice }
 
-const STORAGE_KEY = 'workflow-studio.theme'
+/**
+ * Where the choice is stored. The inline script in index.html reads the same key, and the same System rule, to set the
+ * theme before the first paint; change them together (`theme.test.ts` checks the key).
+ */
+export const STORAGE_KEY = 'workflow-studio.theme'
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 
 function isChoice(value: unknown): value is ThemeChoice {

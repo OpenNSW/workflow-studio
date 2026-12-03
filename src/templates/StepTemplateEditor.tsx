@@ -1,3 +1,4 @@
+import { useFieldsLocked } from '@/ui/fieldLock'
 import { useEffect, useRef, useState } from 'react'
 import { Button, IconButton, Text } from '@radix-ui/themes'
 import { ArrowDownIcon, ArrowUpIcon, Cross2Icon, PlusIcon } from '@radix-ui/react-icons'
@@ -47,6 +48,7 @@ function Extension({
   /** Called after the list's order or length changed. */
   onReshape: (change: Reshape) => void
 }) {
+  const locked = useFieldsLocked()
   const { loaded, edit } = draft
   const n = index + 1
   const set = (member: string, next: JsonValue | undefined) =>
@@ -79,7 +81,7 @@ function Extension({
             variant="ghost"
             color="gray"
             aria-label={`Move extension ${n} up`}
-            disabled={index === 0}
+            disabled={locked || index === 0}
             onClick={() => move(index - 1)}
           >
             <ArrowUpIcon />
@@ -90,12 +92,13 @@ function Extension({
             variant="ghost"
             color="gray"
             aria-label={`Move extension ${n} down`}
-            disabled={index === count - 1}
+            disabled={locked || index === count - 1}
             onClick={() => move(index + 1)}
           >
             <ArrowDownIcon />
           </IconButton>
           <IconButton
+            disabled={locked}
             type="button"
             size="1"
             variant="ghost"
@@ -162,6 +165,7 @@ function Extension({
  * command, and its extensions. Members this editor doesn't model are edited as JSON.
  */
 export function StepTemplateEditor({ workspace, artifact, draft }: EditorProps) {
+  const locked = useFieldsLocked()
   const { draft: value, loaded, edit } = draft
   const extensionCount = Array.isArray(getAt(value, ['extensions']))
     ? (getAt(value, ['extensions']) as JsonValue[]).length
@@ -272,6 +276,7 @@ export function StepTemplateEditor({ workspace, artifact, draft }: EditorProps) 
         )}
         <div>
           <Button
+            disabled={locked}
             type="button"
             size="1"
             variant="soft"

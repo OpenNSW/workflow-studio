@@ -386,7 +386,12 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
   }, [])
 
   function openTarget(target: OpenTarget, from: ViewOrigin | null): void {
-    navigate((s) => openView(s, viewFor(target, from)), true)
+    const view = viewFor(target, from)
+    // A template opened by an Edit button, or by creating it, is ready to edit; one opened by a link is read-only.
+    if (target.screen === 'template' && target.edit === true) {
+      setEditing((current) => new Set(current).add(viewKey(view)))
+    }
+    navigate((s) => openView(s, view), true)
   }
   function selectIn(selection: CanvasSelection): void {
     // A selection never leaves a view, so it needs no question.

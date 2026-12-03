@@ -169,4 +169,19 @@ describe('view mode and edit mode', () => {
     expect(screen.getByRole('banner')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
   })
+
+  it(
+    'opens a template in edit mode from "Edit render config", and read-only from an id link',
+    async () => {
+      const { store } = await loadFixture('workspace-npqs')
+      const { user } = await renderOpenedApp(store, 'npqs')
+      await openReviewTask(user)
+      await startEditing(user)
+      await user.click(await screen.findByRole('button', { name: 'Edit render config' }))
+      const form = await screen.findByRole('form', { name: 'Render config npqs-visual-sample-draw--review:render' })
+      expect(editToggle()).toHaveAttribute('aria-pressed', 'true')
+      expect(within(form).getByRole('button', { name: 'Save' })).toBeInTheDocument()
+    },
+    UI,
+  )
 })

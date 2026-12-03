@@ -72,7 +72,21 @@ describe('TemplateView in view mode', () => {
     const form = screen.getByRole('form', { name: `Task template ${TASK.id}` })
     expect(within(form).queryByRole('button', { name: 'Save' })).toBeNull()
     expect(within(form).queryByRole('status')).toBeNull()
-    for (const box of within(form).getAllByRole('textbox')) expect(box).toBeDisabled()
+    for (const box of within(form).getAllByRole('textbox')) {
+      expect(box).toHaveAttribute('readonly')
+      expect(box).toBeEnabled()
+    }
+    for (const toggle of within(form).getAllByRole('switch')) expect(toggle).toBeDisabled()
+  })
+
+  it('keeps the render preview’s state picker working', async () => {
+    const { user } = await show(RENDER, undefined, createTemplateDrafts(), true)
+    const picker = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Preview state' })
+    expect(picker).toBeEnabled()
+    const other = [...picker.options].find((o) => o.value !== picker.value)
+    expect(other).toBeDefined()
+    await user.selectOptions(picker, other!.value)
+    expect(picker.value).toBe(other!.value)
   })
 
   it('does not save on Ctrl+S', async () => {

@@ -1,3 +1,4 @@
+import { useFieldsLocked } from '@/ui/fieldLock'
 import { useContext, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Text, TextField } from '@radix-ui/themes'
 import { FieldCommitContext, type Refusal } from '@/ui/fieldCommitContext'
@@ -38,6 +39,7 @@ export function CommitField({
   disabled = false,
   required = false,
 }: CommitFieldProps) {
+  const locked = useFieldsLocked()
   const [draft, setDraft] = useState(value)
   const [seen, setSeen] = useState(value)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
@@ -103,6 +105,7 @@ export function CommitField({
         size="2"
         value={draft}
         disabled={disabled}
+        readOnly={locked}
         list={listId}
         aria-label={hideLabel ? label : undefined}
         {...inputProps}

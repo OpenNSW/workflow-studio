@@ -1,3 +1,4 @@
+import { useFieldsLocked } from '@/ui/fieldLock'
 import type { ReactNode } from 'react'
 import { Badge, Switch, Text } from '@radix-ui/themes'
 import { isJsonObject } from '@/domain/artifacts/parse'
@@ -46,6 +47,7 @@ function PluginField({
   field: FieldDescription
   props: PluginPropertiesFormProps & { siblings: JsonValue }
 }) {
+  const locked = useFieldsLocked()
   const { workspace, step, loaded, edit, onJsonError, siblings } = props
   const path = [PROPERTIES, field.name]
   const { schema } = field
@@ -74,6 +76,7 @@ function PluginField({
       <Labelled title={title} name={field.name} hint={hint}>
         <select
           aria-label={field.name}
+          disabled={locked}
           data-pointer={field.pointer}
           aria-required={marked ? true : undefined}
           value={at < 0 ? '' : String(at)}
@@ -95,6 +98,7 @@ function PluginField({
       <Labelled title={title} name={field.name} hint={hint}>
         <Switch
           aria-label={field.name}
+          disabled={locked}
           checked={field.value === true}
           onCheckedChange={(on) => edit((v) => setSwitch(v, path, on, loaded))}
         />

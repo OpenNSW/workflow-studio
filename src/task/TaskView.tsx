@@ -123,7 +123,7 @@ export function TaskView({
         workspace={workspace}
         index={index}
         template={template}
-        onEdit={onWorkspaceChange && (() => onOpen({ screen: 'template', ref: template.ref }, null))}
+        onEdit={onWorkspaceChange && (() => onOpen({ screen: 'template', ref: template.ref, edit: true }, null))}
         onOpen={(target) => onOpen(target, null)}
       />
       {render?.state === 'resolved' && (
@@ -132,7 +132,9 @@ export function TaskView({
           index={index}
           renderConfig={render.artifact}
           onOpen={(target) => onOpen(target, null)}
-          onEdit={onWorkspaceChange && (() => onOpen({ screen: 'template', ref: render.artifact.ref }, null))}
+          onEdit={
+            onWorkspaceChange && (() => onOpen({ screen: 'template', ref: render.artifact.ref, edit: true }, null))
+          }
         />
       )}
       {render?.state === 'broken' && (

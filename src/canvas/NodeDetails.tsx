@@ -280,7 +280,7 @@ export function NodeDetails({
           index={index}
           step={step}
           onOpen={onOpen}
-          onEdit={edit && onOpen ? () => onOpen({ screen: 'template', ref: step.ref }) : undefined}
+          onEdit={edit && onOpen ? () => onOpen({ screen: 'template', ref: step.ref, edit: true }) : undefined}
         />
       )}
     </>
