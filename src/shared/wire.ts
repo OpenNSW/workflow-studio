@@ -1,5 +1,8 @@
 export const SESSION_TOKEN_HEADER = 'X-Studio-Token'
 
+/** The most paths one `/api/fs/read` request may name. */
+export const MAX_READ_PATHS = 5000
+
 export type StoreErrorCode =
   | 'not_found'
   | 'not_a_directory'
@@ -32,6 +35,23 @@ export interface FileWrite {
   text: string
   /** The etag the file must have, or null when the file must not exist. */
   ifMatch: string | null
+}
+
+/**
+ * A batch of writes that a store applies all together or not at all.
+ * The paths are distinct and none lies beneath another (`a.json` and `a.json/b.json`); a store throws `bad_request`
+ * for a change that breaks this, applying nothing.
+ */
+export interface Change {
+  writes: FileWrite[]
+  /** A one-line description, used as the commit message by stores that commit. */
+  summary: string
+}
+
+export interface ChangeResult {
+  files: { path: string; etag: string }[]
+  /** The commit a git-backed store made; null for stores without commits. */
+  revision: string | null
 }
 
 export interface OpenResponse {

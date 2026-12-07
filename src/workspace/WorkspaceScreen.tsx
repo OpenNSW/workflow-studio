@@ -1,0 +1,192 @@
+import { useRef, useState, type FormEvent } from 'react'
+import { Button, Callout, Code, Flex, Heading, Tabs, Text, TextField } from '@radix-ui/themes'
+import { ExclamationTriangleIcon, InfoCircledIcon } from '@radix-ui/react-icons'
+import type { OpenedWorkspace, StudioClient } from '@/client/studioClient'
+import { BundleList } from '@/workspace/BundleList'
+
+type Mode = 'open' | 'create'
+
+function messageOf(e: unknown): string {
+  return e instanceof Error ? e.message : String(e)
+}
+
+function ErrorBanner({ message }: { message: string }) {
+  return (
+    <Callout.Root color="red" size="1" role="alert">
+      <Callout.Icon>
+        <ExclamationTriangleIcon />
+      </Callout.Icon>
+      <Callout.Text>{message}</Callout.Text>
+    </Callout.Root>
+  )
+}
+
+function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <Flex direction="column" gap="1">
+      <Text as="label" htmlFor={id} size="2" weight="medium">
+        {label}
+      </Text>
+      {children}
+      {hint && (
+        <Text size="1" color="gray">
+          {hint}
+        </Text>
+      )}
+    </Flex>
+  )
+}
+
+function WorkspaceView({ opened, onClose }: { opened: OpenedWorkspace; onClose: () => void }) {
+  const { workspace } = opened
+  return (
+    <Flex direction="column" gap="4">
+      <Flex align="center" justify="between" gap="3" wrap="wrap">
+        <Flex direction="column" gap="1">
+          <Text size="1" color="gray" weight="medium">
+            Workspace
+          </Text>
+          <Code variant="ghost" size="2" className="break-all">
+            {opened.root}
+          </Code>
+        </Flex>
+        <Button variant="soft" color="gray" onClick={onClose}>
+          Switch workspace
+        </Button>
+      </Flex>
+      {workspace.format.error && (
+        <Callout.Root color="amber" size="1">
+          <Callout.Icon>
+            <InfoCircledIcon />
+          </Callout.Icon>
+          <Callout.Text>Saving is off: {workspace.format.error.message}</Callout.Text>
+        </Callout.Root>
+      )}
+      <BundleList workspace={workspace} selectedBundle={opened.selectedBundle} />
+    </Flex>
+  )
+}
+
+/** Opens or creates a workspace through the client, then lists its bundles and artifacts. */
+export function WorkspaceScreen({ client, initialPath }: { client: StudioClient; initialPath?: string }) {
+  const [mode, setMode] = useState<Mode>('open')
+  const [openPath, setOpenPath] = useState(initialPath ?? '')
+  const [createPath, setCreatePath] = useState('')
+  const [bundleName, setBundleName] = useState('main')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [opened, setOpened] = useState<OpenedWorkspace | null>(null)
+  const latest = useRef(0)
+
+  async function run(action: () => Promise<OpenedWorkspace>) {
+    const ticket = ++latest.current
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await action()
+      if (ticket === latest.current) setOpened(result)
+    } catch (e) {
+      if (ticket === latest.current) setError(messageOf(e))
+    } finally {
+      if (ticket === latest.current) setBusy(false)
+    }
+  }
+
+  function submitOpen(event: FormEvent) {
+    event.preventDefault()
+    void run(() => client.open(openPath.trim()))
+  }
+
+  function submitCreate(event: FormEvent) {
+    event.preventDefault()
+    void run(() => client.create(createPath.trim(), bundleName.trim()))
+  }
+
+  if (opened) return <WorkspaceView opened={opened} onClose={() => setOpened(null)} />
+
+  return (
+    <Tabs.Root
+      value={mode}
+      onValueChange={(value) => {
+        setMode(value === 'create' ? 'create' : 'open')
+        setError(null)
+      }}
+    >
+      <Tabs.List>
+        <Tabs.Trigger value="open">Existing workspace</Tabs.Trigger>
+        <Tabs.Trigger value="create">New workspace</Tabs.Trigger>
+      </Tabs.List>
+
+      <Flex direction="column" gap="4" pt="4">
+        <Tabs.Content value="open">
+          <form onSubmit={submitOpen}>
+            <Flex direction="column" gap="4">
+              <Heading as="h2" size="3">
+                Open a workspace
+              </Heading>
+              <Field
+                id="open-path"
+                label="Directory"
+                hint="Your clone of the artifacts repository. A bundle inside it works too: the repository root opens and that bundle is selected."
+              >
+                <TextField.Root
+                  id="open-path"
+                  value={openPath}
+                  onChange={(e) => setOpenPath(e.target.value)}
+                  placeholder="/Users/you/Work/one-trade-artifacts"
+                  spellCheck={false}
+                  autoComplete="off"
+                />
+              </Field>
+              <Flex>
+                <Button type="submit" loading={busy} disabled={openPath.trim() === ''}>
+                  Open workspace
+                </Button>
+              </Flex>
+            </Flex>
+          </form>
+        </Tabs.Content>
+
+        <Tabs.Content value="create">
+          <form onSubmit={submitCreate}>
+            <Flex direction="column" gap="4">
+              <Heading as="h2" size="3">
+                Create a workspace
+              </Heading>
+              <Field
+                id="create-path"
+                label="Directory"
+                hint="An empty directory, outside any Git repository. It gets one bundle with an empty manifest."
+              >
+                <TextField.Root
+                  id="create-path"
+                  value={createPath}
+                  onChange={(e) => setCreatePath(e.target.value)}
+                  placeholder="/Users/you/Work/my-artifacts"
+                  spellCheck={false}
+                  autoComplete="off"
+                />
+              </Field>
+              <Field id="create-bundle" label="First bundle" hint="Lowercase letters, digits, underscores and hyphens.">
+                <TextField.Root
+                  id="create-bundle"
+                  value={bundleName}
+                  onChange={(e) => setBundleName(e.target.value)}
+                  spellCheck={false}
+                  autoComplete="off"
+                />
+              </Field>
+              <Flex>
+                <Button type="submit" loading={busy} disabled={createPath.trim() === '' || bundleName.trim() === ''}>
+                  Create workspace
+                </Button>
+              </Flex>
+            </Flex>
+          </form>
+        </Tabs.Content>
+
+        {error && <ErrorBanner message={error} />}
+      </Flex>
+    </Tabs.Root>
+  )
+}

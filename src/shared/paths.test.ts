@@ -7,6 +7,7 @@ import {
   isArtifactFileName,
   layoutPathFor,
   workflowPathForLayout,
+  overlappingPaths,
 } from './paths'
 
 describe('checkPathShape', () => {
@@ -104,5 +105,22 @@ describe('checkReadablePath', () => {
     expect(checkReadablePath('npqs/a.json').ok).toBe(true)
     expect(checkReadablePath('npqs/.prettierrc').ok).toBe(false)
     expect(checkReadablePath('.prettierrc.json').ok).toBe(false)
+  })
+})
+
+describe('overlappingPaths', () => {
+  it('is null for distinct paths, including a shared prefix that is not a directory', () => {
+    expect(overlappingPaths([])).toBeNull()
+    expect(overlappingPaths(['b/a.json', 'b/b.json', 'b/a.json.bak'])).toBeNull()
+    expect(overlappingPaths(['b/a', 'b/ab/c.json'])).toBeNull()
+  })
+
+  it('reports a repeated path', () => {
+    expect(overlappingPaths(['b/a.json', 'b/b.json', 'b/a.json'])).toEqual(['b/a.json', 'b/a.json'])
+  })
+
+  it('reports a path with another beneath it, in either order', () => {
+    expect(overlappingPaths(['b/a.json', 'b/a.json/c.json'])).toEqual(['b/a.json', 'b/a.json/c.json'])
+    expect(overlappingPaths(['b/a.json/c.json', 'b/a.json'])).toEqual(['b/a.json/c.json', 'b/a.json'])
   })
 })

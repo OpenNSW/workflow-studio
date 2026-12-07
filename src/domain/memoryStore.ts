@@ -1,4 +1,10 @@
-import { BUNDLE_NAME_PATTERN, checkReadablePath, checkWritablePath, workflowPathForLayout } from '@/shared/paths'
+import {
+  BUNDLE_NAME_PATTERN,
+  checkReadablePath,
+  checkWritablePath,
+  overlappingPaths,
+  workflowPathForLayout,
+} from '@/shared/paths'
 import type { ReadResult } from '@/shared/wire'
 import { StudioError, type Change, type ChangeResult, type StoreErrorCode, type WorkspaceStore } from '@/domain/storage'
 
@@ -25,13 +31,9 @@ export async function etagOf(text: string): Promise<string> {
 
 /** A change that writes a path twice, or a path and a path beneath it, is a `bad_request`. */
 function checkDistinctPaths(change: Change): void {
-  const paths = change.writes.map((w) => w.path)
-  for (const [i, path] of paths.entries()) {
-    for (const other of paths.slice(i + 1)) {
-      if (path === other || other.startsWith(`${path}/`) || path.startsWith(`${other}/`)) {
-        throw new StudioError('bad_request', `a change must not write ${path} and ${other} together`, path)
-      }
-    }
+  const clash = overlappingPaths(change.writes.map((w) => w.path))
+  if (clash) {
+    throw new StudioError('bad_request', `a change must not write ${clash[0]} and ${clash[1]} together`, clash[0])
   }
 }
 

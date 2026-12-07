@@ -28,7 +28,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/**/*.test.{ts,tsx}', 'src/test/**/*.ts'],
+    files: ['src/**/*.test.{ts,tsx}', 'src/test/**/*.ts', 'src/server/**/*.ts'],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
   },
   {
@@ -77,6 +77,35 @@ export default defineConfig([
         {
           patterns: [{ regex: '^(?!\\./[^/]+$)', message: 'src/shared imports only files in src/shared.' }],
         },
+      ],
+    },
+  },
+  {
+    // The local API runs in Node, loaded by vite.config.ts without the @/ alias, so it imports only Node, Vite's
+    // types and its own directory and src/shared.
+    files: ['src/server/**/*.ts'],
+    ignores: ['src/server/**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^(?!node:|vite$|\\./[^/]+$|\\.\\./shared/[^/]+$)',
+              message: 'src/server imports only node:*, vite, files in src/server and files in src/shared.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // The browser client talks to the server over HTTP only.
+    files: ['src/client/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['@/server/**', '**/server/**'], message: 'src/client does not import src/server.' }] },
       ],
     },
   },
