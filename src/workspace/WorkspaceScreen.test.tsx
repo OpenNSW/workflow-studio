@@ -50,7 +50,7 @@ describe('WorkspaceScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Open workspace' }))
     expect(client.open).toHaveBeenCalledWith('/home/me/ws/demo')
     expect(await screen.findByText('/home/me/ws')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 2, name: 'demo' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: /^demo\b/ })).toBeInTheDocument()
     expect(screen.getByText('wf-1')).toBeInTheDocument()
   })
 

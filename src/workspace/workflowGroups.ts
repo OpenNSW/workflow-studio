@@ -1,6 +1,7 @@
 import type { Artifact } from '@/domain/artifacts/types'
 import type { ReferenceIndex } from '@/domain/references'
 import type { Bundle } from '@/domain/workspace'
+import type { KindTab } from '@/workspace/artifactKinds'
 
 export type WorkflowGroupKey = 'macro' | 'task' | 'other'
 
@@ -118,13 +119,14 @@ export function orderBundles(bundles: readonly Bundle[], index: ReferenceIndex):
 }
 
 /**
- * What the workspace screen's list keeps while a workflow is open: the filter text, the bundles whose task workflows are
- * shown, the bundles the user opened or closed, the tab, and how far the page was scrolled.
+ * What the workspace screen's list keeps while an artifact is open: the search text, the bundles whose task workflows
+ * are shown, the bundle and kind tab shown, the Artifacts or Plugins tab, and how far the page was scrolled.
  */
 export interface WorkspaceListState {
   query: string
   taskGroupsOpen: ReadonlySet<string>
-  bundlesOpen?: ReadonlyMap<string, boolean>
+  bundle?: string
+  kind?: KindTab
   tab?: 'artifacts' | 'plugins'
   scrollY?: number
 }

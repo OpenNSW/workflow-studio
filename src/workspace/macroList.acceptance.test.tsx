@@ -50,7 +50,8 @@ function heading(title: 'Macro workflows' | 'Task workflows' | 'Other workflows'
 }
 
 const showTasks = (): HTMLElement => screen.getByRole('button', { name: 'Show task workflows' })
-const filterBox = (): HTMLInputElement => screen.getByRole<HTMLInputElement>('textbox', { name: 'Filter workflows' })
+const filterBox = (): HTMLInputElement =>
+  screen.getByRole<HTMLInputElement>('textbox', { name: 'Search the workspace' })
 const rowButton = (id: string): HTMLElement | null =>
   screen.queryAllByRole('button').find((b) => b.dataset.artifactKind === 'workflow' && b.dataset.artifactId === id) ??
   null
@@ -145,7 +146,7 @@ describe('Decision: macro workflows first on the workspace screen', () => {
       expect(rowButton('npqs-export-phytosanitary-reg')).toBeVisible()
       expect(rowButton('trade-export')).toBeNull()
       expect(rowButton('npqs-apply-phyto-cert')).toBeVisible()
-      expect(showTasks()).toHaveAttribute('aria-expanded', 'true')
+      expect(textOf(rowButton('npqs-apply-phyto-cert')!)).toMatch(/\bTask\b/)
 
       await user.clear(filterBox())
       await waitFor(() => expect(rowButton('customs-workflow')).toBeVisible())

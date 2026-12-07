@@ -21,3 +21,10 @@ export function isTextEntry(target: EventTarget | null): boolean {
   const on = (v: unknown) => v === 'true' || v === 'plaintext-only' || v === ''
   return (target as HTMLElement).isContentEditable === true || on(property) || on(attribute)
 }
+
+/** True for the keys that jump to search: Mod+K anywhere, and "/" when the focus isn't on something the user types into. */
+export function isSearchKey(e: KeyLike, target: EventTarget | null): boolean {
+  if (e.altKey) return false
+  if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey) && !e.shiftKey) return true
+  return e.key === '/' && !e.metaKey && !e.ctrlKey && !isTextEntry(target)
+}
