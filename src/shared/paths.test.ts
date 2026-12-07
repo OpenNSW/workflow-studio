@@ -6,6 +6,7 @@ import {
   checkWritablePath,
   isArtifactFileName,
   isDescriptorPath,
+  isListedWorkflow,
   layoutPathFor,
   workflowPathForLayout,
   overlappingPaths,
@@ -175,5 +176,27 @@ describe('plugins/ paths', () => {
 
   it('keep the shape rules on a read', () => {
     expect(checkReadablePath('plugins/../a.json')).toMatchObject({ ok: false, code: 'outside_workspace' })
+  })
+})
+
+describe('isListedWorkflow', () => {
+  const rows = (...r: unknown[]) => JSON.stringify({ artifacts: r })
+  const row = { id: 'w', kind: 'workflow', path: 'f/w.json' }
+
+  it('lists a workflow row whose path joins to the workflow path', () => {
+    expect(isListedWorkflow(rows(row), 'b/f/w.json')).toBe(true)
+  })
+
+  it('lists nothing for a missing, unparsable or arrayless manifest', () => {
+    expect(isListedWorkflow(null, 'b/f/w.json')).toBe(false)
+    expect(isListedWorkflow('{', 'b/f/w.json')).toBe(false)
+    expect(isListedWorkflow('{"artifacts":{}}', 'b/f/w.json')).toBe(false)
+    expect(isListedWorkflow('null', 'b/f/w.json')).toBe(false)
+  })
+
+  it('needs the workflow kind and the same bundle path', () => {
+    expect(isListedWorkflow(rows({ ...row, kind: 'task_template' }), 'b/f/w.json')).toBe(false)
+    expect(isListedWorkflow(rows(row), 'b/g/w.json')).toBe(false)
+    expect(isListedWorkflow(rows(null, 4, { kind: 'workflow', path: 3 }, row), 'b/f/w.json')).toBe(true)
   })
 })

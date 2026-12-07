@@ -51,6 +51,30 @@ export default defineConfig([
     },
   },
   {
+    // change.ts is imported by workspace.ts and editorMeta.ts, so it takes only types from workspace.ts.
+    files: ['src/domain/change.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@/domain/workspace',
+              allowTypeImports: true,
+              message: 'change.ts imports only types from @/domain/workspace; a value import makes a cycle.',
+            },
+          ],
+          patterns: [
+            {
+              regex: '^(?!@/domain/|@/shared/)',
+              message: 'src/domain imports only @/domain and @/shared.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Domain tests may also read fixtures and run Prettier itself.
     files: ['src/domain/**/*.test.ts'],
     rules: {

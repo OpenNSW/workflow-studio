@@ -4,6 +4,7 @@ import {
   checkReadablePath,
   checkWritablePath,
   isDescriptorPath,
+  isListedWorkflow,
   overlappingPaths,
   workflowPathForLayout,
 } from '@/shared/paths'
@@ -52,8 +53,21 @@ export function createMemoryStore(initial: Record<string, string>, options: Memo
     return false
   }
 
+  /**
+   * Whether a layout file's workflow exists and is listed in its bundle's manifest. With `change`, both are as the
+   * change leaves them.
+   */
+  function workflowListed(workflow: string, change?: Change): boolean {
+    const written = (path: string) => change?.writes.find((w) => w.path === path)
+    if (written(workflow) === undefined && !files.has(workflow)) return false
+    const manifestPath = `${workflow.split('/')[0]}/manifest.json`
+    return isListedWorkflow(written(manifestPath)?.text ?? files.get(manifestPath) ?? null, workflow)
+  }
+
+  const unlisted = (workflow: string) => `a layout file needs its workflow listed in the manifest: ${workflow}`
+
   /** The first write of a change that breaks a rule throws; no write has been applied by then. */
-  async function checkWrite(write: Change['writes'][number]): Promise<void> {
+  async function checkWrite(write: Change['writes'][number], change: Change): Promise<void> {
     const { path, ifMatch } = write
     const rule = checkWritablePath(path)
     if (!rule.ok) throw new StudioError(rule.code, rule.message, path)
@@ -67,8 +81,8 @@ export function createMemoryStore(initial: Record<string, string>, options: Memo
     }
 
     const workflow = workflowPathForLayout(path)
-    if (workflow !== null && !files.has(workflow)) {
-      throw new StudioError('path_not_allowed', `a layout file needs its workflow: ${workflow}`, path)
+    if (workflow !== null && !workflowListed(workflow, change)) {
+      throw new StudioError('path_not_allowed', unlisted(workflow), path)
     }
 
     for (let i = 1; i < segments.length; i++) {
@@ -112,6 +126,11 @@ export function createMemoryStore(initial: Record<string, string>, options: Memo
           out.push({ path, ok: false, code: rule.code, message: rule.message })
           continue
         }
+        const workflow = workflowPathForLayout(path)
+        if (workflow !== null && !workflowListed(workflow)) {
+          out.push({ path, ok: false, code: 'path_not_allowed', message: unlisted(workflow) })
+          continue
+        }
         const injected = options.readErrors?.[path]
         if (injected) {
           out.push({ path, ok: false, code: injected.code, message: injected.message })
@@ -129,7 +148,7 @@ export function createMemoryStore(initial: Record<string, string>, options: Memo
 
     async applyChange(change): Promise<ChangeResult> {
       checkDistinctPaths(change)
-      for (const write of change.writes) await checkWrite(write)
+      for (const write of change.writes) await checkWrite(write, change)
       const etags = await Promise.all(change.writes.map((w) => etagOf(w.text)))
       for (const write of change.writes) files.set(write.path, write.text)
       log.push(change)

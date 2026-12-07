@@ -206,3 +206,32 @@ describe('checkWriteTarget', () => {
     await expect(code(checkWriteTarget(root, write('b/alias.json', '"e"')))).resolves.toBe('path_not_allowed')
   })
 })
+
+describe('checkWriteTarget with a change', () => {
+  const layout = write('b/flow/.layout/workflow.layout')
+  const EMPTY = JSON.stringify({ artifacts: [] })
+
+  it('checks a layout file against the workflow and manifest the change writes', async () => {
+    file('b/manifest.json', EMPTY)
+    const change = {
+      summary: 's',
+      writes: [write('b/flow/workflow.json'), { path: 'b/manifest.json', text: MANIFEST, ifMatch: '"e"' }, layout],
+    }
+    await expect(code(checkWriteTarget(root, layout, change))).resolves.toBe('ok')
+    await expect(code(checkWriteTarget(root, layout))).resolves.toBe('path_not_allowed')
+  })
+
+  it('refuses a layout file when the change replaces the listing manifest with one that drops the row', async () => {
+    file('b/manifest.json', MANIFEST)
+    file('b/flow/workflow.json')
+    const change = { summary: 's', writes: [{ path: 'b/manifest.json', text: EMPTY, ifMatch: '"e"' }, layout] }
+    await expect(code(checkWriteTarget(root, layout))).resolves.toBe('ok')
+    await expect(code(checkWriteTarget(root, layout, change))).resolves.toBe('path_not_allowed')
+  })
+
+  it('refuses a layout file when the change writes the workflow but nothing lists it', async () => {
+    file('b/manifest.json', EMPTY)
+    const change = { summary: 's', writes: [write('b/flow/workflow.json'), layout] }
+    await expect(code(checkWriteTarget(root, layout, change))).resolves.toBe('path_not_allowed')
+  })
+})

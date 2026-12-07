@@ -228,14 +228,29 @@ describe('applyChange', () => {
     expect(await start('busy')).toBe('path_not_allowed')
   })
 
-  it('needs the workflow file to exist before a layout file is written', async () => {
+  it('needs the workflow file to exist and be listed before a layout file is written', async () => {
+    const listed = JSON.stringify({ artifacts: [{ id: 'w', kind: 'workflow', version: '', path: 'w.json' }] })
+    const store = createMemoryStore({ ...BASE, 'b/manifest.json': listed, 'b/w.json': '{}' })
+    const layout = (path: string) => ({ writes: [{ path, text: '{}', ifMatch: null }], summary: 's' })
+    const e = await failure(store.applyChange(layout('b/.layout/none.layout')))
+    expect(e.code).toBe('path_not_allowed')
+    await store.applyChange(layout('b/.layout/w.layout'))
+    expect(store.files()['b/.layout/w.layout']).toBe('{}')
+  })
+
+  it('refuses a layout file beside a workflow the manifest does not list', async () => {
     const store = createMemoryStore({ ...BASE, 'b/w.json': '{}' })
     const e = await failure(
-      store.applyChange({ writes: [{ path: 'b/.layout/none.layout', text: '{}', ifMatch: null }], summary: 's' }),
+      store.applyChange({ writes: [{ path: 'b/.layout/w.layout', text: '{}', ifMatch: null }], summary: 's' }),
     )
     expect(e.code).toBe('path_not_allowed')
-    await store.applyChange({ writes: [{ path: 'b/.layout/w.layout', text: '{}', ifMatch: null }], summary: 's' })
-    expect(store.files()['b/.layout/w.layout']).toBe('{}')
+    expect(e.message).toContain('listed in the manifest: b/w.json')
+  })
+
+  it('refuses to read a layout file beside an unlisted workflow', async () => {
+    const store = createMemoryStore({ ...BASE, 'b/w.json': '{}', 'b/.layout/w.layout': '{}' })
+    const [r] = await store.read(['b/.layout/w.layout'])
+    expect(r).toMatchObject({ ok: false, code: 'path_not_allowed' })
   })
 })
 

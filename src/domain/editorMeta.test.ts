@@ -5,6 +5,7 @@ import {
   loadEditorMeta,
   loadLevelPins,
   parseEditorMeta,
+  prepareEditorMetaSave,
   saveEditorMeta,
   serializeEditorMeta,
   type WorkflowEditorMeta,
@@ -475,5 +476,41 @@ describe('loadLevelPins', () => {
     const result = await loadLevelPins(store, await openWorkspace(store))
     expect(result.pins).toEqual(new Map([['b/two/workflow.json', 'task']]))
     expect(result.errors).toEqual(new Map([['b/flow/workflow.json', { code: 'permission_denied', message: 'no' }]]))
+  })
+})
+
+describe('prepareEditorMetaSave', () => {
+  const ref = { bundle: 'b', kind: 'workflow', id: 'flow', version: '' }
+
+  it('returns the layout write and leaves the workspace as it was', async () => {
+    const { ws } = await setup()
+    const part = prepareEditorMetaSave(ws, ref, meta([['a', { x: 1, y: 2 }]]), null)
+    expect(part.writes).toEqual([{ path: LAYOUT, text: part.text, ifMatch: null }])
+    expect(part.workspace).toBe(ws)
+    expect(part.workflowPath).toBe('b/flow/workflow.json')
+    expect(part.summary).toBe('Update layout of workflow flow')
+  })
+
+  it('keeps the summary on one line when the workflow id holds a line break', async () => {
+    const files = { ...BASE, 'b/manifest.json': MANIFEST.replace('"flow"', '"a\\nb"') }
+    const ws = await openWorkspace(createMemoryStore(files))
+    const part = prepareEditorMetaSave(ws, { ...ref, id: 'a\nb' }, meta([]), null)
+    expect(part.summary).toBe('Update layout of workflow a b')
+  })
+
+  it('has no write when the text equals the previous source', async () => {
+    const { ws } = await setup()
+    const text = serializeEditorMeta(meta([['a', { x: 1, y: 2 }]]), ['a', 'b'])
+    const part = prepareEditorMetaSave(ws, ref, meta([['a', { x: 1, y: 2 }]]), { text, etag: '"e"' })
+    expect(part.writes).toEqual([])
+  })
+
+  it('refuses an unknown workflow and a previous that is not a layout', async () => {
+    const { ws } = await setup()
+    expect(() => prepareEditorMetaSave(ws, { ...ref, id: 'nope' }, meta([]), null)).toThrow(/no workflow "nope"/)
+    expect(() => prepareEditorMetaSave(ws, ref, meta([]), { text: '[]', etag: '"e"' })).toThrow(/isn't a layout/)
+    expect(
+      prepareEditorMetaSave(ws, ref, meta([]), { text: '[]', etag: '"e"' }, { overwriteInvalid: true }).writes,
+    ).toHaveLength(1)
   })
 })
