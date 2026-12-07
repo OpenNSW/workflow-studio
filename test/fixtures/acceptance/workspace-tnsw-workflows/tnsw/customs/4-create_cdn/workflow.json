@@ -1,0 +1,156 @@
+{
+  "id": "customs-create-cdn-flow",
+  "name": "Create CDN",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "START"
+    },
+    {
+      "id": "applicant_submission",
+      "type": "TASK",
+      "task_template_id": "customs-cdn--user-input",
+      "input_mapping": {
+        "cusdec_ref": "userform.cusdecRef",
+        "container_label?": "userform.containerLabel",
+        "cig_cdn.error?": "cig_cdn.error",
+        "prefill?": "userform"
+      },
+      "output_mapping": {
+        "officeCode?!": "userform.officeCode",
+        "shipper?!": "userform.shipper",
+        "consignee?!": "userform.consignee",
+        "transport?!": "userform.transport",
+        "goods?!": "userform.goods",
+        "container?!": "userform.container",
+        "cusdecRef?!": "userform.cusdecRef",
+        "cancel_cdn?!": "userform.cancel_cdn"
+      }
+    },
+    {
+      "id": "cancel_check",
+      "type": "GATEWAY",
+      "gateway_type": "EXCLUSIVE_SPLIT"
+    },
+    {
+      "id": "cig_dispatch",
+      "type": "TASK",
+      "task_template_id": "customs-cdn--cig-dispatch",
+      "input_mapping": {
+        "userform?": "userform",
+        "userform": "payload",
+        "cusdec_ref": "payload.cusdecRef",
+        "cig_cdn.edge_id?": "previous_edge_id"
+      },
+      "output_mapping": {
+        "cig_cdn.accepted": "cig_cdn.accepted",
+        "cig_cdn.edgeId?": "cig_cdn.edge_id",
+        "cig_cdn.error?": "cig_cdn.error"
+      }
+    },
+    {
+      "id": "dispatch_check",
+      "type": "GATEWAY",
+      "gateway_type": "EXCLUSIVE_SPLIT"
+    },
+    {
+      "id": "integration_wait",
+      "type": "TASK",
+      "task_template_id": "customs-cdn--integration-wait",
+      "input_mapping": {
+        "cig_cdn?": "cig_cdn",
+        "userform?": "userform",
+        "userform": "submission"
+      },
+      "output_mapping": {
+        "integrated": "cdn_integration.integrated",
+        "cdn_number?": "userform.registeredCdnNumber",
+        "error?": "cig_cdn.error"
+      }
+    },
+    {
+      "id": "integration_check",
+      "type": "GATEWAY",
+      "gateway_type": "EXCLUSIVE_SPLIT"
+    },
+    {
+      "id": "generate_cdn_document",
+      "type": "TASK",
+      "task_template_id": "customs-cdn--generate-document",
+      "input_mapping": {
+        "userform": "userform",
+        "prefill.declarantTin?": "userform.declarantTin"
+      },
+      "output_mapping": {
+        "cdn_document.key": "cdn_document_key"
+      }
+    },
+    {
+      "id": "end",
+      "type": "END"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source_id": "start",
+      "target_id": "applicant_submission"
+    },
+    {
+      "id": "e2",
+      "source_id": "applicant_submission",
+      "target_id": "cancel_check"
+    },
+    {
+      "id": "e_cancelled_from_form",
+      "source_id": "cancel_check",
+      "target_id": "end",
+      "condition": "userform.cancel_cdn == true"
+    },
+    {
+      "id": "e_submitted",
+      "source_id": "cancel_check",
+      "target_id": "cig_dispatch",
+      "condition": "userform.cancel_cdn != true"
+    },
+    {
+      "id": "e_cig_check",
+      "source_id": "cig_dispatch",
+      "target_id": "dispatch_check"
+    },
+    {
+      "id": "e_cig_accepted",
+      "source_id": "dispatch_check",
+      "target_id": "integration_wait",
+      "condition": "cig_cdn.accepted == true"
+    },
+    {
+      "id": "e_cig_rejected",
+      "source_id": "dispatch_check",
+      "target_id": "applicant_submission",
+      "condition": "cig_cdn.accepted != true"
+    },
+    {
+      "id": "e_wait_to_check",
+      "source_id": "integration_wait",
+      "target_id": "integration_check"
+    },
+    {
+      "id": "e_integrated",
+      "source_id": "integration_check",
+      "target_id": "generate_cdn_document",
+      "condition": "cdn_integration.integrated == true"
+    },
+    {
+      "id": "e_document_to_end",
+      "source_id": "generate_cdn_document",
+      "target_id": "end"
+    },
+    {
+      "id": "e_not_integrated",
+      "source_id": "integration_check",
+      "target_id": "applicant_submission",
+      "condition": "cdn_integration.integrated != true"
+    }
+  ]
+}

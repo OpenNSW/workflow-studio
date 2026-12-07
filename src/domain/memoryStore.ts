@@ -1,4 +1,13 @@
-import { BUNDLE_NAME_PATTERN, checkReadablePath, checkWritablePath, workflowPathForLayout } from '@/shared/paths'
+import {
+  BUNDLE_NAME_PATTERN,
+  DESCRIPTOR_DIR,
+  checkReadablePath,
+  checkWritablePath,
+  isDescriptorPath,
+  isListedWorkflow,
+  overlappingPaths,
+  workflowPathForLayout,
+} from '@/shared/paths'
 import type { ReadResult } from '@/shared/wire'
 import { StudioError, type Change, type ChangeResult, type StoreErrorCode, type WorkspaceStore } from '@/domain/storage'
 
@@ -25,13 +34,9 @@ export async function etagOf(text: string): Promise<string> {
 
 /** A change that writes a path twice, or a path and a path beneath it, is a `bad_request`. */
 function checkDistinctPaths(change: Change): void {
-  const paths = change.writes.map((w) => w.path)
-  for (const [i, path] of paths.entries()) {
-    for (const other of paths.slice(i + 1)) {
-      if (path === other || other.startsWith(`${path}/`) || path.startsWith(`${other}/`)) {
-        throw new StudioError('bad_request', `a change must not write ${path} and ${other} together`, path)
-      }
-    }
+  const clash = overlappingPaths(change.writes.map((w) => w.path))
+  if (clash) {
+    throw new StudioError('bad_request', `a change must not write ${clash[0]} and ${clash[1]} together`, clash[0])
   }
 }
 
@@ -48,8 +53,21 @@ export function createMemoryStore(initial: Record<string, string>, options: Memo
     return false
   }
 
+  /**
+   * Whether a layout file's workflow exists and is listed in its bundle's manifest. With `change`, both are as the
+   * change leaves them.
+   */
+  function workflowListed(workflow: string, change?: Change): boolean {
+    const written = (path: string) => change?.writes.find((w) => w.path === path)
+    if (written(workflow) === undefined && !files.has(workflow)) return false
+    const manifestPath = `${workflow.split('/')[0]}/manifest.json`
+    return isListedWorkflow(written(manifestPath)?.text ?? files.get(manifestPath) ?? null, workflow)
+  }
+
+  const unlisted = (workflow: string) => `a layout file needs its workflow listed in the manifest: ${workflow}`
+
   /** The first write of a change that breaks a rule throws; no write has been applied by then. */
-  async function checkWrite(write: Change['writes'][number]): Promise<void> {
+  async function checkWrite(write: Change['writes'][number], change: Change): Promise<void> {
     const { path, ifMatch } = write
     const rule = checkWritablePath(path)
     if (!rule.ok) throw new StudioError(rule.code, rule.message, path)
@@ -63,8 +81,8 @@ export function createMemoryStore(initial: Record<string, string>, options: Memo
     }
 
     const workflow = workflowPathForLayout(path)
-    if (workflow !== null && !files.has(workflow)) {
-      throw new StudioError('path_not_allowed', `a layout file needs its workflow: ${workflow}`, path)
+    if (workflow !== null && !workflowListed(workflow, change)) {
+      throw new StudioError('path_not_allowed', unlisted(workflow), path)
     }
 
     for (let i = 1; i < segments.length; i++) {
@@ -91,12 +109,26 @@ export function createMemoryStore(initial: Record<string, string>, options: Memo
       return Promise.resolve([...bundles].sort())
     },
 
+    listDescriptorFiles() {
+      if (files.has(DESCRIPTOR_DIR)) {
+        return Promise.reject(
+          new StudioError('not_a_directory', `${DESCRIPTOR_DIR} is not a directory`, DESCRIPTOR_DIR),
+        )
+      }
+      return Promise.resolve([...files.keys()].filter(isDescriptorPath).sort())
+    },
+
     async read(paths) {
       const out: ReadResult[] = []
       for (const path of paths) {
         const rule = checkReadablePath(path)
         if (!rule.ok) {
           out.push({ path, ok: false, code: rule.code, message: rule.message })
+          continue
+        }
+        const workflow = workflowPathForLayout(path)
+        if (workflow !== null && !workflowListed(workflow)) {
+          out.push({ path, ok: false, code: 'path_not_allowed', message: unlisted(workflow) })
           continue
         }
         const injected = options.readErrors?.[path]
@@ -116,7 +148,7 @@ export function createMemoryStore(initial: Record<string, string>, options: Memo
 
     async applyChange(change): Promise<ChangeResult> {
       checkDistinctPaths(change)
-      for (const write of change.writes) await checkWrite(write)
+      for (const write of change.writes) await checkWrite(write, change)
       const etags = await Promise.all(change.writes.map((w) => etagOf(w.text)))
       for (const write of change.writes) files.set(write.path, write.text)
       log.push(change)

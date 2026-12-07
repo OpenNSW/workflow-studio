@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { KIND_RULES } from '@/domain/artifacts/kinds'
-import { detectGenericShape, loadErrorFromParse, parseArtifact } from '@/domain/artifacts/parse'
+import { checkModelValue, detectGenericShape, loadErrorFromParse, parseArtifact } from '@/domain/artifacts/parse'
 import { checkBeforeSave } from '@/domain/checkBeforeSave'
 
 const WORKFLOW = '{"id": "w", "nodes": [], "edges": []}'
@@ -73,14 +73,19 @@ describe('parseArtifact', () => {
   it('keeps an html template as text, even when it is not valid JSON', () => {
     expect(parseArtifact('html_template', 'b/p.gohtml', '<p>{{ .x }}</p>')).toEqual({
       model: { kind: 'html_template', text: '<p>{{ .x }}</p>' },
+      problems: [],
     })
   })
 
   it('keeps an unknown kind as JSON when its file is .json and as text otherwise', () => {
     expect(parseArtifact('future_kind', 'b/f.json', '{"a": 1}')).toEqual({
       model: { kind: 'opaque_json', value: { a: 1 } },
+      problems: [],
     })
-    expect(parseArtifact('future_kind', 'b/f.md', '# hi')).toEqual({ model: { kind: 'opaque_text', text: '# hi' } })
+    expect(parseArtifact('future_kind', 'b/f.md', '# hi')).toEqual({
+      model: { kind: 'opaque_text', text: '# hi' },
+      problems: [],
+    })
     expect(parseArtifact('future_kind', 'b/f.json', '{')).toMatchObject({ error: { code: 'invalid_json' } })
   })
 
@@ -208,9 +213,10 @@ describe('parseArtifact member types', () => {
 })
 
 describe('loadErrorFromParse', () => {
-  it('puts the path and position in the message', () => {
+  it('puts the path and position in the message and keeps what the parser reported', () => {
     expect(loadErrorFromParse('a/b.json', { code: 'duplicate_key', message: 'dup', line: 4, column: 2 })).toEqual({
       code: 'duplicate_key',
+      parser: 'dup',
       message: 'a/b.json: dup (line 4, column 2)',
       line: 4,
       column: 2,
@@ -273,5 +279,49 @@ describe('parseArtifact null and free-form members', () => {
     expect(message('workflow', wf({ edges: [{ id: 'e', source_id: null, target_id: 'a' }] }))).toContain(
       '/edges/0/source_id must be a string',
     )
+  })
+})
+
+describe('core parse refusals as problems', () => {
+  const problems = (kind: string, value: unknown) => checkModelValue(kind, value as never).map((p) => p.pointer)
+
+  it('lists an empty, null or non-string role at its index, and a bad claimable, read or roles', () => {
+    expect(problems('task_template', { id: 't', read: { roles: ['a', '', null, 3] } })).toEqual([
+      '/read/roles/1',
+      '/read/roles/2',
+      '/read/roles/3',
+    ])
+    expect(problems('task_template', { id: 't', claimable: 'yes' })).toEqual(['/claimable'])
+    expect(problems('task_template', { id: 't', read: 'x' })).toEqual(['/read'])
+    expect(problems('task_template', { id: 't', read: { roles: 'x' } })).toEqual(['/read/roles'])
+  })
+
+  it('accepts null and absent members, which core leaves at their zero value', () => {
+    expect(problems('task_template', { id: 't', claimable: null, read: null })).toEqual([])
+    expect(problems('task_template', { id: 't', read: { roles: null } })).toEqual([])
+    expect(problems('subtask_template', { id: 's', draft: null, extensions: null })).toEqual([])
+  })
+
+  it('requires draft.command and output_namespace when a draft is set', () => {
+    expect(problems('subtask_template', { id: 's', draft: {} })).toEqual(['/draft/command', '/output_namespace'])
+    expect(problems('subtask_template', { id: 's', draft: { command: 'x' }, output_namespace: 'n' })).toEqual([])
+    expect(problems('subtask_template', { id: 's', draft: 5 })).toEqual(['/draft'])
+  })
+
+  it('requires each extension to be an object with a string id and phase', () => {
+    expect(
+      problems('subtask_template', { id: 's', extensions: [{ id: 'a', phase: 'PRE_RESUME' }, 4, { id: 'b' }] }),
+    ).toEqual(['/extensions/1', '/extensions/2/phase'])
+    expect(problems('subtask_template', { id: 's', extensions: {} })).toEqual(['/extensions'])
+  })
+
+  it('has none for other kinds, or a value that is not an object', () => {
+    expect(problems('workflow', { read: { roles: [''] } })).toEqual([])
+    expect(problems('task_template', [])).toEqual([])
+  })
+
+  it('parseArtifact returns them with the model', () => {
+    const r = parseArtifact('task_template', 'b/t.json', '{"id": "t", "read": {"roles": [""]}}')
+    expect(r).toMatchObject({ model: { kind: 'task_template' }, problems: [{ pointer: '/read/roles/0' }] })
   })
 })

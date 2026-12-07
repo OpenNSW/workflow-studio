@@ -1,0 +1,44 @@
+{
+  "id": "npqs-certificate-reissue",
+  "name": "Replacement Certificate Issue",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "START"
+    },
+    {
+      "id": "reissue",
+      "type": "TASK",
+      "task_template_id": "npqs-issue-certificate--officer-review",
+      "input_mapping": {
+        "ephyto_country?": "submission.ephyto_country",
+        "reference_number?": "reference_number",
+        "reference_number": "submission.reference_number",
+        "userform": "submission",
+        "certificate_items?": "submission.certificate_items",
+        "replaced_certificate": "submission.replaced_certificate"
+      },
+      "output_mapping": {
+        "certificate_number": "new_certificate_id",
+        "issue_date": "new_certificate_issue_date",
+        "certificate_items?": "certificate_items"
+      }
+    },
+    {
+      "id": "end",
+      "type": "END"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source_id": "start",
+      "target_id": "reissue"
+    },
+    {
+      "id": "e2",
+      "source_id": "reissue",
+      "target_id": "end"
+    }
+  ]
+}

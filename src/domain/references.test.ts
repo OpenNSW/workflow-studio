@@ -44,6 +44,8 @@ describe('buildReferenceIndex', () => {
         nodeId: 'n1',
         targetId: 'tt',
         targetKinds: ['task_template', 'subtask_template'],
+        targetBundle: 'b',
+        pointers: ['/nodes/0/task_template_id'],
         target: ref('task_template', 'tt'),
       },
     ])
@@ -140,34 +142,45 @@ describe('buildReferenceIndex', () => {
       expect(idx.levelOf(ref('workflow', 'step'))).toMatchObject({ level: 'task', pinned: false })
     })
 
-    it('infers task from TASK nodes that start subtask templates alone', async () => {
+    it('reads macro, not task, for TASK nodes that start subtask templates when no task template runs the workflow', async () => {
       const { idx } = await index([ROWS[2], ROWS[3]], {
         'step.json': FILES['step.json'],
         'sub.json': FILES['sub.json'],
       })
-      expect(idx.levelOf(ref('workflow', 'step')).level).toBe('task')
+      expect(idx.levelOf(ref('workflow', 'step'))).toEqual({
+        level: 'macro',
+        pinned: false,
+        reasons: ['no task template runs it as its workflow_id'],
+      })
     })
 
-    it('is unknown with no evidence, and for artifacts that are not workflows', async () => {
+    it('is macro for a workflow with no evidence, and unknown for non-workflows and refs that did not load', async () => {
       const { idx } = await index([ROWS[2], ROWS[1]], {
         'step.json': { id: 'step', nodes: [], edges: [] },
         'tt.json': { id: 'tt' },
       })
-      expect(idx.levelOf(ref('workflow', 'step'))).toEqual({ level: 'unknown', pinned: false, reasons: [] })
-      expect(idx.levelOf(ref('task_template', 'tt'))).toEqual({ level: 'unknown', pinned: false, reasons: [] })
-      expect(idx.levelOf(ref('workflow', 'missing')).level).toBe('unknown')
+      expect(idx.levelOf(ref('workflow', 'step'))).toEqual({
+        level: 'macro',
+        pinned: false,
+        reasons: ['no task template runs it as its workflow_id'],
+      })
+      const unknown = { level: 'unknown', pinned: false, reasons: [] }
+      expect(idx.levelOf(ref('task_template', 'tt'))).toEqual(unknown)
+      expect(idx.levelOf(ref('workflow', 'missing'))).toEqual(unknown)
     })
 
-    it('is a conflict when the evidence contradicts', async () => {
+    it('is task with one reason when a task template names the workflow, whatever its TASK nodes start', async () => {
       const { idx } = await index(ROWS, {
         ...FILES,
         'step.json': { id: 'step', nodes: [{ id: 's1', type: 'TASK', task_template_id: 'tt' }], edges: [] },
       })
-      expect(idx.levelOf(ref('workflow', 'step'))).toMatchObject({ level: 'conflict', pinned: false })
-      expect(idx.levelOf(ref('workflow', 'step')).reasons).toHaveLength(2)
+      const info = idx.levelOf(ref('workflow', 'step'))
+      expect(info).toMatchObject({ level: 'task', pinned: false })
+      expect(info.reasons).toHaveLength(1)
+      expect(idx.taskTemplatesOf(ref('workflow', 'step')).map((t) => t.id)).toEqual(['tt'])
     })
 
-    it('is unknown for a workflow that starts both kinds of template', async () => {
+    it('is macro for a workflow that starts both kinds of template, with the generic reason', async () => {
       const { idx } = await index([ROWS[0], ROWS[1], ROWS[3]], {
         'macro.json': {
           id: 'macro',
@@ -180,7 +193,9 @@ describe('buildReferenceIndex', () => {
         'tt.json': { id: 'tt' },
         'sub.json': { id: 'sub' },
       })
-      expect(idx.levelOf(ref('workflow', 'macro')).level).toBe('unknown')
+      const info = idx.levelOf(ref('workflow', 'macro'))
+      expect(info.level).toBe('macro')
+      expect(info.reasons).toEqual(['no task template runs it as its workflow_id'])
     })
 
     it('lets a pin win over the evidence', async () => {

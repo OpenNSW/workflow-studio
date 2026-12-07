@@ -4,6 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Workflow Studio</title>
+    <script>
+      // The stored theme choice goes on the page before it is first painted; src/app/theme.ts keeps it up to date.
+      // The storage key and the System rule are copied from src/app/theme.ts; change them together.
+      try {
+        var choice = localStorage.getItem('workflow-studio.theme')
+        var dark =
+          choice === 'dark' ||
+          (choice !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.classList.add(dark ? 'dark' : 'light')
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+      } catch (e) {
+        // Blocked storage: the app sets the theme once it has started.
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

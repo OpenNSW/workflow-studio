@@ -1,0 +1,25 @@
+{
+  "id": "npqs-apply-phyto-cert--user-input",
+  "task_type": "USER_INPUT",
+  "output_namespace": "userform",
+  "plugin_properties": {
+    "user_jsonforms_id": "npqs-apply-phyto-cert--user-form"
+  },
+  "draft": {
+    "command": "save_as_draft"
+  },
+  "extensions": [
+    {
+      "id": "authz",
+      "phase": "PRE_RESUME",
+      "properties": {
+        "PENDING_USER": { "save_as_draft": ["trader", "cha"], "submit": ["trader", "cha"] }
+      }
+    },
+    {
+      "id": "payload_schema",
+      "phase": "PRE_RESUME",
+      "properties": { "form": "npqs-apply-phyto-cert--user-form" }
+    }
+  ]
+}

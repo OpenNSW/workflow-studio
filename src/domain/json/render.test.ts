@@ -145,8 +145,38 @@ describe('renderJson', () => {
       expect(renderJson([{ a: 1 }], null)).toBe('[{"a": 1}]')
     })
 
-    it('follows the default for a new member of a broken object', () => {
+    it('follows the default for a new member of a broken object when its siblings are scalars', () => {
       expect(renderJson({ a: 1, n: { b: 1 } }, hintsOf('{\n  "a": 1\n}'))).toBe('{\n"a": 1,\n"n": {"b": 1}\n}')
+    })
+
+    it('copies a broken object sibling for a new object member, nested members by key', () => {
+      const source = '{\n  "a": {\n    "x": 1,\n    "o": {\n      "y": 2\n    }\n  }\n}'
+      const out = renderJson({ a: { x: 1, o: { y: 2 } }, n: { x: 3, o: { y: 4 }, p: { z: 5 } } }, hintsOf(source))
+      expect(out).toMatch(/"n": \{\n"x": 3,\n"o": \{\n"y": 4\n\},\n"p": \{"z": 5\}\n\}/)
+    })
+
+    it('copies an inline object sibling for a new object member', () => {
+      const out = renderJson({ a: { x: 1 }, n: { x: 3 } }, hintsOf('{\n  "a": { "x": 1 }\n}'))
+      expect(out).toBe('{\n"a": {"x": 1},\n"n": {"x": 3}\n}')
+    })
+
+    it('uses the nearest sibling before the new member, else the one after it', () => {
+      const source = '{\n  "a": { "x": 1 },\n  "b": {\n    "x": 1\n  }\n}'
+      const before = renderJson({ a: { x: 1 }, b: { x: 1 }, n: { x: 2 } }, hintsOf(source))
+      expect(before).toMatch(/"n": \{\n"x": 2\n\}/)
+      const after = renderJson({ n: { x: 2 }, a: { x: 1 }, b: { x: 1 } }, hintsOf(source))
+      expect(after).toMatch(/"n": \{"x": 2\}/)
+    })
+
+    it('copies the layout of a sibling array for a new array of objects', () => {
+      const source = '{\n  "a": [\n    {\n      "x": 1\n    }\n  ]\n}'
+      const out = renderJson({ a: [{ x: 1 }], n: [{ x: 2 }] }, hintsOf(source))
+      expect(out).toMatch(/"n": \[\{\n"x": 2\n\}\]/)
+    })
+
+    it('treats a member that changed kind as new', () => {
+      const source = '{\n  "a": {\n    "x": 1\n  },\n  "n": 5\n}'
+      expect(renderJson({ a: { x: 1 }, n: { x: 2 } }, hintsOf(source))).toMatch(/"n": \{\n"x": 2\n\}/)
     })
 
     it('follows the default for objects nested in a new item', () => {

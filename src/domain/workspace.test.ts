@@ -3,7 +3,15 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_FORMAT_OPTIONS } from '@/domain/json/format'
 import { createMemoryStore } from '@/domain/memoryStore'
 import { StudioError } from '@/domain/storage'
-import { createArtifact, findArtifact, initWorkspace, openWorkspace, saveArtifact } from '@/domain/workspace'
+import {
+  createArtifact,
+  findArtifact,
+  initWorkspace,
+  openWorkspace,
+  prepareArtifactSave,
+  prepareCreateArtifacts,
+  saveArtifact,
+} from '@/domain/workspace'
 
 const MANIFEST = `{
   "artifacts": [
@@ -563,5 +571,169 @@ describe('members that are null in the file', () => {
     expect(saved).toBe(ws)
     const [read] = await store.read([`b/${path}`])
     expect(read).toMatchObject({ text: file.text })
+  })
+})
+
+describe('the plugin catalogue', () => {
+  const DESCRIPTOR = JSON.stringify({
+    schema: 'workflow-studio/plugin@1.0',
+    taskType: 'MINE',
+    title: 'Mine',
+    source: 's',
+    mode: 'sync',
+    outputNamespace: 'optional',
+    properties: { type: 'object', properties: {} },
+  })
+
+  it('loads the built-ins and the workspace descriptors in openWorkspace', async () => {
+    const ws = await openWorkspace(createMemoryStore({ ...BASE, 'plugins/MINE.json': DESCRIPTOR }))
+    expect(ws.plugins.problems).toEqual([])
+    expect(ws.plugins.entries.map((e) => e.descriptor.taskType)).toContain('MINE')
+    expect(ws.plugins.entries).toHaveLength(11)
+  })
+
+  it('carries the catalogue through save and create', async () => {
+    const store = createMemoryStore(BASE)
+    const ws = await openWorkspace(store)
+    const saved = await saveArtifact(store, ws, ws.bundles[0].artifacts[0].ref, {
+      id: 'flow',
+      name: 'Other',
+      nodes: [],
+      edges: [],
+    })
+    expect(saved.plugins).toBe(ws.plugins)
+  })
+
+  it('does not read descriptors when a bundle is named plugins, and says so', async () => {
+    const ws = await openWorkspace(
+      createMemoryStore({
+        'plugins/manifest.json': JSON.stringify({ artifacts: [] }),
+        'plugins/MINE.json': DESCRIPTOR,
+      }),
+    )
+    expect(ws.bundles.map((b) => b.name)).toEqual(['plugins'])
+    expect(ws.plugins.problems).toEqual([
+      expect.objectContaining({ path: 'plugins', code: 'descriptor_dir_is_bundle' }),
+    ])
+    expect(ws.plugins.entries).toHaveLength(10)
+  })
+
+  it('lists a failure to list descriptors as a problem and still opens', async () => {
+    const store = createMemoryStore(BASE)
+    const failing = {
+      ...store,
+      listDescriptorFiles: () => Promise.reject(new StudioError('not_a_directory', 'plugins is not a directory')),
+    }
+    const ws = await openWorkspace(failing)
+    expect(ws.bundles).toHaveLength(1)
+    expect(ws.plugins.problems).toEqual([expect.objectContaining({ path: 'plugins', code: 'not_a_directory' })])
+  })
+
+  it('shows each row of an existing bundle named plugins with the load error path_not_allowed', async () => {
+    const ws = await openWorkspace(
+      createMemoryStore({
+        'plugins/manifest.json': JSON.stringify({
+          artifacts: [{ id: 'a', kind: 'workflow', version: '', path: 'a.json' }],
+        }),
+        'plugins/a.json': '{}',
+      }),
+    )
+    expect(ws.bundles[0].artifacts[0].loadError).toMatchObject({ code: 'path_not_allowed' })
+  })
+
+  it('refuses to start a bundle named plugins', async () => {
+    await expect(initWorkspace(createMemoryStore({}), 'plugins')).rejects.toMatchObject({
+      code: 'invalid_bundle_name',
+    })
+  })
+})
+
+describe('prepareArtifactSave', () => {
+  it('returns a part with no write for unchanged content and the same workspace', async () => {
+    const ws = await openWorkspace(createMemoryStore(BASE))
+    const part = await prepareArtifactSave(
+      ws,
+      { bundle: 'b', kind: 'html_template', id: 'page', version: '' },
+      '<p>hi</p>\n',
+    )
+    expect(part.writes).toEqual([])
+    expect(part.workspace).toBe(ws)
+    expect(part.base).toBe(ws)
+  })
+
+  it('does not call a store and marks the written source pending', async () => {
+    const ws = await openWorkspace(createMemoryStore(BASE))
+    const ref = { bundle: 'b', kind: 'html_template', id: 'page', version: '' }
+    const part = await prepareArtifactSave(ws, ref, '<p>new</p>')
+    expect(part.writes.map((w) => [w.path, w.text])).toEqual([['b/flow/page.gohtml', '<p>new</p>']])
+    expect(part.writes[0].ifMatch).toBe(findArtifact(ws, ref)?.source?.etag)
+    expect(part.summary).toBe('Update html_template page')
+    expect(findArtifact(part.workspace, ref)?.source?.etag).toBe('pending')
+    expect(findArtifact(ws, ref)?.source?.etag).not.toBe('pending')
+  })
+
+  it('refuses an unknown artifact', async () => {
+    const ws = await openWorkspace(createMemoryStore(BASE))
+    const e = await failure(prepareArtifactSave(ws, { bundle: 'b', kind: 'workflow', id: 'nope', version: '' }, {}))
+    expect(e.code).toBe('unknown_artifact')
+  })
+})
+
+describe('prepareCreateArtifacts', () => {
+  const workflow = (id: string, path: string) => ({
+    bundle: 'b',
+    id,
+    kind: 'workflow' as const,
+    path,
+    value: { id, name: id, nodes: [], edges: [] },
+  })
+
+  it('writes the new files in input order and one manifest write with every row appended', async () => {
+    const ws = await openWorkspace(createMemoryStore(BASE))
+    const part = await prepareCreateArtifacts(ws, [
+      workflow('one', 'one/workflow.json'),
+      workflow('two', 'two/workflow.json'),
+    ])
+    expect(part.writes.map((w) => w.path)).toEqual(['b/one/workflow.json', 'b/two/workflow.json', 'b/manifest.json'])
+    expect(part.writes.map((w) => w.ifMatch).slice(0, 2)).toEqual([null, null])
+    const manifest = JSON.parse(part.writes[2].text) as { artifacts: { id: string }[] }
+    expect(manifest.artifacts.map((r) => r.id)).toEqual(['flow', 'page', 'one', 'two'])
+    expect(part.summary).toBe('Add 2 artifacts')
+    expect(part.refs.map((r) => r.id)).toEqual(['one', 'two'])
+    expect(findArtifact(part.workspace, part.refs[1])?.source?.etag).toBe('pending')
+  })
+
+  it('refuses an id or a path given twice in the batch, and an existing id', async () => {
+    const ws = await openWorkspace(createMemoryStore(BASE))
+    const dup = await failure(prepareCreateArtifacts(ws, [workflow('one', 'a/w.json'), workflow('one', 'b/w.json')]))
+    expect(dup.code).toBe('duplicate_artifact')
+    expect(dup.message).toContain('one')
+    const same = await failure(prepareCreateArtifacts(ws, [workflow('one', 'a/w.json'), workflow('two', 'a/w.json')]))
+    expect(same.code).toBe('exists')
+    const existing = await failure(prepareCreateArtifacts(ws, [workflow('flow', 'z/w.json')]))
+    expect(existing.code).toBe('duplicate_artifact')
+  })
+
+  it('refuses the bundle manifest as an artifact path with invalid_path', async () => {
+    const ws = await openWorkspace(createMemoryStore(BASE))
+    const e = await failure(prepareCreateArtifacts(ws, [workflow('m', 'manifest.json')]))
+    expect(e.code).toBe('invalid_path')
+    expect(e.path).toBe('b/manifest.json')
+    expect(e.message).toContain('manifest')
+  })
+
+  it('keeps the summary on one line when an id holds a line break', async () => {
+    const ws = await openWorkspace(createMemoryStore(BASE))
+    const part = await prepareCreateArtifacts(ws, [workflow('a\nb', 'x/w.json')])
+    expect(part.summary).toBe('Add workflow a b')
+  })
+
+  it('is a no-op for an empty batch and refuses an unknown bundle', async () => {
+    const ws = await openWorkspace(createMemoryStore(BASE))
+    const part = await prepareCreateArtifacts(ws, [])
+    expect(part.writes).toEqual([])
+    expect(part.workspace).toBe(ws)
+    const e = await failure(prepareCreateArtifacts(ws, [{ ...workflow('x', 'x/w.json'), bundle: 'nope' }]))
+    expect(e.code).toBe('not_found')
   })
 })

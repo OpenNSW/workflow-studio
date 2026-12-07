@@ -1,0 +1,40 @@
+{
+  "id": "fcau-lab-testing-flow",
+  "name": "Laboratory Sample Testing",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "START"
+    },
+    {
+      "id": "lab_test_task",
+      "type": "TASK",
+      "task_template_id": "fcau-lab-testing--wait",
+      "input_mapping": {
+        "reference_number": "submission.reference_number",
+        "userform": "submission",
+        "commodities?": "submission.items",
+        "commodities": "commodities"
+      },
+      "output_mapping": {
+        "items": "commodities"
+      }
+    },
+    {
+      "id": "end",
+      "type": "END"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source_id": "start",
+      "target_id": "lab_test_task"
+    },
+    {
+      "id": "e2",
+      "source_id": "lab_test_task",
+      "target_id": "end"
+    }
+  ]
+}

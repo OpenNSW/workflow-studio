@@ -1,0 +1,27 @@
+{
+  "id": "sltb-record-sample-draw-flow",
+  "name": "Sample Draw at the Warehouse",
+  "nodes": [
+    { "id": "start", "type": "START" },
+    {
+      "id": "officer_record",
+      "type": "TASK",
+      "name": "Record Sample Draw & Assign Sample Number",
+      "task_template_id": "sltb-record-sample-draw--officer",
+      "input_mapping": {
+        "blendsheet_data": "submission.blendsheet_data"
+      },
+      "output_mapping": {
+        "sample_number": "sample_number",
+        "draw_date": "draw.draw_date",
+        "inspector_name?": "draw.inspector_name",
+        "draw_notes?": "draw.draw_notes"
+      }
+    },
+    { "id": "end", "type": "END" }
+  ],
+  "edges": [
+    { "id": "e_start", "source_id": "start", "target_id": "officer_record" },
+    { "id": "e_record_end", "source_id": "officer_record", "target_id": "end" }
+  ]
+}

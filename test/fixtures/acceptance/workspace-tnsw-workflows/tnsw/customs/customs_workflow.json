@@ -1,0 +1,303 @@
+{
+  "id": "customs-workflow",
+  "name": "Customs Declaration & Clearance Process",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "START",
+      "name": "Start"
+    },
+    {
+      "id": "customs_1_cusdec_submission",
+      "type": "TASK",
+      "name": "[Customs 1.0] Submit CusDec",
+      "task_template_id": "customs-cusdec-apply-flow",
+      "lane": "Trader/CHA",
+      "input_mapping": {
+        "_iter.input.company.name?": "exporter_name",
+        "_iter.input.company.data.address?": "exporter_address",
+        "_iter.input.company.data.tin_no?": "exporter_code",
+        "_iter.input.cha.data.tin_no?": "declarant_code"
+      },
+      "output_mapping": {
+        "reviewerform.review_outcome": "customs.cusdec_review_outcome",
+        "reviewerform.cusdec_number": "customs.cusdec_number",
+        "reviewerform.amount_to_pay": "customs.amount_to_pay",
+        "userform": "customs.userform"
+      }
+    },
+    {
+      "id": "customs_1_emit_cusdec",
+      "type": "SIGNALING",
+      "name": "Share the Assessed CusDec",
+      "signaling": {
+        "type": "EMIT",
+        "signal_name": "cusdec_assessed"
+      },
+      "input_mapping": {
+        "customs.userform": "cusdec",
+        "customs.cusdec_number": "cusdec_number"
+      }
+    },
+    {
+      "id": "customs_payment_check",
+      "type": "GATEWAY",
+      "gateway_type": "EXCLUSIVE_SPLIT",
+      "name": "Anything Left to Pay?"
+    },
+    {
+      "id": "customs_2_wait_payment",
+      "type": "TASK",
+      "name": "[Customs 2.0] Wait on Payment",
+      "task_template_id": "customs-wait-payment-flow",
+      "lane": "Trader/CHA",
+      "input_mapping": {
+        "customs.amount_to_pay": "amount_to_pay",
+        "customs.cusdec_number": "cusdec_number",
+        "customs.userform": "userform"
+      },
+      "output_mapping": {
+        "payment_status": "customs.payment_status"
+      }
+    },
+    {
+      "id": "customs_payment_join",
+      "type": "GATEWAY",
+      "gateway_type": "EXCLUSIVE_JOIN",
+      "name": "Paid or Nothing Due"
+    },
+    {
+      "id": "customs_3_wait_warranting",
+      "type": "TASK",
+      "name": "[Customs 3.0] Wait on CusDec Warranting",
+      "task_template_id": "customs-wait-warranting-flow",
+      "lane": "Trader/CHA",
+      "input_mapping": {
+        "customs.cusdec_number": "cusdec_number",
+        "customs.userform": "userform"
+      },
+      "output_mapping": {
+        "warranting_status": "customs.warranting_status"
+      }
+    },
+    {
+      "id": "customs_4a_prepare_cdn_items",
+      "type": "TASK",
+      "name": "[Customs 4.0a] Prepare CDN Items",
+      "task_template_id": "customs-prepare-cdn-items-flow",
+      "lane": "Trader/CHA",
+      "input_mapping": {
+        "customs.cusdec_number?": "cusdec_ref",
+        "customs.userform.traders?": "userform.traders",
+        "_iter.input.cha.data.tin_no?": "declarant_tin"
+      },
+      "output_mapping": {
+        "split_items": "customs.cdn_split_items"
+      }
+    },
+    {
+      "id": "customs_4_create_cdn",
+      "type": "SPLIT_TASK",
+      "name": "[Customs 4.0] Create CDNs",
+      "task_template_id": "customs-cdn-branch-flow",
+      "lane": "Trader/CHA",
+      "split_task": {
+        "mode": "SAME_TEMPLATE",
+        "items_variable": "customs.cdn_split_items",
+        "results_variable": "customs.cdn_results",
+        "failure_mode": "COLLECT_ALL"
+      }
+    },
+    {
+      "id": "customs_4b_collect_cdn_results",
+      "type": "TASK",
+      "name": "[Customs 4.0b] Collect CDN Results",
+      "task_template_id": "customs-collect-cdn-results-flow",
+      "lane": "Trader/CHA",
+      "input_mapping": {
+        "customs.cdn_results": "cdn_results"
+      },
+      "output_mapping": {
+        "cdn_userform": "customs.cdn_userform",
+        "cdn_number?": "customs.cdn_number",
+        "cdn_numbers": "customs.cdn_numbers",
+        "containers": "customs.containers"
+      }
+    },
+    {
+      "id": "customs_post_cdn_fork",
+      "type": "GATEWAY",
+      "gateway_type": "PARALLEL_SPLIT",
+      "name": "Boat Note and Export Release in Parallel"
+    },
+    {
+      "id": "customs_4c_check_cdns",
+      "type": "TASK",
+      "name": "[Customs 4.0c] Check Every Container Has a CDN",
+      "task_template_id": "customs-check-cdns-flow",
+      "lane": "Trader/CHA",
+      "input_mapping": {
+        "customs.cusdec_number?": "cusdec_ref",
+        "customs.userform.traders?": "userform.traders"
+      }
+    },
+    {
+      "id": "customs_6a_prefill_boat_note",
+      "type": "TASK",
+      "name": "[Customs 6.0a] Prefill Boat Note",
+      "task_template_id": "customs-prefill-boat-note-flow",
+      "lane": "Trader/CHA",
+      "input_mapping": {
+        "customs.cusdec_number?": "cusdec_ref",
+        "customs.userform.traders?": "userform.traders",
+        "customs.containers": "containers"
+      },
+      "output_mapping": {
+        "boat_note_prefill.userform": "customs.boat_note_prefill"
+      }
+    },
+    {
+      "id": "customs_6_create_boat_note",
+      "type": "TASK",
+      "name": "[Customs 6.0] Create Boat Note",
+      "task_template_id": "customs-create-boat-note-flow",
+      "lane": "Trader/CHA",
+      "input_mapping": {
+        "customs.boat_note_prefill": "userform",
+        "customs.boat_note_prefill.containers": "containers",
+        "customs.cusdec_number?": "cusdec_number",
+        "_iter.input.cha?": "cha",
+        "_iter.input.cha.name?": "declarant_name",
+        "_iter.input.company.data.tin_no?": "exporter_code"
+      },
+      "output_mapping": {
+        "userform": "customs.boat_note_userform",
+        "boat_note_document_key": "customs.boat_note_document_key",
+        "boat_note_approval.approval_status": "customs.boat_note_approval_status",
+        "boat_note_approval.approved_boat_note_file": "customs.approved_boat_note_file"
+      }
+    },
+    {
+      "id": "customs_8_wait_export_release",
+      "type": "TASK",
+      "name": "[Customs 8.0] Wait on Export Release",
+      "task_template_id": "customs-wait-export-release-flow",
+      "lane": "Trader/CHA",
+      "input_mapping": {
+        "customs.cusdec_number": "cusdec_number",
+        "customs.userform": "userform"
+      },
+      "output_mapping": {
+        "release_status": "customs.export_release_status"
+      }
+    },
+    {
+      "id": "customs_post_cdn_join",
+      "type": "GATEWAY",
+      "gateway_type": "PARALLEL_JOIN",
+      "name": "Boat Note Approved and Export Released",
+      "parallel_join": {
+        "gateway_node_id": "customs_post_cdn_fork"
+      }
+    },
+    {
+      "id": "end",
+      "type": "END",
+      "name": "End"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_start_to_1",
+      "source_id": "start",
+      "target_id": "customs_1_cusdec_submission"
+    },
+    {
+      "id": "e_1_to_emit",
+      "source_id": "customs_1_cusdec_submission",
+      "target_id": "customs_1_emit_cusdec"
+    },
+    {
+      "id": "e_emit_to_payment_check",
+      "source_id": "customs_1_emit_cusdec",
+      "target_id": "customs_payment_check"
+    },
+    {
+      "id": "e_payment_due",
+      "source_id": "customs_payment_check",
+      "target_id": "customs_2_wait_payment",
+      "condition": "customs.amount_to_pay > 0"
+    },
+    {
+      "id": "e_nothing_due",
+      "source_id": "customs_payment_check",
+      "target_id": "customs_payment_join",
+      "condition": "customs.amount_to_pay <= 0"
+    },
+    {
+      "id": "e_2_to_join",
+      "source_id": "customs_2_wait_payment",
+      "target_id": "customs_payment_join"
+    },
+    {
+      "id": "e_join_to_3",
+      "source_id": "customs_payment_join",
+      "target_id": "customs_3_wait_warranting"
+    },
+    {
+      "id": "e_3_to_4a",
+      "source_id": "customs_3_wait_warranting",
+      "target_id": "customs_4a_prepare_cdn_items"
+    },
+    {
+      "id": "e_4a_to_4",
+      "source_id": "customs_4a_prepare_cdn_items",
+      "target_id": "customs_4_create_cdn"
+    },
+    {
+      "id": "e_4_to_4b",
+      "source_id": "customs_4_create_cdn",
+      "target_id": "customs_4b_collect_cdn_results"
+    },
+    {
+      "id": "e_4b_to_fork",
+      "source_id": "customs_4b_collect_cdn_results",
+      "target_id": "customs_post_cdn_fork"
+    },
+    {
+      "id": "e_fork_to_6",
+      "source_id": "customs_post_cdn_fork",
+      "target_id": "customs_4c_check_cdns"
+    },
+    {
+      "id": "e_checked_cdns",
+      "source_id": "customs_4c_check_cdns",
+      "target_id": "customs_6a_prefill_boat_note"
+    },
+    {
+      "id": "e_prefill_boat_note",
+      "source_id": "customs_6a_prefill_boat_note",
+      "target_id": "customs_6_create_boat_note"
+    },
+    {
+      "id": "e_fork_to_8",
+      "source_id": "customs_post_cdn_fork",
+      "target_id": "customs_8_wait_export_release"
+    },
+    {
+      "id": "e_6_to_join",
+      "source_id": "customs_6_create_boat_note",
+      "target_id": "customs_post_cdn_join"
+    },
+    {
+      "id": "e_8_to_join",
+      "source_id": "customs_8_wait_export_release",
+      "target_id": "customs_post_cdn_join"
+    },
+    {
+      "id": "e_join_to_end",
+      "source_id": "customs_post_cdn_join",
+      "target_id": "end"
+    }
+  ]
+}

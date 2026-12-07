@@ -1,0 +1,58 @@
+{
+  "schema": "workflow-studio/plugin@1.0",
+  "taskType": "VALUE_WRITER",
+  "title": "Value writer",
+  "description": "Writes values the workflow already has into fields of a copy of its inputs. Pointers start with \"/\" from the root of the inputs, or with \"0/\" from the current element inside \"each\".",
+  "source": "core/platform/tasktypes/valuewriter.go",
+  "mode": "sync",
+  "states": [],
+  "outputNamespace": "required",
+  "properties": {
+    "type": "object",
+    "required": ["writes"],
+    "properties": {
+      "writes": {
+        "type": "array",
+        "minItems": 1,
+        "description": "The values to write, in any order; every value is read before any is written.",
+        "items": {
+          "type": "object",
+          "required": ["path"],
+          "properties": {
+            "each": {
+              "type": "string",
+              "description": "A pointer to an array of objects; the path is then relative to each element."
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The field to write."
+            },
+            "from": {
+              "type": "string",
+              "description": "A pointer to the value to copy. Use this or template, not both."
+            },
+            "template": {
+              "type": "string",
+              "description": "Text with {name} placeholders filled from params."
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Placeholder name to pointer."
+            }
+          }
+        }
+      }
+    }
+  },
+  "inputs": [],
+  "outputs": [
+    {
+      "name": "",
+      "description": "A copy of the inputs with the values written."
+    }
+  ]
+}

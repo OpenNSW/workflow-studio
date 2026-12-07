@@ -259,7 +259,7 @@ From `core/workflow/workflow.go` unless noted.
 | `GATEWAY EXCLUSIVE_JOIN`                   | exactly 1                                                  | Pass-through merge. Not required: loops in real files target TASK nodes directly.                                                                                                   |
 | `GATEWAY PARALLEL_SPLIT` / `PARALLEL_JOIN` | split ≥1; join ≤1                                          | §2.5. Not allowed in a task-level workflow (§3.3).                                                                                                                                  |
 | `GATEWAY BATCH_SPLIT` / `BATCH_JOIN`       | split ≥1; join exactly 1                                   | §2.5.                                                                                                                                                                               |
-| `SPLIT_TASK`                               | 1                                                          | §2.6.                                                                                                                                                                               |
+| `SPLIT_TASK`                               | 0 or 1, only the first is followed                         | §2.6. With none the node stops after its branches.                                                                                                                                  |
 | `TIMER`                                    | exactly 1                                                  | §2.7.                                                                                                                                                                               |
 | `SIGNALING`                                | exactly 1                                                  | §2.8.                                                                                                                                                                               |
 
@@ -341,13 +341,13 @@ PARALLEL_SPLIT specifics (`core/workflow/parallel_gateway.go`, `dsl.go` `Paralle
 
 (`artifacts/tnsw/trade/trade_workflow.json`)
 
-| Field              | Type                                     | Required                 | Notes                                                                                                                                       |
-| ------------------ | ---------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mode`             | `SAME_TEMPLATE` \| `DIFFERENT_TEMPLATES` | yes                      | `SAME_TEMPLATE` is marked Deprecated in favour of BATCH_SPLIT, but still used (`tnsw/sltb/sltb_workflow.json` node `customs_4_create_cdn`). |
-| `items_variable`   | dot path                                 | yes                      | List of `{template_id, branch_id, payload}` (`SplitTaskItem`).                                                                              |
-| `results_variable` | dot path                                 | no                       | Receives the list of each branch's final variables (or `{error, branch_id}`).                                                               |
-| `failure_mode`     | `FAIL_FAST` \| `COLLECT_ALL`             | yes (no default in code) |                                                                                                                                             |
-| `iteration_key`    | string                                   | no                       | Default `_iter`.                                                                                                                            |
+| Field              | Type                                     | Required                                                                     | Notes                                                                                                                                       |
+| ------------------ | ---------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mode`             | `SAME_TEMPLATE` \| `DIFFERENT_TEMPLATES` | not checked; an unknown value runs as `SAME_TEMPLATE` (the studio warns)     | `SAME_TEMPLATE` is marked Deprecated in favour of BATCH_SPLIT, but still used (`tnsw/sltb/sltb_workflow.json` node `customs_4_create_cdn`). |
+| `items_variable`   | dot path                                 | yes                                                                          | List of `{template_id, branch_id, payload}` (`SplitTaskItem`).                                                                              |
+| `results_variable` | dot path                                 | no                                                                           | Receives the list of each branch's final variables (or `{error, branch_id}`).                                                               |
+| `failure_mode`     | `FAIL_FAST` \| `COLLECT_ALL`             | not checked; an unknown or empty value handles no failure (the studio warns) |                                                                                                                                             |
+| `iteration_key`    | string                                   | no                                                                           | Default `_iter`.                                                                                                                            |
 
 - `DIFFERENT_TEMPLATES`: each item's `template_id` is a **workflow id**, fetched through the
   host's definition handler (`host/internal/bootstrap/workflow_definitions.go`). In TNSW the
@@ -530,6 +530,10 @@ A plugin may set any string; custom host plugins may add states (e.g. via the SO
 
 ### 3.3 Constraints on task-level workflows
 
+A workflow runs at task level only when a task template's `workflow_id` names it: TNSW starts a
+workflow on the task queue only through `StartTask`, and every other workflow's `TASK` nodes reach
+`StartTask` as macro nodes (`host/internal/bootstrap/app.go`).
+
 - **No `PARALLEL_SPLIT`**: `StartTask` rejects the task (permanent `InvalidConfig`)
   (`core/taskflow/orchestrator/manager.go`; `core/taskflow/README.md`, "no parallel paths").
 - `BATCH_SPLIT`, `SPLIT_TASK`, `SIGNALING` inside a task workflow: not rejected by code, but
@@ -583,6 +587,11 @@ Runtime only, nothing to author, but it explains `output_namespace` and drafts
 | `claimable`        | boolean  | no                             | Must be a JSON boolean; agency templates set `true`, tnsw omit it (`artifacts/CLAUDE.md`; CI `check_agency_authz.py`).                                                                                                                                                                                                                                                                                                                                                  |
 | `read.roles`       | string[] | no to core; **required by CI** | Ordered precedence. No empty or null entry (parse fails). tnsw: `["trader","cha"]` or `["cha","trader"]`; agency: `["officer"]`. Must include every role any step's `authz` names (`check_agency_authz.py`). Names are catalog role names: the `catalog:` section of `host/configs/config.example.yaml` (TNSW) and of `host/configs/agency/<agency>/config.yaml` (`artifacts/CLAUDE.md` still names separate `catalog*.json` files, which no longer exist in the host). |
 
+A task template that breaks one of these parse rules (an empty or null role, a `claimable` that
+isn't a boolean or null) still opens in the studio: it loads with its model and a `problems` list,
+which the task panel and the editor show. The studio won't write the file until each problem is
+fixed.
+
 Host startup check for agency client flows: the workflow listed in `flows.clients` must have
 exactly one TASK node, whose task template has non-empty `read.roles` all in the catalog
 (`host/internal/caseflow/config.go` `CheckWorkflows`, `Owner`).
@@ -620,6 +629,10 @@ exactly one TASK node, whose task template has non-empty `read.roles` all in the
 | `output_namespace`  | string                      | for any step that takes a submission or writes output      | Top-level key in task data. Required with `draft`, and by `HTML_DOCUMENT_GENERATOR`.                                                                                                                                                                       |
 | `extensions`        | `{id, phase, properties}`[] | no to core; `authz` required by host for completable steps | `phase`: `PRE_RESUME` \| `POST_RESUME`. An extension id the host does not register fails every PRE_RESUME submission (`runExtensions`).                                                                                                                    |
 | `draft`             | `{command: string}`         | no                                                         | Enables `SaveDraft`; needs non-empty `command` and `output_namespace` (parse fails otherwise). Convention `{"command": "save_as_draft"}` with a render handle `"element": "draft_action"` (`artifacts/CLAUDE.md`, "Drafts never go through the workflow"). |
+
+A step template that breaks a parse rule (`draft` without a non-empty `command` or
+`output_namespace`, an `extensions` entry whose `id` or `phase` isn't a string) opens with
+`problems` in the same way, and is written only once they are fixed.
 
 `step_template` vs `subtask_template`: the kind string on disk is `subtask_template` (TODO to
 rename in `steptemplate.go`). Write `subtask_template`.
@@ -701,9 +714,17 @@ start) is stale.
 | `.visibleWhen.requireDataKey` | string                         | Top-level key must exist and be non-null. Not a dotted path.                                                                                                                                                      |
 | `.visibleWhen.requireClaim`   | string                         | Exact claim; TNSW produces only `role:<catalog role>` (`host/internal/tasks/readauthz/readauthz.go` `ClaimPrefix`); an unknown claim fails the render (500).                                                      |
 | `.handles[]`                  | `{command, label, element?}`   | Buttons. `element` observed: `primary_action` (128), `secondary_action` (7), `draft_action` (13). No handles → read-only form.                                                                                    |
-| `layouts.<name>`              | string[]                       | Permutation of **all** section keys; order only.                                                                                                                                                                  |
+| `layouts.<name>`              | string[]                       | Order only: unknown names are ignored and sections it leaves out follow, sorted by key (`orderSlots`). A layout that isn't a permutation of all section keys works, and the studio warns.                         |
 | `states.<STATE>.actions[]`    | `{command}`                    | Commands legal in that state; a handle shows only if its command is listed.                                                                                                                                       |
 | `states.<STATE>.order`        | `{"$ref": "#/layouts/<name>"}` | Must name a defined layout or render fails.                                                                                                                                                                       |
+
+**What a state shows, and in what order** (`core/taskflow/renderer/zoneview/renderer.go`
+`orderSlots`): the sections visible in the state (no `visibleWhen`, or empty `states`, or the state
+matches case-insensitively), the keys of `states.<STATE>.order` first in that order (unknown and
+repeated keys skipped), then every other visible key sorted by byte order. File order never
+matters. A handle shows only when its command is in `states.<STATE>.actions`; the `states` key is
+looked up exactly, not case-insensitively. A `$ref` that isn't `#/layouts/<name>` of a defined list
+fails the render of that state.
 
 Coupling rules the editor should check:
 
@@ -866,46 +887,11 @@ whatever the interpreter reads from inputs; none has a descriptor:
 Studio must treat an unknown `task_type` as "opaque plugin": raw JSON editor for
 `plugin_properties`, warn that the target host must register it.
 
-### 6.4 Proposed plugin descriptor (does not exist yet)
+### 6.4 Plugin descriptors
 
-To give typed property panels and mapping hints, Studio needs one descriptor per task type,
-e.g. a `plugins/<TASK_TYPE>.json` in the workspace or shipped with Studio:
-
-```json
-{
-  "taskType": "EXTERNAL_REVIEW",
-  "title": "External review",
-  "source": "core/platform/tasktypes/external_review.go",
-  "mode": "suspends", // "sync" | "suspends"
-  "states": ["QUEUED_EXTERNALLY"], // states the step can put the task in
-  "pluginPropertiesSchema": {
-    // JSON Schema (draft-07) for plugin_properties
-    "type": "object",
-    "required": ["service_id"],
-    "properties": {
-      "service_id": { "type": "string", "x-ref": "bundle" },
-      "path": { "type": "string", "default": "/api/v1/internal/cases/{caseId}/flows" },
-      "service_workflow_id": { "type": "string", "x-ref": { "kind": "workflow", "bundle": "${service_id}" } },
-      "reply_command": { "type": "string" }
-    }
-  },
-  "outputNamespace": "required", // "required" | "optional" | "unused"
-  "reservedInputs": {
-    "submission": "object, sent as input",
-    "replyToken": "string, reply mode",
-    "payload": "object, reply body"
-  },
-  "result": { "kind": "submission", "includes": ["__command", "callbackToken"] },
-  "namespaceShape": null, // JSON Schema of data[output_namespace], for sync plugins
-  "commands": "from the other side", // where authz commands come from
-  "extensions": { "authz": "required", "payload_schema": "forbidden" }
-}
-```
-
-`x-ref` marks a field that references another artifact (kind, optional bundle), so the editor
-can offer pickers and link navigation. Core descriptors could be written by hand from §6.2;
-host plugins need their authors to add them (best: a `Describe()` method or a descriptor file
-beside each registration). See Q3.
+The studio describes each plugin by a descriptor file: built-ins for the generic task types in
+§6.2, and `plugins/<TASK_TYPE>.json` in a workspace for host types. The format, the schema
+subset, versioning and how to write one are in `docs/plugins.md`.
 
 ---
 
@@ -966,6 +952,9 @@ Submission: `authz` declared (host), `payload_schema` against the form, unknown 
 | `.claude/skills/nsw-trade-flows/scripts/validate_artifacts.py` (not CI; agent helper) | Paths exist; every file is listed; no duplicate rows; node/gateway vocabulary; TASK `task_template_id` resolves to a task_template or subtask_template; edges reference nodes; EXTERNAL_REVIEW `service_id`/`service_workflow_id` resolve; draft wiring.                               |
 
 ### 7.4 Recommended Studio validator (union of the above)
+
+The rules the studio applies, each with the core or host function it mirrors, are in
+`src/domain/validation/rules.ts`.
 
 1. Manifest: unique `(id,kind,version)`; every path exists; every file listed; ids resolve by kind.
 2. Workflow: one START; END reachable; every edge endpoint exists; known `type`/`gateway_type`;
@@ -1202,29 +1191,31 @@ A TNSW-only minimal task, for comparison: `artifacts/tnsw/trade/1-cha_selection/
 
 ## 9. Open questions
 
-- **Q1. Workflow level is implicit. Decided: infer it, and let the user pin it.** A `workflow` file
-  does not say whether it is macro or task level, so Studio reads it from the references and from
-  a pin in its layout file (Q2). The first signal that applies wins:
+- **Q1. Workflow level is implicit. Decided: the host's rule, and let the user pin it.** A `workflow`
+  file does not say whether it is macro or task level, so Studio reads it from the references and
+  from a pin in its layout file (Q2). The first rule that applies wins:
   1. a `level` in the workflow's layout file (`macro` or `task`);
   2. a task template's `workflow_id` naming it (task level);
-  3. its `TASK` nodes: all of them start task templates (macro) or all start subtask templates
-     (task). Signals 2 and 3 that disagree give `conflict`.
+  3. otherwise macro.
 
-  Studio doesn't follow `SPLIT_TASK` items, `flows.*` config or `EXTERNAL_REVIEW.service_workflow_id`
-  (the last two live outside the artifacts), so a workflow reached only that way is `unknown`
-  until pinned. The level is never written into the artifact.
+  Every loaded workflow therefore has a level. A workflow that is not named by a task template but
+  whose `TASK` nodes start step templates is macro, and its `TASK` nodes are reported until it is
+  pinned as task level or linked from a task template. The level is never written into the artifact.
 
 - **Q2. Where to keep editor metadata. Decided: a layout file beside the workflow.** The layout of
   `<bundle>/<dir>/workflow.json` is `<bundle>/<dir>/.layout/workflow.layout`. It isn't in the
   manifest and TNSW doesn't read it, so the released artifacts don't change. It is JSON, written
   with two-space indentation and a trailing newline, with this content: `schema`
   (`"workflow-studio/layout@1"`), an optional `level` (`macro` or `task`), `nodes` (one
-  `{ "id", "x", "y" }` per positioned node, sorted by `id`, whole numbers), and any member Studio
-  doesn't know, which it keeps. A node that no longer exists in the workflow is dropped when the
-  layout is saved, and a layout that would not change is not written.
-- **Q3. Plugin descriptors.** None exist (§6.4). Who writes them, where they live (core, host,
-  or Studio), and how host-specific types (`CUSTOMS_*`, `SLPA_*`, builders) get theirs is undecided.
-  Without them, `plugin_properties` of 24 host types can only be edited as raw JSON.
+  `{ "id", "x", "y" }` per positioned node, sorted by `id`; `x` and `y` are the node's centre in canvas pixels, whole numbers), `regions`
+  (one `{ "split", "name" }` per region, sorted by `split`, the id of the region's split gateway; `name` is optional, an entry's members Studio doesn't know are kept when the split is renamed or its name is reset to the default, and a split has one entry), and any member Studio
+  doesn't know, which it keeps. Members after `nodes` are written sorted by name, `regions` among them, so an older Studio that
+  keeps `regions` as an unknown member writes the same bytes. A `regions` that isn't a list is kept as it is and region names are
+  read-only. Which regions a viewer has collapsed is not stored here: it is browser state. A node that no longer exists in the
+  workflow is dropped when the layout is saved, and a layout that would not change is not written.
+- **Q3. Plugin descriptors. Answered.** The studio ships descriptors for core's generic task
+  types and reads a workspace's own from `plugins/<TASK_TYPE>.json`; see `docs/plugins.md`. Host
+  types (`CUSTOMS_*`, `SLPA_*`, builders) stay opaque until a workspace adds theirs.
 - **Q4. Splits inside task-level workflows.** Only `PARALLEL_SPLIT` is rejected by code.
   Whether `BATCH_SPLIT`, `SPLIT_TASK`, `SIGNALING` or `TIMER` in a task workflow work is not
   documented; none is used. Studio should forbid splits there until confirmed; `TIMER` likely
@@ -1253,7 +1244,7 @@ A TNSW-only minimal task, for comparison: `artifacts/tnsw/trade/1-cha_selection/
   node's required inputs. `schemas/workflow-context.schema.json` covers only `company`/`cha`.
 - **Q12. `failure_mode` default.** `SplitTaskConfig.FailureMode` has no default in code; an
   empty value behaves as neither `FAIL_FAST` nor `COLLECT_ALL` (branch failures are recorded but
-  the node does not park). Treat as required.
+  the node does not park). Core accepts it, so the studio warns and does not refuse the save.
 - **Q13. Stale core docs.** `core/taskflow/docs/template-reference.md` still points to the old
   `go-temporal-workflow` repo, mentions inclusive gateways, and describes render-config
   snapshotting that the code no longer does; `core/taskflow/README.md` lists a `taskflow/types`

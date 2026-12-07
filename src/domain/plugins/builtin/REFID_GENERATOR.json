@@ -1,0 +1,64 @@
+{
+  "schema": "workflow-studio/plugin@1.0",
+  "taskType": "REFID_GENERATOR",
+  "title": "Reference ID generator",
+  "description": "Issues reference numbers and writes them into fields of a copy of its inputs. The formats come from the host's refid configuration.",
+  "source": "core/platform/tasktypes/refid.go",
+  "mode": "sync",
+  "states": [],
+  "outputNamespace": "required",
+  "properties": {
+    "type": "object",
+    "required": ["ids"],
+    "properties": {
+      "ids": {
+        "type": "array",
+        "minItems": 1,
+        "description": "The IDs to issue.",
+        "items": {
+          "type": "object",
+          "required": ["path", "issuer", "id_type"],
+          "properties": {
+            "each": {
+              "type": "string",
+              "description": "A pointer to an array of objects; the path is then relative to each element."
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The field to write the ID into."
+            },
+            "issuer": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The issuer whose format is used."
+            },
+            "id_type": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The ID type within the issuer."
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Format parameter name to pointer."
+            },
+            "overwrite": {
+              "type": "boolean",
+              "description": "Replace a value the field already holds."
+            }
+          }
+        }
+      }
+    }
+  },
+  "inputs": [],
+  "outputs": [
+    {
+      "name": "",
+      "description": "A copy of the inputs with the IDs written."
+    }
+  ]
+}

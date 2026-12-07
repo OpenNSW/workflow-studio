@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { idMismatchWarning } from '@/domain/checkBeforeSave'
+import { checkBeforeSave, idMismatchWarning } from '@/domain/checkBeforeSave'
 
 describe('idMismatchWarning', () => {
   it('is null when the ids match', () => {
@@ -27,5 +27,20 @@ describe('idMismatchWarning', () => {
     expect(idMismatchWarning('future_kind', 'row', { id: 'x' })).toBeNull()
     expect(idMismatchWarning('workflow', 'row', [])).toBeNull()
     expect(idMismatchWarning('workflow', 'row', null)).toBeNull()
+  })
+})
+
+describe('checkBeforeSave', () => {
+  it('accepts a clean file and refuses a parse error', () => {
+    expect(checkBeforeSave('task_template', 'b/t.json', '{"id": "t", "read": {"roles": ["a"]}}')).toBeNull()
+    expect(checkBeforeSave('task_template', 'b/t.json', '{')).toMatchObject({ code: 'invalid_json' })
+  })
+
+  it('refuses the first core parse refusal, naming the path and pointer', () => {
+    const refused = checkBeforeSave('task_template', 'b/t.json', '{"id": "t", "read": {"roles": ["a", "", ""]}}')
+    expect(refused).toEqual({ code: 'invalid_artifact', message: 'b/t.json: /read/roles/1 must be a non-empty string' })
+    expect(
+      checkBeforeSave('subtask_template', 'b/s.json', '{"id": "s", "draft": {"command": "c"}}')?.message,
+    ).toContain('/output_namespace')
   })
 })

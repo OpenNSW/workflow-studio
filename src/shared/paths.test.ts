@@ -5,8 +5,12 @@ import {
   checkReadablePath,
   checkWritablePath,
   isArtifactFileName,
+  isDescriptorPath,
+  isListedWorkflow,
   layoutPathFor,
   workflowPathForLayout,
+  overlappingPaths,
+  workspaceLevelFile,
 } from './paths'
 
 describe('checkPathShape', () => {
@@ -104,5 +108,95 @@ describe('checkReadablePath', () => {
     expect(checkReadablePath('npqs/a.json').ok).toBe(true)
     expect(checkReadablePath('npqs/.prettierrc').ok).toBe(false)
     expect(checkReadablePath('.prettierrc.json').ok).toBe(false)
+  })
+})
+
+describe('overlappingPaths', () => {
+  it('is null for distinct paths, including a shared prefix that is not a directory', () => {
+    expect(overlappingPaths([])).toBeNull()
+    expect(overlappingPaths(['b/a.json', 'b/b.json', 'b/a.json.bak'])).toBeNull()
+    expect(overlappingPaths(['b/a', 'b/ab/c.json'])).toBeNull()
+  })
+
+  it('reports a repeated path', () => {
+    expect(overlappingPaths(['b/a.json', 'b/b.json', 'b/a.json'])).toEqual(['b/a.json', 'b/a.json'])
+  })
+
+  it('reports a path with another beneath it, in either order', () => {
+    expect(overlappingPaths(['b/a.json', 'b/a.json/c.json'])).toEqual(['b/a.json', 'b/a.json/c.json'])
+    expect(overlappingPaths(['b/a.json/c.json', 'b/a.json'])).toEqual(['b/a.json/c.json', 'b/a.json'])
+  })
+})
+
+describe('isDescriptorPath', () => {
+  it('accepts plugins/<name>.json', () => {
+    expect(isDescriptorPath('plugins/MY_CALL.json')).toBe(true)
+  })
+
+  it.each([
+    'plugins/.json',
+    'plugins/.hidden.json',
+    'plugins/a.txt',
+    'plugins/sub/a.json',
+    'plugins',
+    'b/plugins/a.json',
+    'Plugins/a.json',
+  ])('refuses %s', (path) => {
+    expect(isDescriptorPath(path)).toBe(false)
+  })
+})
+
+describe('workspaceLevelFile', () => {
+  it('names .prettierrc and descriptors with their size limits', () => {
+    expect(workspaceLevelFile('.prettierrc')).toMatchObject({ label: '.prettierrc', maxBytes: 64 * 1024 })
+    expect(workspaceLevelFile('plugins/A.json')).toMatchObject({ maxBytes: 256 * 1024 })
+  })
+
+  it('is undefined for anything else', () => {
+    expect(workspaceLevelFile('b/a.json')).toBeUndefined()
+    expect(workspaceLevelFile('npqs/.prettierrc')).toBeUndefined()
+    expect(workspaceLevelFile('plugins/a.txt')).toBeUndefined()
+  })
+})
+
+describe('plugins/ paths', () => {
+  it('are readable when they are descriptor paths', () => {
+    expect(checkReadablePath('plugins/A.json')).toEqual({ ok: true, segments: ['plugins', 'A.json'] })
+  })
+
+  it('are never writable, whatever their name', () => {
+    for (const path of ['plugins/A.json', 'plugins/manifest.json', 'plugins/sub/x.json']) {
+      expect(checkWritablePath(path), path).toMatchObject({ ok: false, code: 'path_not_allowed' })
+    }
+  })
+
+  it('are not readable unless they are descriptor paths', () => {
+    expect(checkReadablePath('plugins/sub/x.json')).toMatchObject({ ok: false, code: 'path_not_allowed' })
+  })
+
+  it('keep the shape rules on a read', () => {
+    expect(checkReadablePath('plugins/../a.json')).toMatchObject({ ok: false, code: 'outside_workspace' })
+  })
+})
+
+describe('isListedWorkflow', () => {
+  const rows = (...r: unknown[]) => JSON.stringify({ artifacts: r })
+  const row = { id: 'w', kind: 'workflow', path: 'f/w.json' }
+
+  it('lists a workflow row whose path joins to the workflow path', () => {
+    expect(isListedWorkflow(rows(row), 'b/f/w.json')).toBe(true)
+  })
+
+  it('lists nothing for a missing, unparsable or arrayless manifest', () => {
+    expect(isListedWorkflow(null, 'b/f/w.json')).toBe(false)
+    expect(isListedWorkflow('{', 'b/f/w.json')).toBe(false)
+    expect(isListedWorkflow('{"artifacts":{}}', 'b/f/w.json')).toBe(false)
+    expect(isListedWorkflow('null', 'b/f/w.json')).toBe(false)
+  })
+
+  it('needs the workflow kind and the same bundle path', () => {
+    expect(isListedWorkflow(rows({ ...row, kind: 'task_template' }), 'b/f/w.json')).toBe(false)
+    expect(isListedWorkflow(rows(row), 'b/g/w.json')).toBe(false)
+    expect(isListedWorkflow(rows(null, 4, { kind: 'workflow', path: 3 }, row), 'b/f/w.json')).toBe(true)
   })
 })

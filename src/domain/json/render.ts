@@ -173,7 +173,7 @@ export function alignItems(old: readonly JsonValue[], next: readonly JsonValue[]
 }
 
 /** True when `hint` was read from a value of the same JSON kind (object, array or scalar) as `value`. */
-function fits(value: JsonValue, hint: SourceHint | undefined): boolean {
+function fits(value: JsonValue, hint: SourceHint | null | undefined): boolean {
   if (!hint) return false
   if (Array.isArray(value)) return hint.type === 'array'
   if (isObject(value)) return hint.type === 'object'
@@ -197,6 +197,35 @@ function neighbourHints(match: readonly number[], items: readonly { hint: Source
     if (match[k] >= 0) after = items[match[k]].hint
   }
   return out
+}
+
+type ObjectMembers = Extract<SourceHint, { type: 'object' }>['members']
+
+/**
+ * The hint to copy the layout of a new object or array member from: that of the nearest member before `key` in the
+ * value's key order, else after, whose hint fits `value`; null when there is none. A hint that doesn't fit its own
+ * member's new value (the member changed kind) is not a sibling to copy.
+ */
+function siblingHint(
+  members: ObjectMembers,
+  keys: readonly string[],
+  at: number,
+  value: { [k: string]: JsonValue },
+): SourceHint | null {
+  const wanted = value[keys[at]]
+  const near = (key: string): SourceHint | null => {
+    const hint = members.get(key)?.hint ?? null
+    return hint !== null && fits(wanted, hint) && fits(value[key], hint) ? hint : null
+  }
+  for (let j = at - 1; j >= 0; j--) {
+    const found = near(keys[j])
+    if (found !== null) return found
+  }
+  for (let j = at + 1; j < keys.length; j++) {
+    const found = near(keys[j])
+    if (found !== null) return found
+  }
+  return null
 }
 
 /**
@@ -231,8 +260,16 @@ function renderObject(value: { [k: string]: JsonValue }, hint: SourceHint | null
   const broken = objectHint?.broken ?? template?.broken ?? false
   const parts = keys.map((key, i) => {
     const member = objectHint?.members.get(key)
-    const memberLayout = template?.members.get(key)?.hint ?? null
-    const text = `${member ? member.keyRaw : JSON.stringify(key)}: ${renderValue(value[key], member?.hint ?? null, memberLayout)}`
+    const memberHint = member?.hint ?? null
+    let memberLayout: SourceHint | null = null
+    if (objectHint !== null) {
+      // A member that is new, or changed kind, copies the layout of its nearest sibling of its kind.
+      if (!fits(value[key], memberHint)) memberLayout = siblingHint(objectHint.members, keys, i, value)
+    } else if (template !== null) {
+      // Under a copied layout, members take the copied object's members of the same name.
+      memberLayout = template.members.get(key)?.hint ?? null
+    }
+    const text = `${member ? member.keyRaw : JSON.stringify(key)}: ${renderValue(value[key], memberHint, memberLayout)}`
     if (i === keys.length - 1) return text
     return text + (member?.blankAfter ? ',\n\n' : broken ? ',\n' : ', ')
   })
@@ -249,8 +286,10 @@ function renderValue(value: JsonValue, hint: SourceHint | null, layout: SourceHi
 /**
  * Text that Prettier reads as the source with the same change made by hand. Unchanged scalars and keys keep their source
  * spelling, objects keep their broken or inline layout, and a blank line after an unchanged member or item is kept. Anything
- * new is compact JSON, except that an array item with no source of its own kind copies the broken-or-inline layout of
- * its nearest existing neighbour, all the way down: object members by key, array items by index, then the last item.
+ * new is compact JSON, except that it copies the broken-or-inline layout of an existing value, all the way down (object
+ * members by key, array items by index, then the last item):
+ * - an array item with no source of its own kind copies its nearest existing neighbour;
+ * - a new object or array member of an existing object copies its nearest sibling of the same kind.
  * A null hint renders a value that has no source.
  */
 export function renderJson(value: JsonValue, hint: SourceHint | null): string {

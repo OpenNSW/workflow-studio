@@ -79,6 +79,8 @@ export interface LoadError {
     | 'duplicate_row'
     | 'format_config_invalid'
   message: string
+  /** For a JSON parse error: what the parser reported (its error code, or the reason for `duplicate_key`), without the file and position. */
+  parser?: string
   line?: number
   column?: number
 }
@@ -93,6 +95,14 @@ export interface ArtifactWarning {
   pointer?: string
 }
 
+/** A rule of core's parse step that the file breaks. The file loads, and the studio won't write it until it is fixed. */
+export interface ArtifactProblem {
+  code: 'core_parse_refusal'
+  message: string
+  /** JSON pointer to the value the problem concerns. */
+  pointer: string
+}
+
 export interface Artifact {
   ref: ArtifactRef
   /** Workspace-relative, e.g. `npqs/npqs_visual_sample_draw/workflow.json`. */
@@ -104,5 +114,7 @@ export interface Artifact {
   loadError: LoadError | null
   /** Problems that don't stop the file loading, e.g. an `id` that differs from the manifest row's. */
   warnings: ArtifactWarning[]
+  /** Core parse refusals of a template that loaded; always empty when `model` is null. */
+  problems: ArtifactProblem[]
   source: { text: string; etag: string } | null
 }

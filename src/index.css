@@ -1,1 +1,35 @@
+/* Declared before Tailwind's layers so it is the lowest: the form preview's renderer styles load into it later. */
+@layer vendor-jsonforms;
 @import 'tailwindcss';
+
+/* A selected node or edge label: a solid ring and a soft halo, apart from the keyboard focus ring. */
+.studio-selected {
+  outline: 2px solid var(--accent-9);
+  box-shadow: 0 0 0 4px var(--accent-a4);
+}
+
+/* The keyboard focus ring of a canvas node or edge. */
+.react-flow__node:focus-visible,
+.react-flow__edge:focus-visible {
+  outline: 2px solid var(--focus-8);
+  outline-offset: 4px;
+}
+
+/*
+ * A panel's field list: each label above its value while the panel is narrow, and a compact label column beside the
+ * values once the panel has room for both.
+ */
+.studio-fields.rt-DataListRoot {
+  gap: var(--space-3);
+}
+.studio-fields > .rt-DataListItem {
+  gap: 2px;
+}
+@container (min-width: 360px) {
+  .studio-fields > .rt-DataListItem:not([hidden]) {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    column-gap: var(--space-3);
+    align-items: baseline;
+  }
+}
