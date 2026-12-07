@@ -1,10 +1,11 @@
+import type { EditSelection } from '@/domain/workflowEdit/state'
 import type { WorkflowGraph } from '@/canvas/graph/workflowGraph'
 
 /** A React Flow element id: `n` or `e` and the file index. */
 export type ElementKey = `n${number}` | `e${number}`
 
 /** A node or edge by file index and id; the id guards against the entry at that index having changed. */
-export type CanvasSelection = { element: 'node' | 'edge'; index: number; id: string } | null
+export type CanvasSelection = EditSelection
 
 export type Chosen = NonNullable<CanvasSelection>
 

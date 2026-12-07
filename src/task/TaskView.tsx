@@ -24,6 +24,8 @@ export interface TaskViewProps {
   onSelectionChange: (s: CanvasSelection) => void
   onOpen: (t: OpenTarget, from: ViewOrigin | null) => void
   autoFocus?: boolean
+  /** Makes the task-level workflow editable; see `WorkflowViewProps`. */
+  onWorkspaceChange?: (update: (current: Workspace) => Workspace) => void
 }
 
 function Problem({ children, alert = false }: { children: ReactNode; alert?: boolean }) {
@@ -43,7 +45,8 @@ function Centered({ children }: { children: ReactNode }) {
 
 /**
  * A task template beside its task-level workflow: the template's fields and links and a summary of its render config
- * on the left, the workflow as a canvas with its inspector on the right. Nothing here writes to the workspace.
+ * on the left, the workflow as a canvas with its inspector on the right. The workflow is editable when
+ * `onWorkspaceChange` is given; nothing else here writes to the workspace.
  */
 export function TaskView({
   workspace,
@@ -55,6 +58,7 @@ export function TaskView({
   onSelectionChange,
   onOpen,
   autoFocus,
+  onWorkspaceChange,
 }: TaskViewProps) {
   const index = useMemo(() => buildReferenceIndex(workspace), [workspace])
   const template =
@@ -123,6 +127,7 @@ export function TaskView({
             onOpen={onOpen}
             autoFocus={autoFocus}
             shownBy={template.ref}
+            onWorkspaceChange={onWorkspaceChange}
           />
         ) : (
           <Centered>

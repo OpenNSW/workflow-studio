@@ -36,6 +36,14 @@ function nodeDetail(
   return templateId
 }
 
+export interface FlowOptions {
+  selection: CanvasSelection
+  /** The one element in the tab order. */
+  focus: CanvasSelection
+  /** Added to every node and edge. */
+  className?: string
+}
+
 /**
  * React Flow's nodes for a layout. A box's `x` and `y` are its centre, so each node is placed by its top-left corner.
  * Exactly one element is in the tab order: `focus`.
@@ -43,9 +51,7 @@ function nodeDetail(
 export function toFlowNodes(
   graph: WorkflowGraph,
   layout: WorkflowLayout,
-  selection: CanvasSelection,
-  focus: CanvasSelection,
-  className?: string,
+  { selection, focus, className }: FlowOptions,
 ): WorkflowFlowNode[] {
   const nodes: WorkflowFlowNode[] = []
   for (const n of graph.nodes) {
@@ -81,9 +87,7 @@ export function toFlowNodes(
 export function toFlowEdges(
   graph: WorkflowGraph,
   layout: WorkflowLayout,
-  selection: CanvasSelection,
-  focus: CanvasSelection,
-  className?: string,
+  { selection, focus, className }: FlowOptions,
 ): WorkflowFlowEdge[] {
   const edges: WorkflowFlowEdge[] = []
   for (const e of graph.edges) {

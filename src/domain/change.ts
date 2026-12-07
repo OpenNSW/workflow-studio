@@ -193,3 +193,33 @@ export async function applyPrepared(
   }
   return { workspace: settle(last.workspace, etags), layouts, written: true, revision: result.revision }
 }
+
+/** Every path `parts` write, in order. */
+export function writtenPaths(parts: readonly PreparedPart[]): string[] {
+  return parts.flatMap((p) => p.writes.map((w) => w.path))
+}
+
+/**
+ * `current` plus what one change wrote, taken from `applied.workspace`. A bundle whose manifest was written takes
+ * `applied.workspace`'s bundle, but keeps `current`'s object for every artifact whose path wasn't written. Any other
+ * bundle keeps `current`'s, with written artifacts swapped in. `format` and `plugins` come from `current`. Layout paths
+ * are ignored: they are not artifacts of a Workspace.
+ */
+export function mergeWritten(current: Workspace, parts: readonly PreparedPart[], applied: AppliedChange): Workspace {
+  const written = new Set(writtenPaths(parts))
+  const bundles = current.bundles.map((own): Bundle => {
+    const settled = applied.workspace.bundles.find((b) => b.name === own.name)
+    if (settled === undefined) return own
+    if (written.has(own.manifestPath)) {
+      const artifacts = settled.artifacts.map((a) =>
+        written.has(a.path) ? a : (own.artifacts.find((c) => c.path === a.path) ?? a),
+      )
+      return { ...settled, artifacts }
+    }
+    const artifacts = own.artifacts.map((a) =>
+      written.has(a.path) ? (settled.artifacts.find((s) => s.path === a.path) ?? a) : a,
+    )
+    return artifacts.every((a, i) => a === own.artifacts[i]) ? own : { ...own, artifacts }
+  })
+  return { ...current, bundles }
+}

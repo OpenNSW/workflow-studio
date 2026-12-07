@@ -5,7 +5,10 @@ import type { ReferenceIndex } from '@/domain/references'
 import type { Workspace } from '@/domain/workspace'
 import { isJsonObject } from '@/domain/artifacts/parse'
 import type { GraphNode } from '@/canvas/graph/workflowGraph'
-import { FieldList, MappingTable, OtherFields, Section } from '@/canvas/inspectorParts'
+import { FieldList, MappingTable as ReadOnlyMappingTable, OtherFields, Section } from '@/canvas/inspectorParts'
+import type { InspectorEditApi } from '@/canvas/inspector/editApi'
+import { MappingTable } from '@/canvas/inspector/MappingTable'
+import { NodeEditFields } from '@/canvas/inspector/NodeEditFields'
 import { otherFields, plainValue } from '@/canvas/fieldValues'
 import { ReferenceLink } from '@/task/ReferenceLink'
 import { StepInspector } from '@/task/StepInspector'
@@ -79,12 +82,15 @@ export function NodeDetails({
   node,
   index,
   onOpen,
+  edit,
 }: {
   workspace: Workspace
   artifact: Artifact
   node: GraphNode
   index: ReferenceIndex
   onOpen?: (t: OpenTarget) => void
+  /** Turns the id, name, template and mappings into fields. */
+  edit?: InspectorEditApi
 }) {
   const entry = node.node
   const drill = nodeDrill(workspace, index, artifact, node.index)
@@ -111,14 +117,15 @@ export function NodeDetails({
           {node.label}
         </Heading>
       </div>
+      {edit && <NodeEditFields node={node} edit={edit} />}
       <FieldList
         rows={[
-          { label: 'id', value: <Code variant="ghost">{node.id || '(no id)'}</Code> },
+          ...(edit ? [] : [{ label: 'id', value: <Code variant="ghost">{node.id || '(no id)'}</Code> }]),
           { label: 'type', value: <Code variant="ghost">{node.type || '(no type)'}</Code> },
           ...(node.gatewayType === null
             ? []
             : [{ label: 'gateway_type', value: <Code variant="ghost">{node.gatewayType}</Code> }]),
-          ...(typeof entry.name === 'string' ? [{ label: 'name', value: entry.name }] : []),
+          ...(!edit && typeof entry.name === 'string' ? [{ label: 'name', value: entry.name }] : []),
           ...(node.taskTemplateId === null
             ? []
             : [
@@ -143,8 +150,14 @@ export function NodeDetails({
           The workflows this split starts are known only at run time.
         </Text>
       )}
-      {input !== null && <MappingTable title="Input mapping" mapping={input} />}
-      {output !== null && <MappingTable title="Output mapping" mapping={output} />}
+      {edit && (node.kind === 'TASK' || entry.input_mapping !== undefined) && (
+        <MappingTable node={node} member="input_mapping" edit={edit} />
+      )}
+      {edit && (node.kind === 'TASK' || entry.output_mapping !== undefined) && (
+        <MappingTable node={node} member="output_mapping" edit={edit} />
+      )}
+      {!edit && input !== null && <ReadOnlyMappingTable title="Input mapping" mapping={input} />}
+      {!edit && output !== null && <ReadOnlyMappingTable title="Output mapping" mapping={output} />}
       {blocks.map((key) => {
         const block = nonEmptyObject(entry[key]) ?? {}
         return (

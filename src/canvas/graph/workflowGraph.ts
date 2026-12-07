@@ -1,11 +1,11 @@
 import type { WorkflowDefinition, WorkflowEdge, WorkflowNode } from '@/domain/artifacts/types'
+import { EVALUATION_ORDER_GATEWAYS } from '@/domain/workflowGateways'
 
 export type NodeKind = 'START' | 'END' | 'TASK' | 'GATEWAY' | 'SPLIT_TASK' | 'TIMER' | 'SIGNALING' | 'unknown'
 
 const KNOWN_KINDS: readonly string[] = ['START', 'END', 'TASK', 'GATEWAY', 'SPLIT_TASK', 'TIMER', 'SIGNALING']
 
-/** Gateways whose out-edges are tried in `edges` order. */
-export const EVALUATION_ORDER_GATEWAYS: readonly string[] = ['EXCLUSIVE_SPLIT', 'BATCH_SPLIT']
+export { EVALUATION_ORDER_GATEWAYS }
 
 /** Gateways whose branches run in parallel and merge in edge-id order. */
 export const MERGE_ORDER_GATEWAYS: readonly string[] = ['PARALLEL_SPLIT']

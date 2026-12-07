@@ -1,7 +1,7 @@
 import { Heading, Text } from '@radix-ui/themes'
 import type { OpenedWorkspace } from '@/client/studioClient'
 import type { OpenTarget } from '@/domain/drilldown'
-import { findArtifact } from '@/domain/workspace'
+import { findArtifact, type Workspace } from '@/domain/workspace'
 import { WorkflowView } from '@/canvas/WorkflowView'
 import type { CanvasSelection } from '@/canvas/graph/selection'
 import { TaskView } from '@/task/TaskView'
@@ -16,10 +16,20 @@ export interface WorkflowScreenProps {
   autoFocus?: boolean
   onOpen: (t: OpenTarget, from: ViewOrigin | null) => void
   onSelectionChange: (s: CanvasSelection) => void
+  /** Makes the view's workflow editable; the update turns the app's workspace into the one after a save. */
+  onWorkspaceChange?: (update: (current: Workspace) => Workspace) => void
 }
 
 /** A workflow, or a task and its workflow, under the studio header and a breadcrumb. */
-export function WorkflowScreen({ opened, view, crumbs, autoFocus, onOpen, onSelectionChange }: WorkflowScreenProps) {
+export function WorkflowScreen({
+  opened,
+  view,
+  crumbs,
+  autoFocus,
+  onOpen,
+  onSelectionChange,
+  onWorkspaceChange,
+}: WorkflowScreenProps) {
   const { workspace, store } = opened
   const selection = view.selection ?? null
   const body = screenBody()
@@ -38,6 +48,7 @@ export function WorkflowScreen({ opened, view, crumbs, autoFocus, onOpen, onSele
             onSelectionChange={onSelectionChange}
             onOpen={onOpen}
             autoFocus={autoFocus}
+            onWorkspaceChange={onWorkspaceChange}
           />
         )
       case 'workflow': {
@@ -52,6 +63,7 @@ export function WorkflowScreen({ opened, view, crumbs, autoFocus, onOpen, onSele
             onSelectionChange={onSelectionChange}
             onOpen={onOpen}
             autoFocus={autoFocus}
+            onWorkspaceChange={onWorkspaceChange}
           />
         ) : (
           <div className="p-6">

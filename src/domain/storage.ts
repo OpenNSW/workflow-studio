@@ -47,6 +47,8 @@ export type DomainErrorCode =
   | 'repeated_path'
   | 'unchained_parts'
   | 'unsettled_workspace'
+  | 'save_check_failed'
+  | 'layout_unreadable'
 
 export class StudioError extends Error {
   readonly code: StoreErrorCode | DomainErrorCode

@@ -56,15 +56,18 @@ export function assertNever(value: never): never {
   throw new Error(`unhandled screen: ${JSON.stringify(value)}`)
 }
 
-/** Names what a view shows, without its place in the stack: two views with the same key show the same thing. */
+/**
+ * Names what a view shows, without its place in the stack: two views with the same key show the same thing. The parts
+ * of a key are joined with a NUL, which no id contains, so two different views never share a key.
+ */
 export function viewKey(view: StudioView): string {
   switch (view.screen) {
     case 'workspace':
       return 'workspace'
     case 'task':
-      return `task:${view.bundle}/${view.templateId}`
+      return `task:${view.bundle}\0${view.templateId}`
     case 'workflow':
-      return `workflow:${view.ref.bundle}/${view.ref.id}/${view.ref.version}`
+      return `workflow:${view.ref.bundle}\0${view.ref.kind}\0${view.ref.id}\0${view.ref.version}`
     default:
       return assertNever(view)
   }

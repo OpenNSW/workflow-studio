@@ -2,6 +2,8 @@ import { Button, Code, Heading, Text } from '@radix-ui/themes'
 import type { GraphEdge, GraphNode, WorkflowGraph } from '@/canvas/graph/workflowGraph'
 import type { CanvasSelection } from '@/canvas/graph/selection'
 import { FieldList, OtherFields } from '@/canvas/inspectorParts'
+import type { InspectorEditApi } from '@/canvas/inspector/editApi'
+import { EdgeEditFields } from '@/canvas/inspector/EdgeEditFields'
 import { otherFields } from '@/canvas/fieldValues'
 
 const MODELLED = ['id', 'source_id', 'target_id', 'condition']
@@ -25,10 +27,13 @@ export function EdgeDetails({
   edge,
   graph,
   onSelect,
+  edit,
 }: {
   edge: GraphEdge
   graph: WorkflowGraph
   onSelect: (s: CanvasSelection) => void
+  /** Turns the id and condition into fields and adds the order and delete buttons. */
+  edit?: InspectorEditApi
 }) {
   const source = graph.nodeAt(edge.source)
   const { position, of } = edge.outPosition
@@ -42,12 +47,14 @@ export function EdgeDetails({
           {edge.id || '(no id)'}
         </Heading>
       </div>
+      {edit && <EdgeEditFields edge={edge} edit={edit} />}
       <FieldList
         rows={[
-          { label: 'id', value: <Code variant="ghost">{edge.id || '(no id)'}</Code> },
+          ...(edit ? [] : [{ label: 'id', value: <Code variant="ghost">{edge.id || '(no id)'}</Code> }]),
           { label: 'From', value: <NodeLink node={source} onSelect={onSelect} /> },
           { label: 'To', value: <NodeLink node={graph.nodeAt(edge.target)} onSelect={onSelect} /> },
           {
+            // The field shows one line of a long condition; this shows all of it.
             label: 'condition',
             value:
               edge.condition === null ? (

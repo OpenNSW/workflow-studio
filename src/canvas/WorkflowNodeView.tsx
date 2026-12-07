@@ -5,9 +5,17 @@ import { NODE_KIND_STYLE, nodePalette } from '@/canvas/nodeStyle'
 
 const HEXAGON = '0,50 7,0 93,0 100,50 93,100 7,100'
 
-/** One node: its shape and colour come from its kind, and its text is left out when the canvas is zoomed far out. */
+const HIDDEN_HANDLE = '!size-0 !min-h-0 !min-w-0 !border-0 !opacity-0'
+const CONNECT_HANDLE =
+  '!size-3 !min-h-0 !min-w-0 !rounded-full !border-2 !border-(--accent-9) !bg-(--color-panel-solid) hover:!bg-(--accent-9)'
+
+/**
+ * One node: its shape and colour come from its kind, and its text is left out when the canvas is zoomed far out. While
+ * the canvas can connect nodes, its two handles are drawn.
+ */
 export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowFlowNode>) {
   const lowDetail = useStore((s) => s.transform[2] < LOW_DETAIL_ZOOM)
+  const connectable = useStore((s) => s.nodesConnectable)
   const style = NODE_KIND_STYLE[data.kind]
   const colors = nodePalette(style)
   const Icon = style.icon
@@ -92,15 +100,15 @@ export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowFlowNode>
       <Handle
         type="target"
         position={Position.Left}
-        isConnectable={false}
-        className="!size-0 !min-h-0 !min-w-0 !border-0 !opacity-0"
+        isConnectable={connectable}
+        className={connectable ? CONNECT_HANDLE : HIDDEN_HANDLE}
       />
       {body}
       <Handle
         type="source"
         position={Position.Right}
-        isConnectable={false}
-        className="!size-0 !min-h-0 !min-w-0 !border-0 !opacity-0"
+        isConnectable={connectable}
+        className={connectable ? CONNECT_HANDLE : HIDDEN_HANDLE}
       />
     </>
   )

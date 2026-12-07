@@ -133,8 +133,27 @@ export default defineConfig([
         {
           patterns: [
             {
-              regex: '^(?!@/domain/|@/shared/|@/canvas/graph/|@dagrejs/dagre$)',
-              message: 'src/canvas/graph imports only @/domain, @/shared, @/canvas/graph and @dagrejs/dagre.',
+              regex: '^(?!@/domain/|@/shared/|@/canvas/graph/|@/ui/keys$|@dagrejs/dagre$)',
+              message:
+                'src/canvas/graph imports only @/domain, @/shared, @/canvas/graph, @/ui/keys and @dagrejs/dagre.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Shared form controls and key helpers know nothing of workflows, so every editor can use them.
+    files: ['src/ui/**/*.{ts,tsx}'],
+    ignores: ['src/ui/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/canvas/**', '@/domain/**', '@/workspace/**', '@/app/**', '@/task/**', '@/App'],
+              message: 'src/ui imports no canvas, domain, workspace, app or task code.',
             },
           ],
         },
