@@ -6,6 +6,7 @@ import {
   JOG,
   LEAD,
   isClear,
+  parallelLane,
   routeAround,
   searchRoute,
   simplify,
@@ -303,5 +304,53 @@ describe('straighten', () => {
       { x: 300, y: 4 },
     ]
     expect(straighten(route, [])).toEqual(route)
+  })
+})
+
+describe('parallelLane', () => {
+  it('forks a straight route FAN from its source onto a lane and steps back FAN before its target', () => {
+    const base = [
+      { x: 0, y: 0 },
+      { x: 400, y: 0 },
+    ]
+    expect(parallelLane(base, 32, [])).toEqual([
+      { x: 0, y: 0 },
+      { x: FAN, y: 0 },
+      { x: FAN, y: 32 },
+      { x: 400 - FAN, y: 32 },
+      { x: 400 - FAN, y: 0 },
+      { x: 400, y: 0 },
+    ])
+  })
+
+  it('moves the last run of a turning route to the lane, keeping the turn', () => {
+    const base = [
+      { x: 0, y: 0 },
+      { x: 40, y: 0 },
+      { x: 40, y: 200 },
+      { x: 400, y: 200 },
+    ]
+    expect(parallelLane(base, -32, [])).toEqual([
+      { x: 0, y: 0 },
+      { x: 40, y: 0 },
+      { x: 40, y: 168 },
+      { x: 400 - FAN, y: 168 },
+      { x: 400 - FAN, y: 200 },
+      { x: 400, y: 200 },
+    ])
+  })
+
+  it('gives no lane when the run is too short, the offset is zero, or a box is in the way', () => {
+    const short = [
+      { x: 0, y: 0 },
+      { x: 2 * FAN + 4, y: 0 },
+    ]
+    expect(parallelLane(short, 32, [])).toBeNull()
+    const base = [
+      { x: 0, y: 0 },
+      { x: 400, y: 0 },
+    ]
+    expect(parallelLane(base, 0, [])).toBeNull()
+    expect(parallelLane(base, 32, [box(1, 200, 40, 100, 30)])).toBeNull()
   })
 })

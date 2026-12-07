@@ -3,8 +3,8 @@ import type { WorkflowDefinition, WorkflowEdge, WorkflowNode } from '@/domain/ar
 import type { NodePosition } from '@/domain/editorMeta'
 import { findRegions } from '@/domain/workflowRegions'
 import { layoutWorkflow, type NodeBox, type Point, type WorkflowLayout } from '@/canvas/graph/layout'
-import { ARRIVAL, FAN, JOG, LEAD, isClear } from '@/canvas/graph/orthogonal'
-import { RUN_CLEARANCE } from '@/canvas/graph/tidy'
+import { ARRIVAL, FAN, JOG, LEAD, isClear, simplify } from '@/canvas/graph/orthogonal'
+import { PARALLEL_GAP, RUN_CLEARANCE } from '@/canvas/graph/tidy'
 import { buildWorkflowGraph, type WorkflowGraph } from '@/canvas/graph/workflowGraph'
 import { loadFixture, workflowDefinition } from '@/test/acceptance/canvasApp'
 
@@ -46,7 +46,7 @@ function pointsOf(graph: WorkflowGraph, layout: WorkflowLayout, id: string): Poi
   const e = graph.edges.find((x) => x.id === id)
   const route = e === undefined ? undefined : layout.routes.get(e.index)
   if (route === undefined) throw new Error(`no route ${id}`)
-  return route.points
+  return simplify(route.points)
 }
 
 /** Every way a left-to-right route breaks the clean-route rules, as `edge: rule`. */
@@ -57,7 +57,8 @@ function untidy(graph: WorkflowGraph, layout: WorkflowLayout): string[] {
     const s = layout.byIndex.get(e.source)
     const t = layout.byIndex.get(e.target)
     if (route === undefined || s === undefined || t === undefined || route.kind !== 'direct') continue
-    const p = route.points
+    // A label splits the run it sits on with a point in line; only the corners count here.
+    const p = simplify(route.points)
     const n = p.length
     if (p[0].x !== s.x + s.width / 2 || p[0].y !== s.y) found.push(`${e.id}: leaves off its handle`)
     if (p[n - 1].x !== t.x - t.width / 2 || p[n - 1].y !== t.y) found.push(`${e.id}: arrives off its handle`)
@@ -195,6 +196,189 @@ describe('clean routes on real macros, placed automatically', () => {
       const layout = layoutWorkflow(graph)
       // Routes that search around a box may bend more than twice; every other rule holds for all of them.
       expect(untidy(graph, layout).filter((f) => !f.endsWith('bends'))).toEqual([])
+    })
+  }
+})
+
+/** A label's pill as the layout reserves it: the condition (64 characters at most, 7 px each, plus 14) and badges. */
+function pillOf(e: { condition: string | null; order: number | null }, at: Point) {
+  const half =
+    (e.condition === null ? 0 : Math.min(64, Array.from(e.condition).length) * 7 + 14) / 2 + (e.order === null ? 0 : 28)
+  return { minX: at.x - half, maxX: at.x + half, minY: at.y - 10, maxY: at.y + 10 }
+}
+
+/** Every way a label breaks the label rules, as `edge: rule`. */
+function labelProblems(graph: WorkflowGraph, layout: WorkflowLayout): string[] {
+  const found: string[] = []
+  const pills: { id: string; r: ReturnType<typeof pillOf> }[] = []
+  for (const e of graph.edges) {
+    const route = layout.routes.get(e.index)
+    if (route === undefined || (e.condition === null && e.order === null)) continue
+    const r = pillOf(e, route.label)
+    pills.push({ id: e.id, r })
+    const p = route.points
+    const k = p.findIndex(
+      (q, i) =>
+        i + 1 < p.length && (q.x + p[i + 1].x) / 2 === route.label.x && (q.y + p[i + 1].y) / 2 === route.label.y,
+    )
+    if (k < 0) found.push(`${e.id}: not at a segment midpoint`)
+    else if (p[k].x === p[k + 1].x) found.push(`${e.id}: on a vertical segment`)
+    for (const b of layout.boxes) {
+      const hit =
+        b.x - b.width / 2 < r.maxX &&
+        r.minX < b.x + b.width / 2 &&
+        b.y - b.height / 2 < r.maxY &&
+        r.minY < b.y + b.height / 2
+      if (hit) found.push(`${e.id}: covers ${b.id}`)
+    }
+    for (const o of graph.edges) {
+      if (o.index === e.index) continue
+      const q = layout.routes.get(o.index)?.points ?? []
+      for (let i = 0; i + 1 < q.length; i++) {
+        const [a, b] = [q[i], q[i + 1]]
+        const xs = [Math.min(a.x, b.x), Math.max(a.x, b.x)]
+        const ys = [Math.min(a.y, b.y), Math.max(a.y, b.y)]
+        if (a.y === b.y && a.y === route.label.y && xs[0] < r.maxX && r.minX < xs[1])
+          found.push(`${e.id}: shares a run with ${o.id}`)
+        else if (
+          xs[0] < r.maxX &&
+          r.minX < xs[1] + (a.x === b.x ? 0.001 : 0) &&
+          ys[0] < r.maxY &&
+          r.minY < ys[1] + (a.y === b.y ? 0.001 : 0)
+        )
+          found.push(`${e.id}: cut by ${o.id}`)
+      }
+    }
+  }
+  pills.forEach((a, i) =>
+    pills.slice(i + 1).forEach((b) => {
+      if (a.r.minX < b.r.maxX && b.r.minX < a.r.maxX && a.r.minY < b.r.maxY && b.r.minY < a.r.maxY)
+        found.push(`${a.id}: overlaps ${b.id}`)
+    }),
+  )
+  return [...new Set(found)]
+}
+
+const long = (value: string) => `item.inspection_type == 'visual' && item.lab_sample_method == '${value}'`
+
+describe('labels on a fan-out', () => {
+  // A split with five long-labelled branches to tasks at different heights and a bypass to the join, as in the NPQS
+  // macro's route_split.
+  const fan: WorkflowDefinition = {
+    id: 'fan',
+    nodes: [
+      node('start', 'START'),
+      node('split', 'GATEWAY', { gateway_type: 'EXCLUSIVE_SPLIT' }),
+      ...['a', 'b', 'c', 'd', 'e'].map((id) => node(id, 'TASK', { task_template_id: 't' })),
+      node('join', 'GATEWAY', { gateway_type: 'EXCLUSIVE_JOIN' }),
+      node('end', 'END'),
+    ],
+    edges: [
+      edge('e0', 'start', 'split'),
+      ...['a', 'b', 'c', 'd', 'e'].map((id) => edge(`to_${id}`, 'split', id, long(`drawn_at_site_${id}`))),
+      edge('bypass', 'split', 'join', 'item.inspection_type == nil'),
+      ...['a', 'b', 'c', 'd', 'e'].map((id) => edge(`${id}_join`, id, 'join')),
+      edge('done', 'join', 'end'),
+    ],
+  }
+  const graph = buildWorkflowGraph(fan)
+  const layout = layoutWorkflow(graph)
+
+  it('puts each branch label on its own last run, clear of every route, node and other label', () => {
+    expect(labelProblems(graph, layout)).toEqual([])
+    for (const id of ['a', 'b', 'c', 'd', 'e']) {
+      const points = simplify(pointsOf(graph, layout, `to_${id}`))
+      const e = graph.edges.find((x) => x.id === `to_${id}`)!
+      const label = layout.routes.get(e.index)!.label
+      const last = points[points.length - 2]
+      expect(label.y, id).toBe(points[points.length - 1].y)
+      expect(label.x, id).toBeGreaterThan(last.x)
+    }
+  })
+
+  it('keeps the routes clean', () => {
+    expect(untidy(graph, layout).filter((f) => !f.endsWith('bends'))).toEqual([])
+  })
+})
+
+describe('labels on edges that share both ends', () => {
+  const twins: WorkflowDefinition = {
+    id: 'twins',
+    nodes: [node('start', 'START'), node('check', 'GATEWAY', { gateway_type: 'EXCLUSIVE_SPLIT' }), node('end', 'END')],
+    edges: [
+      edge('e0', 'start', 'check'),
+      edge('pass', 'check', 'end', "result == 'pass'"),
+      edge('fail', 'check', 'end', "result == 'fail'"),
+    ],
+  }
+
+  it('draws the second edge on a lane PARALLEL_GAP off the first, so the two labels have runs of their own', () => {
+    const graph = buildWorkflowGraph(twins)
+    const layout = layoutWorkflow(graph)
+    const pass = pointsOf(graph, layout, 'pass')
+    const fail = pointsOf(graph, layout, 'fail')
+    expect(pass).toHaveLength(2)
+    expect(fail).toHaveLength(6)
+    expect(Math.abs(fail[2].y - pass[0].y)).toBe(PARALLEL_GAP)
+    expect(fail[0]).toEqual(pass[0])
+    expect(fail[fail.length - 1]).toEqual(pass[1])
+    expect(labelProblems(graph, layout)).toEqual([])
+    expect(untidy(graph, layout).filter((f) => !f.endsWith('bends'))).toEqual([])
+  })
+})
+
+describe('labels on edges that join one target', () => {
+  // Three gateways in a row each send a labelled edge to one join, as in the SLTB macro's approval join.
+  const joins: WorkflowDefinition = {
+    id: 'joins',
+    nodes: [
+      node('start', 'START'),
+      node('g1', 'GATEWAY', { gateway_type: 'EXCLUSIVE_SPLIT' }),
+      node('t1', 'TASK', { task_template_id: 't' }),
+      node('g2', 'GATEWAY', { gateway_type: 'EXCLUSIVE_SPLIT' }),
+      node('t2', 'TASK', { task_template_id: 't' }),
+      node('g3', 'GATEWAY', { gateway_type: 'EXCLUSIVE_SPLIT' }),
+      node('t3', 'TASK', { task_template_id: 't' }),
+      node('join', 'GATEWAY', { gateway_type: 'EXCLUSIVE_JOIN' }),
+      node('end', 'END'),
+    ],
+    edges: [
+      edge('e0', 'start', 'g1'),
+      edge('g1_on', 'g1', 't1', "a == 'more'"),
+      edge('g1_skip', 'g1', 'join', "a == 'skip_the_rest'"),
+      edge('t1_on', 't1', 'g2'),
+      edge('g2_on', 'g2', 't2', "b == 'more'"),
+      edge('g2_skip', 'g2', 'join', "b == 'skip_the_rest'"),
+      edge('t2_on', 't2', 'g3'),
+      edge('g3_on', 'g3', 't3', "c == 'more'"),
+      edge('g3_skip', 'g3', 'join', "c == 'skip_the_rest'"),
+      edge('t3_on', 't3', 'end'),
+      edge('done', 'join', 'end'),
+    ],
+  }
+
+  it('gives every joining label a run no other route runs along or cuts', () => {
+    const graph = buildWorkflowGraph(joins)
+    const layout = layoutWorkflow(graph)
+    expect(labelProblems(graph, layout)).toEqual([])
+    // The first joiner runs on the join's line; the later ones run on nested lanes beside it and step onto the line
+    // FAN before the join.
+    const join = boxOf(layout, 'join')
+    expect(pointsOf(graph, layout, 'g1_skip').at(-2)?.y).toBe(join.y)
+    const lanes = ['g2_skip', 'g3_skip'].map((id) => pointsOf(graph, layout, id))
+    for (const lane of lanes) expect(lane[lane.length - 2]).toEqual({ x: join.x - join.width / 2 - FAN, y: join.y })
+    const runs = [join.y, ...lanes.map((lane) => lane[lane.length - 3].y)]
+    expect(new Set(runs).size).toBe(3)
+    expect(untidy(graph, layout).filter((f) => !f.endsWith('bends'))).toEqual([])
+  })
+})
+
+describe('labels on real macros, placed automatically', () => {
+  for (const id of ['npqs-export-phytosanitary-reg', 'sltb-blendsheet-approval']) {
+    it(`${id}: every label on its own run, clear of routes, nodes and other labels`, async () => {
+      const { workspace } = await loadFixture('workspace-tnsw-macros')
+      const graph = buildWorkflowGraph(workflowDefinition(workspace, 'tnsw', id))
+      expect(labelProblems(graph, layoutWorkflow(graph))).toEqual([])
     })
   }
 })

@@ -18,6 +18,9 @@ export const ALIGN_TOLERANCE = 12
 /** The least room kept between a straight edge and a box above or below it, enough for a label on the edge. */
 export const RUN_CLEARANCE = 24
 
+/** How far apart the lanes of edges that join the same two nodes run, so each label has a run of its own. */
+export const PARALLEL_GAP = 32
+
 /** The least room kept between two boxes when one moves to line up with a neighbour. */
 const ALIGN_MARGIN = 8
 
@@ -100,29 +103,41 @@ export function alignNear(boxes: ReadonlyMap<number, TidyBox>, edges: readonly T
   }
 }
 
-/** The first box that stands within `RUN_CLEARANCE` of a straight edge, off the edge's own line. */
+/** How many left-to-right edges join each pair of boxes, keyed by the pair. */
+function twinCounts(forward: readonly [TidyBox, TidyBox][]): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const [s, t] of forward) counts.set(`${s.index}>${t.index}`, (counts.get(`${s.index}>${t.index}`) ?? 0) + 1)
+  return counts
+}
+
+/**
+ * The first box that stands within the clearance of a straight edge, off the edge's own line. The clearance is
+ * `RUN_CLEARANCE`, plus `PARALLEL_GAP` for each pair of lanes the edges between the same two boxes take beside it.
+ */
 function firstBlocked(
   boxes: ReadonlyMap<number, TidyBox>,
   forward: readonly [TidyBox, TidyBox][],
-): { line: number; box: TidyBox } | null {
+): { line: number; box: TidyBox; clearance: number } | null {
+  const twins = twinCounts(forward)
   for (const [s, t] of forward) {
     if (s.y !== t.y) continue
+    const clearance = RUN_CLEARANCE + Math.ceil(((twins.get(`${s.index}>${t.index}`) ?? 1) - 1) / 2) * PARALLEL_GAP
     const from = s.x + s.width / 2
     const to = t.x - t.width / 2
     for (const b of boxes.values()) {
       if (b === s || b === t || b.y === s.y) continue
       if (b.x + b.width / 2 <= from || b.x - b.width / 2 >= to) continue
-      if (Math.abs(b.y - s.y) < b.height / 2 + RUN_CLEARANCE) return { line: s.y, box: b }
+      if (Math.abs(b.y - s.y) < b.height / 2 + clearance) return { line: s.y, box: b, clearance }
     }
   }
   return null
 }
 
 /**
- * Makes room for every straight left-to-right edge: while a box stands within `RUN_CLEARANCE` of one, every box on that
- * box's side of the edge's line moves away from it together. The boxes on each side keep their places relative to each
- * other, so no two boxes that shared a height stop sharing it and none comes to overlap another. A box centred on the
- * line itself is left for the router to go around.
+ * Makes room for every straight left-to-right edge: while a box stands within its clearance (see `firstBlocked`),
+ * every box on that box's side of the edge's line moves away from it together. The boxes on each side keep their
+ * places relative to each other, so no two boxes that shared a height stop sharing it and none comes to overlap
+ * another. A box centred on the line itself is left for the router to go around.
  */
 export function clearStraightRuns(boxes: ReadonlyMap<number, TidyBox>, edges: readonly TidyEdge[]): void {
   const forward = forwardEdges(boxes, edges)
@@ -131,12 +146,12 @@ export function clearStraightRuns(boxes: ReadonlyMap<number, TidyBox>, edges: re
   for (let round = 0; round < limit; round++) {
     const hit = firstBlocked(boxes, forward)
     if (hit === null) return
-    const { line, box } = hit
+    const { line, box, clearance } = hit
     if (box.y < line) {
-      const delta = box.y + box.height / 2 + RUN_CLEARANCE - line
+      const delta = box.y + box.height / 2 + clearance - line
       for (const b of boxes.values()) if (b.y < line) b.y -= delta
     } else {
-      const delta = line + RUN_CLEARANCE - (box.y - box.height / 2)
+      const delta = line + clearance - (box.y - box.height / 2)
       for (const b of boxes.values()) if (b.y > line) b.y += delta
     }
   }

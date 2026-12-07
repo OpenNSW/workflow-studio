@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   ALIGN_TOLERANCE,
+  PARALLEL_GAP,
   RUN_CLEARANCE,
   alignNear,
   clearStraightRuns,
@@ -92,6 +93,15 @@ describe('clearStraightRuns', () => {
     clearStraightRuns(boxes, [link(0, 1)])
     expect(low.y - low.height / 2).toBe(RUN_CLEARANCE)
     expect(lower.y - low.y).toBe(260)
+  })
+
+  it('keeps PARALLEL_GAP more room beside a straight edge for each pair of lanes its twins take', () => {
+    const s = box(0, 0, 0)
+    const t = box(1, 800, 0)
+    const above = box(2, 400, -90)
+    const boxes = byIndex([s, t, above])
+    clearStraightRuns(boxes, [link(0, 1), link(0, 1)])
+    expect(0 - (above.y + above.height / 2)).toBe(RUN_CLEARANCE + PARALLEL_GAP)
   })
 
   it('leaves a box centred on the line, and boxes outside the edge’s span', () => {

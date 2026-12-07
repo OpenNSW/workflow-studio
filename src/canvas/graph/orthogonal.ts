@@ -222,6 +222,30 @@ export function routeAround(from: Point, to: Point, boxes: NodeBox[], bendAt: Be
   return found !== null ? straighten(found, boxes) : simplify([from, { x: mid, y: from.y }, { x: mid, y: to.y }, to])
 }
 
+/**
+ * The route of a second edge between the same two nodes as `base`, drawn `offset` below (above, when negative) the
+ * last run of `base` so its label has a run of its own: it leaves `base` at the corner where that run starts (turning
+ * `FAN` from the source when `base` is straight), runs at the offset, and steps back onto the target's line `FAN`
+ * before it. Null when the run is too short for that, or the route would cross one of `boxes`.
+ */
+export function parallelLane(base: Point[], offset: number, boxes: NodeBox[]): Point[] | null {
+  const n = base.length
+  if (n < 2 || offset === 0) return null
+  const to = base[n - 1]
+  const start = n === 2 ? { x: base[0].x + FAN, y: base[0].y } : base[n - 2]
+  const back = to.x - FAN
+  if (back - start.x < JOG) return null
+  const head = n === 2 ? [base[0], start] : base.slice(0, n - 2)
+  const lane = simplify([
+    ...head,
+    { x: start.x, y: to.y + offset },
+    { x: back, y: to.y + offset },
+    { x: back, y: to.y },
+    to,
+  ])
+  return clear(lane, boxes.map(rectOf)) ? lane : null
+}
+
 const segmentLength = (a: Point, b: Point): number => Math.abs(b.x - a.x) + Math.abs(b.y - a.y)
 
 /** Whether the first and the last segment are horizontal and at least as long as `min` or as they were in `before`. */

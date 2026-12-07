@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { createMemoryStore } from '@/domain/memoryStore'
 import { openWorkspace } from '@/domain/workspace'
 import { layoutWorkflow, type NodeBox, type Point } from '@/canvas/graph/layout'
-import { ARRIVAL, JOG } from '@/canvas/graph/orthogonal'
+import { ARRIVAL, JOG, simplify } from '@/canvas/graph/orthogonal'
 import { buildWorkflowGraph } from '@/canvas/graph/workflowGraph'
 
 const CORPUS_ROOT = process.env.STUDIO_CORPUS ? resolve(process.env.STUDIO_CORPUS) : null
@@ -66,8 +66,9 @@ describe.skipIf(CORPUS_ROOT === null)('layoutWorkflow over the full artifacts re
       const layout = layoutWorkflow(graph)
       for (const e of graph.edges) {
         const route = layout.routes.get(e.index)
-        if (route === undefined || route.kind !== 'direct' || route.points.length === 2) continue
-        const p = route.points
+        if (route === undefined || route.kind !== 'direct') continue
+        const p = simplify(route.points)
+        if (p.length === 2) continue
         const n = p.length
         if (p[0].y !== p[1].y || p[n - 2].y !== p[n - 1].y)
           failures.push(`${artifact.path}: ${e.id} end not horizontal`)
@@ -76,6 +77,39 @@ describe.skipIf(CORPUS_ROOT === null)('layoutWorkflow over the full artifacts re
           if (length(p[k], p[k + 1]) < JOG) failures.push(`${artifact.path}: ${e.id} jogs at ${k}`)
         }
       }
+    }
+    expect(failures).toEqual([])
+  }, 300_000)
+
+  it('puts no label on a vertical segment or on another label', async () => {
+    const ws = await corpus()
+    const failures: string[] = []
+    for (const artifact of ws.bundles.flatMap((b) => b.artifacts)) {
+      if (artifact.model?.kind !== 'workflow') continue
+      const graph = buildWorkflowGraph(artifact.model.value)
+      const layout = layoutWorkflow(graph)
+      const pills: { id: string; minX: number; maxX: number; y: number }[] = []
+      for (const e of graph.edges) {
+        const route = layout.routes.get(e.index)
+        if (route === undefined || (e.condition === null && e.order === null)) continue
+        const p = route.points
+        const k = p.findIndex(
+          (q, i) =>
+            i + 1 < p.length && (q.x + p[i + 1].x) / 2 === route.label.x && (q.y + p[i + 1].y) / 2 === route.label.y,
+        )
+        if (k < 0 || p[k].x === p[k + 1].x) failures.push(`${artifact.path}: ${e.id} label off its own horizontal run`)
+        const half =
+          (e.condition === null ? 0 : Math.min(64, Array.from(e.condition).length) * 7 + 14) / 2 +
+          (e.order === null ? 0 : 28)
+        pills.push({ id: e.id, minX: route.label.x - half, maxX: route.label.x + half, y: route.label.y })
+      }
+      pills.forEach((a, i) =>
+        pills.slice(i + 1).forEach((b) => {
+          if (a.minX < b.maxX && b.minX < a.maxX && Math.abs(a.y - b.y) < 20) {
+            failures.push(`${artifact.path}: ${a.id} and ${b.id} labels overlap`)
+          }
+        }),
+      )
     }
     expect(failures).toEqual([])
   }, 300_000)

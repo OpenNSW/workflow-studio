@@ -2,8 +2,18 @@ import { Graph, layout as dagreLayout, type EdgeLabel, type GraphLabel, type Nod
 import type { NodePosition } from '@/domain/editorMeta'
 import type { WorkflowRegion } from '@/domain/workflowRegions'
 import { CONDITION_DISPLAY_MAX } from '@/canvas/graph/format'
-import { isClear, routeAround, searchRoute, simplify, straighten, type BendAt } from '@/canvas/graph/orthogonal'
-import { tidyCentres } from '@/canvas/graph/tidy'
+import {
+  FAN,
+  JOG,
+  isClear,
+  parallelLane,
+  routeAround,
+  searchRoute,
+  simplify,
+  straighten,
+  type BendAt,
+} from '@/canvas/graph/orthogonal'
+import { PARALLEL_GAP, tidyCentres } from '@/canvas/graph/tidy'
 import type { DanglingEdge, GraphEdge, GraphNode, NodeKind, WorkflowGraph } from '@/canvas/graph/workflowGraph'
 
 /** The lowest zoom React Flow allows; the largest real workflow fits at about 0.05. */
@@ -34,7 +44,11 @@ export interface NodeBox {
   placed: 'stored' | 'auto'
 }
 
-/** `points` start at the source's right handle and end at the target's left. */
+/**
+ * `points` start at the source's right handle and end at the target's left. A run that holds a label may hold a
+ * point in line with its neighbours where the label's stretch of it starts or ends, so the label sits at a segment's
+ * midpoint.
+ */
 export interface EdgeRoute {
   points: Point[]
   label: Point
@@ -125,7 +139,8 @@ function overlapping(a: NodeBox, b: NodeBox, margin: number): boolean {
 
 /**
  * Dagre's node centres by node index, tidied for straight orthogonal edges (see `tidyCentres`), or null when dagre
- * throws. Edge labels take part so conditions get room.
+ * throws. Edge labels take part so conditions get room: each is as wide as its pill plus `FAN`, so the pill fits on the
+ * run a branch takes after it turns next to its source.
  */
 function runDagre(graph: WorkflowGraph): Map<number, Point> | null {
   try {
@@ -135,11 +150,11 @@ function runDagre(graph: WorkflowGraph): Map<number, Point> | null {
     for (const n of graph.nodes) g.setNode(`n${n.index}`, { ...nodeSize(n.kind) })
     for (const e of graph.edges) {
       if (e.source === e.target) continue
-      const chars = e.condition === null ? 0 : Math.min(CONDITION_DISPLAY_MAX, Array.from(e.condition).length)
+      const reach = labelReach(e.condition, e.order)
       g.setEdge(
         `n${e.source}`,
         `n${e.target}`,
-        chars === 0 ? {} : { width: chars * LABEL_CHAR_WIDTH, height: LABEL_HEIGHT },
+        reach === null ? {} : { width: reach * 2 + FAN, height: LABEL_HEIGHT },
         `e${e.index}`,
       )
     }
@@ -259,12 +274,18 @@ function segmentCrosses(a: Point, b: Point, r: Rect): boolean {
 }
 
 /**
- * Moves each label to the first of its route's candidate points where its pill clears every node, the labels placed
- * and the other routes: the last segment's midpoint, then the earlier segments' midpoints, then `labelPoint`. A label
- * with no clear candidate takes the one that overlaps least, nodes first. Later passes re-place each label against all the
- * others, so two labels that chose against each other's first position settle.
+ * Moves each label to the best of its candidates: the midpoint of each vertical segment of its route, and of each
+ * stretch of a horizontal segment between the places where other routes cross or join it. Candidates are judged in
+ * order by the nodes the pill covers, the labels placed it covers, the route segments that cut through it (its own
+ * segment counts when vertical, as a pill across it is struck through), whether another route runs along it, whether
+ * it is vertical, how far back from the last segment it is, and how far along its segment. A label so sits on its own
+ * horizontal run where one is clear, the last one first and near the run's start, and on a stub or a run shared with
+ * sibling routes only when nothing else is. A label on a stretch splits its segment with points in line where the
+ * stretch ends, so it still sits at a segment's midpoint. Later passes re-place each label that still covers a node or
+ * a label against all the others, so two labels that chose against each other's first position settle. Returns the
+ * edges whose label is cut by a route, or sits where another route runs along it.
  */
-function placeLabels(graph: WorkflowGraph, routes: Map<number, EdgeRoute>, nodes: readonly NodeBox[]): void {
+function placeLabels(graph: WorkflowGraph, routes: Map<number, EdgeRoute>, nodes: readonly NodeBox[]): Set<number> {
   const reaches = new Map<number, number>()
   for (const e of graph.edges) {
     const reach = labelReach(e.condition, e.order)
@@ -277,24 +298,15 @@ function placeLabels(graph: WorkflowGraph, routes: Map<number, EdgeRoute>, nodes
     maxY: b.y + b.height / 2,
   }))
   const placed = new Map<number, Rect>()
-  const candidatesOf = (route: EdgeRoute): Point[] => {
-    const mids: Point[] = []
-    for (let i = route.points.length - 2; i >= 0; i--) {
-      mids.push({
-        x: (route.points[i].x + route.points[i + 1].x) / 2,
-        y: (route.points[i].y + route.points[i + 1].y) / 2,
-      })
-    }
-    return [...mids, labelPoint(route.points)]
-  }
   // Every segment of every route, with its box, so a pill is tested against the few that are near it.
-  const segments: { edge: number; a: Point; b: Point; box: Rect }[] = []
+  const segments: { edge: number; k: number; a: Point; b: Point; box: Rect }[] = []
   for (const [edge, r] of routes) {
     for (let k = 0; k + 1 < r.points.length; k++) {
       const a = r.points[k]
       const b = r.points[k + 1]
       segments.push({
         edge,
+        k,
         a,
         b,
         box: { minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x), minY: Math.min(a.y, b.y), maxY: Math.max(a.y, b.y) },
@@ -303,6 +315,11 @@ function placeLabels(graph: WorkflowGraph, routes: Map<number, EdgeRoute>, nodes
   }
   const touches = (pill: Rect, box: Rect): boolean =>
     box.minX <= pill.maxX && pill.minX <= box.maxX && box.minY <= pill.maxY && pill.minY <= box.maxY
+  /** Whether segment `seg` runs along the segment a→b where the pill lies. */
+  const along = (seg: { a: Point; b: Point; box: Rect }, a: Point, b: Point, pill: Rect): boolean =>
+    a.y === b.y
+      ? seg.a.y === seg.b.y && seg.a.y === a.y && seg.box.minX < pill.maxX && pill.minX < seg.box.maxX
+      : seg.a.x === seg.b.x && seg.a.x === a.x && seg.box.minY < pill.maxY && pill.minY < seg.box.maxY
   const clashes = (index: number): boolean => {
     const rect = placed.get(index)
     if (rect === undefined) return false
@@ -310,6 +327,37 @@ function placeLabels(graph: WorkflowGraph, routes: Map<number, EdgeRoute>, nodes
     for (const [other, o] of placed) if (other !== index && rectsOverlap(rect, o)) return true
     return false
   }
+  const better = (score: number[], than: number[] | null): boolean => {
+    if (than === null) return true
+    for (let i = 0; i < score.length; i++) if (score[i] !== than[i]) return score[i] < than[i]
+    return false
+  }
+  /**
+   * The stretches of horizontal segment k of `index`'s route between the places where another route crosses it or
+   * joins it, each at least `JOG` long, from the segment's start onwards. A vertical segment is one stretch.
+   */
+  const stretches = (index: number, points: Point[], k: number): [number, number][] => {
+    const a = points[k]
+    const b = points[k + 1]
+    if (a.y !== b.y) return [[a.x, b.x]]
+    const lo = Math.min(a.x, b.x)
+    const hi = Math.max(a.x, b.x)
+    const cuts: number[] = []
+    for (const seg of segments) {
+      if (seg.edge === index || seg.box.maxX <= lo || seg.box.minX >= hi) continue
+      if (seg.a.x === seg.b.x && seg.box.minY <= a.y && a.y <= seg.box.maxY) cuts.push(seg.a.x)
+      else if (seg.a.y === seg.b.y && seg.a.y === a.y) cuts.push(seg.box.minX, seg.box.maxX)
+    }
+    const ends = [a.x]
+    for (const x of [...new Set(cuts)].sort((p, q) => Math.abs(p - a.x) - Math.abs(q - a.x))) {
+      if (x <= lo || x >= hi) continue
+      if (Math.abs(x - ends[ends.length - 1]) >= JOG && Math.abs(b.x - x) >= JOG) ends.push(x)
+    }
+    ends.push(b.x)
+    return ends.slice(1).map((x, i) => [ends[i], x])
+  }
+  const chosen = new Map<number, { k: number; from: number; to: number }>()
+  const scores = new Map<number, number[]>()
   for (let pass = 0; pass < 3; pass++) {
     // After the first pass only the labels that still sit on a node or another label are placed again.
     const todo = pass === 0 ? [...reaches] : [...reaches].filter(([index]) => clashes(index))
@@ -318,36 +366,141 @@ function placeLabels(graph: WorkflowGraph, routes: Map<number, EdgeRoute>, nodes
       const route = routes.get(index)
       if (route === undefined) continue
       let best: Point = route.label
-      let bestScore: [number, number, number] | null = null
-      for (const candidate of candidatesOf(route)) {
-        const pill = rectAround(candidate, reach)
-        const onNode = nodeRects.filter((n) => rectsOverlap(pill, n)).length
-        let onLabel = 0
-        for (const [other, rect] of placed) if (other !== index && rectsOverlap(pill, rect)) onLabel++
-        let onRoute = 0
-        for (const seg of segments) {
-          if (seg.edge !== index && touches(pill, seg.box) && segmentCrosses(seg.a, seg.b, pill)) onRoute++
-        }
-        const score: [number, number, number] = [onNode, onLabel, onRoute]
-        const better =
-          bestScore === null ||
-          score[0] < bestScore[0] ||
-          (score[0] === bestScore[0] &&
-            (score[1] < bestScore[1] || (score[1] === bestScore[1] && score[2] < bestScore[2])))
-        if (better) {
-          best = candidate
-          bestScore = score
-        }
+      let bestScore: number[] | null = null
+      for (let k = route.points.length - 2; k >= 0; k--) {
+        const a = route.points[k]
+        const b = route.points[k + 1]
+        stretches(index, route.points, k).forEach(([from, to], order) => {
+          const candidate = a.y === b.y ? { x: (from + to) / 2, y: a.y } : { x: a.x, y: (a.y + b.y) / 2 }
+          const pill = rectAround(candidate, reach)
+          const onNode = nodeRects.filter((n) => rectsOverlap(pill, n)).length
+          let onLabel = 0
+          for (const [other, rect] of placed) if (other !== index && rectsOverlap(pill, rect)) onLabel++
+          let cut = 0
+          let shared = 0
+          for (const seg of segments) {
+            if ((seg.edge === index && seg.k === k) || !touches(pill, seg.box)) continue
+            if (seg.edge !== index && along(seg, a, b, pill)) shared = 1
+            else if (segmentCrosses(seg.a, seg.b, pill)) cut++
+          }
+          const vertical = a.x === b.x ? 1 : 0
+          const score = [onNode, onLabel, cut + vertical, shared, vertical, route.points.length - 2 - k, order]
+          if (better(score, bestScore)) {
+            best = candidate
+            bestScore = score
+            chosen.set(index, { k, from, to })
+          }
+        })
       }
       routes.set(index, { ...route, label: best })
       placed.set(index, rectAround(best, reach))
+      if (bestScore !== null) scores.set(index, bestScore)
     }
   }
+  // A label on part of a run splits the run there, so the label still sits at the midpoint of one of its segments.
+  for (const [index, { k, from, to }] of chosen) {
+    const route = routes.get(index)
+    if (route === undefined) continue
+    const a = route.points[k]
+    const b = route.points[k + 1]
+    if (a.y !== b.y) continue
+    const inner = [from, to].filter((x) => x !== a.x && x !== b.x).map((x) => ({ x, y: a.y }))
+    if (inner.length > 0) {
+      routes.set(index, { ...route, points: [...route.points.slice(0, k + 1), ...inner, ...route.points.slice(k + 1)] })
+    }
+  }
+  return new Set([...scores].filter(([, score]) => score[2] > 0 || score[3] > 0).map(([index]) => index))
+}
+
+/** Whether no segment of `routes` other than `index`'s crosses or runs along the horizontal run a→b. */
+function runIsFree(routes: ReadonlyMap<number, Point[]>, index: number, a: Point, b: Point): boolean {
+  const minX = Math.min(a.x, b.x)
+  const maxX = Math.max(a.x, b.x)
+  for (const [other, points] of routes) {
+    if (other === index) continue
+    for (let i = 0; i + 1 < points.length; i++) {
+      const p = points[i]
+      const q = points[i + 1]
+      if (p.y === q.y && p.y === a.y && Math.max(p.x, q.x) > minX && Math.min(p.x, q.x) < maxX) return false
+      if (p.x === q.x && p.x > minX && p.x < maxX && Math.min(p.y, q.y) < a.y && Math.max(p.y, q.y) > a.y) return false
+    }
+  }
+  return true
+}
+
+/**
+ * Gives labelled edges whose labels found no clear place (`placeLabels` returns them), and whose last run joins one
+ * target's line along another route from the same side, lanes of their own (see `parallelLane`). Taken in the order
+ * they turn, each takes the nearest lane to the target's line, in steps of `PARALLEL_GAP`, beyond the lane of the one
+ * before, so the lanes nest without crossing and all step onto the line next to the target. A lane must lie between
+ * its source's height and the line and cross no box, and no other route may cross or run along its run. When that
+ * fails, the edges that turn first keep their routes, one more at a time. Returns whether any route changed.
+ */
+function laneJoins(
+  graph: WorkflowGraph,
+  routes: Map<number, EdgeRoute>,
+  edges: ReadonlySet<number>,
+  boxes: NodeBox[],
+): boolean {
+  const current = new Map([...routes].map(([index, r]) => [index, simplify(r.points)]))
+  const groups = new Map<string, number[]>()
+  for (const e of graph.edges) {
+    const points = current.get(e.index)
+    if (!edges.has(e.index) || points === undefined || routes.get(e.index)?.kind !== 'direct') continue
+    const n = points.length
+    const side =
+      n < 4 || runIsFree(current, e.index, points[n - 2], points[n - 1])
+        ? 0
+        : Math.sign(points[n - 3].y - points[n - 1].y)
+    if (side !== 0) groups.set(`${e.target}:${side}`, [...(groups.get(`${e.target}:${side}`) ?? []), e.index])
+  }
+  const turn = (index: number): number => {
+    const points = current.get(index) as Point[]
+    return points[points.length - 2].x
+  }
+  let changed = false
+  for (const group of groups.values()) {
+    const sorted = [...group].sort((a, b) => turn(a) - turn(b) || a - b)
+    // The edges that turn first stay on the line when the later ones can't all have lanes beside them.
+    for (let first = 0; first < sorted.length; first++) {
+      const lanes = new Map<number, Point[]>()
+      let level = 0
+      for (const index of sorted.slice(first)) {
+        const points = current.get(index) as Point[]
+        const n = points.length
+        const line = points[n - 1].y
+        const side = Math.sign(points[n - 3].y - line)
+        for (let k = level + 1; k * PARALLEL_GAP + JOG <= Math.abs(points[n - 3].y - line); k++) {
+          const lane = parallelLane(points, side * k * PARALLEL_GAP, boxes)
+          if (lane === null) continue
+          lanes.set(index, lane)
+          level = k
+          break
+        }
+        if (!lanes.has(index)) break
+      }
+      if (lanes.size !== sorted.length - first) continue
+      const after = new Map([...current].map(([index, points]) => [index, lanes.get(index) ?? points]))
+      const free = [...lanes].every(([index, lane]) =>
+        runIsFree(after, index, lane[lane.length - 4], lane[lane.length - 3]),
+      )
+      if (!free) continue
+      for (const [index, lane] of lanes) {
+        current.set(index, lane)
+        const route = routes.get(index) as EdgeRoute
+        routes.set(index, { ...route, points: lane, label: labelPoint(lane) })
+      }
+      changed = true
+      break
+    }
+  }
+  return changed
 }
 
 /**
  * Where each left-to-right edge turns: next to a source with several such edges out, so its branches fork at one
- * corner; else next to a target with several in, so they join just before it.
+ * corner; else next to a target with several in, so they join just before it; else next to the source for an edge
+ * with a label, so the label has the long run after the turn.
  */
 function bendPlaces(graph: WorkflowGraph, byIndex: Map<number, NodeBox>): Map<number, BendAt> {
   const outs = new Map<number, number>()
@@ -363,7 +516,17 @@ function bendPlaces(graph: WorkflowGraph, byIndex: Map<number, NodeBox>): Map<nu
   }
   const out = new Map<number, BendAt>()
   for (const e of forward) {
-    out.set(e.index, (outs.get(e.source) ?? 0) > 1 ? 'source' : (ins.get(e.target) ?? 0) > 1 ? 'target' : 'middle')
+    const labelled = e.condition !== null || e.order !== null
+    out.set(
+      e.index,
+      (outs.get(e.source) ?? 0) > 1
+        ? 'source'
+        : (ins.get(e.target) ?? 0) > 1
+          ? 'target'
+          : labelled
+            ? 'source'
+            : 'middle',
+    )
   }
   return out
 }
@@ -372,6 +535,7 @@ function routeEdges(graph: WorkflowGraph, placement: Placement, byIndex: Map<num
   const routes = new Map<number, EdgeRoute>()
   const loops: Span[] = []
   const bends = bendPlaces(graph, byIndex)
+  const twins = new Map<string, number>()
   for (const e of graph.edges) {
     const s = byIndex.get(e.source)
     const t = byIndex.get(e.target)
@@ -419,7 +583,15 @@ function routeEdges(graph: WorkflowGraph, placement: Placement, byIndex: Map<num
       continue
     }
 
-    const points = routeAround(sR, tL, placement.boxes, bends.get(e.index))
+    const base = routeAround(sR, tL, placement.boxes, bends.get(e.index))
+    // A second or later edge between the same two nodes takes a lane of its own, below then above the first.
+    const twin = twins.get(`${e.source}>${e.target}`) ?? 0
+    twins.set(`${e.source}>${e.target}`, twin + 1)
+    const offset = Math.ceil(twin / 2) * PARALLEL_GAP * (twin % 2 === 1 ? 1 : -1)
+    const points =
+      twin === 0
+        ? base
+        : (parallelLane(base, offset, placement.boxes) ?? parallelLane(base, -offset, placement.boxes) ?? base)
     routes.set(e.index, { kind: 'direct', points, label: labelPoint(points) })
   }
   return routes
@@ -574,7 +746,14 @@ export function layoutWorkflow(
   const ghosts = placeGhosts(drawn.danglingEdges, byIndex, placement.boxes)
   const obstacles = [...placement.boxes, ...ghosts.map(ghostObstacle)]
   const routes = routeEdges(drawn, { boxes: obstacles }, byIndex)
-  placeLabels(drawn, routes, obstacles)
+  const unclear = placeLabels(drawn, routes, obstacles)
+  if (laneJoins(drawn, routes, unclear, obstacles)) {
+    for (const [index, route] of routes) {
+      const points = simplify(route.points)
+      routes.set(index, { ...route, points, label: labelPoint(points) })
+    }
+    placeLabels(drawn, routes, obstacles)
+  }
   for (const ghost of ghosts) {
     const edge = drawn.danglingAt(ghost.edgeIndex)
     const anchor = edge === undefined ? undefined : byIndex.get(edge.anchor)
