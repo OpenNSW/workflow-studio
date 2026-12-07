@@ -11,11 +11,27 @@ function loadFormPreview(): Promise<{ default: ComponentType<FormPreviewProps> }
   })
 }
 
-class Boundary extends Component<{ children: ReactNode; onRetry: () => void }, { error: Error | null }> {
+interface BoundaryProps {
+  children: ReactNode
+  onRetry: () => void
+  /** What the form is drawn from; when one of them changes, a form that couldn't be drawn is tried again. */
+  drawnFrom: readonly unknown[]
+}
+
+class Boundary extends Component<BoundaryProps, { error: Error | null }> {
   state: { error: Error | null } = { error: null }
 
   static getDerivedStateFromError(error: Error): { error: Error } {
     return { error }
+  }
+
+  componentDidUpdate(previous: BoundaryProps) {
+    const changed =
+      previous.drawnFrom.length !== this.props.drawnFrom.length ||
+      previous.drawnFrom.some((v, i) => v !== this.props.drawnFrom[i])
+    if (changed && this.state.error !== null && !(this.state.error instanceof FormLoadError)) {
+      this.setState({ error: null })
+    }
   }
 
   render() {
@@ -47,8 +63,9 @@ class Boundary extends Component<{ children: ReactNode; onRetry: () => void }, {
 }
 
 /**
- * The form preview, loaded when the first form is shown. A failed import stays rejected inside its lazy component, so
- * each retry uses a new one.
+ * The form preview, loaded when the first form is shown. A form that can't be drawn shows why in its place, and is drawn
+ * again when its schema or UI schema changes. A failed import stays rejected inside its lazy component, so each retry
+ * uses a new one.
  */
 export function FormBoundary(props: FormPreviewProps) {
   const [attempt, setAttempt] = useState(0)
@@ -56,6 +73,7 @@ export function FormBoundary(props: FormPreviewProps) {
   return (
     <Boundary
       key={attempt}
+      drawnFrom={[props.schema, props.uiSchema]}
       onRetry={() => {
         setPreview(() => lazy(loadFormPreview))
         setAttempt((n) => n + 1)

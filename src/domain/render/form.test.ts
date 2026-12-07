@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { customKeywords, readFormTemplate } from '@/domain/render/form'
+import { isStepperForm, readFormTemplate } from '@/domain/render/form'
 
 describe('readFormTemplate', () => {
   it('returns the schema and uiSchema, or null for a missing uiSchema', () => {
@@ -16,19 +16,16 @@ describe('readFormTemplate', () => {
   })
 })
 
-describe('customKeywords', () => {
-  it('finds every x- keyword with the pointer of the property it sits on', () => {
-    const schema = {
-      properties: { a: { type: 'string', 'x-search': { url: 'x' } }, 'b/c': { items: [{ 'x-file': true }] } },
-    }
-    expect(customKeywords(schema)).toEqual([
-      { pointer: '/properties/a', keyword: 'x-search' },
-      { pointer: '/properties/b~1c/items/0', keyword: 'x-file' },
-    ])
+describe('isStepperForm', () => {
+  it('is true for a root Categorization whose variant is stepper', () => {
+    expect(isStepperForm({ type: 'Categorization', options: { variant: 'stepper' }, elements: [] })).toBe(true)
   })
 
-  it('finds none in a plain schema or a scalar', () => {
-    expect(customKeywords({ type: 'object' })).toEqual([])
-    expect(customKeywords(3)).toEqual([])
+  it('is false for tabs, another layout, no options or no UI schema', () => {
+    expect(isStepperForm({ type: 'Categorization', elements: [] })).toBe(false)
+    expect(isStepperForm({ type: 'Categorization', options: { variant: 'tabs' } })).toBe(false)
+    expect(isStepperForm({ type: 'VerticalLayout', options: { variant: 'stepper' } })).toBe(false)
+    expect(isStepperForm(null)).toBe(false)
+    expect(isStepperForm(undefined)).toBe(false)
   })
 })

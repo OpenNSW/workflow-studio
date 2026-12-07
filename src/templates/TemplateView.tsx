@@ -19,6 +19,7 @@ import { ProblemsPanel } from '@/problems/ProblemsPanel'
 import { focusProblemField } from '@/problems/focusProblemField'
 import { useProblems } from '@/problems/useProblems'
 import { PathText } from '@/ui/PathText'
+import { FormEditor } from '@/templates/FormEditor'
 import { RenderConfigEditor } from '@/templates/RenderConfigEditor'
 import { StepTemplateEditor } from '@/templates/StepTemplateEditor'
 import { TaskTemplateEditor, type EditorProps } from '@/templates/TaskTemplateEditor'
@@ -26,7 +27,7 @@ import { useTemplateDraft, type TemplateDraft } from '@/templates/useTemplateDra
 
 export interface TemplateViewProps {
   opened: OpenedWorkspace
-  /** The task template, step template or render config to edit. */
+  /** The task template, step template, render config or form to edit. */
   target: ArtifactRef
   /** Turns the app's workspace into the one after a save; without it a save still writes, and the app isn't told. */
   onWorkspaceChange?: (update: (current: Workspace) => Workspace) => void
@@ -34,7 +35,7 @@ export interface TemplateViewProps {
   readOnly?: boolean
 }
 
-type EditorKind = 'Task template' | 'Step template' | 'Render config'
+type EditorKind = 'Task template' | 'Step template' | 'Render config' | 'Form'
 
 interface Kind {
   label: EditorKind
@@ -49,6 +50,7 @@ function editorFor(artifact: Artifact): Kind | null {
   if (model?.kind === 'generic_template' && model.shape === 'render_config') {
     return { label: 'Render config', Editor: RenderConfigEditor }
   }
+  if (model?.kind === 'generic_template' && model.shape === 'form') return { label: 'Form', Editor: FormEditor }
   return null
 }
 
@@ -265,7 +267,7 @@ function Editing({
   )
 }
 
-/** The editor of a task template, step template or render config, opened from the task view. */
+/** The editor of a task template, step template, render config or form. */
 export function TemplateView({ opened, target, onWorkspaceChange, readOnly = false }: TemplateViewProps) {
   const { workspace, store } = opened
   const artifact = findArtifact(workspace, target)
@@ -289,7 +291,7 @@ export function TemplateView({ opened, target, onWorkspaceChange, readOnly = fal
   if (kind === null) {
     return (
       <Centered>
-        <Notice>{`${artifact.ref.id} isn't a task template, step template or render config, so it can't be edited here.`}</Notice>
+        <Notice>{`${artifact.ref.id} isn't a task template, step template, render config or form, so it can't be edited here.`}</Notice>
       </Centered>
     )
   }

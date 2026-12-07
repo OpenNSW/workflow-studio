@@ -58,38 +58,47 @@ describe('categoryOf and categoryLabel', () => {
 })
 
 describe('tabs and what opens', () => {
-  it('gives the four kinds the studio shows a tab each and puts the rest under Other files', () => {
+  it('gives the five kinds the studio shows a tab each and puts the rest under Other files', () => {
     expect(tabOf('workflow')).toBe('workflow')
     expect(tabOf('subtask_template')).toBe('subtask_template')
     expect(tabOf('render_config')).toBe('render_config')
-    expect(tabOf('form')).toBe('other')
+    expect(tabOf('form')).toBe('form')
+    expect(tabLabel('form')).toBe('Forms')
+    expect(tabOf('markdown')).toBe('other')
     expect(tabOf('custom:x')).toBe('other')
     expect(tabLabel('other')).toBe('Other files')
     expect(tabLabel('subtask_template')).toBe('Step templates')
   })
 
-  it('opens workflows, task and step templates and render configs, and nothing else', () => {
+  it('opens workflows, task and step templates, render configs and forms, and nothing else', () => {
     expect(isOpenable(artifact('workflow', 'w'))).toBe(true)
     expect(isOpenable(artifact('task_template', 't'))).toBe(true)
     expect(isOpenable(artifact('subtask_template', 's'))).toBe(true)
     expect(isOpenable(generic('r', 'render_config'))).toBe(true)
-    expect(isOpenable(generic('f', 'form'))).toBe(false)
+    expect(isOpenable(generic('f', 'form'))).toBe(true)
+    expect(isOpenable(generic('m', 'markdown'))).toBe(false)
     expect(isOpenable(artifact('generic_template', 'broken'))).toBe(false)
     expect(isOpenable(artifact('static_data', 'd'))).toBe(false)
     expect(isOpenable(artifact('', ''))).toBe(false)
   })
 
   it('says why a row doesn’t open', () => {
-    expect(notOpenableReason('form')).toMatch(/preview of the render configs/)
+    expect(notOpenableReason('markdown')).toMatch(/preview of the render configs/)
     expect(notOpenableReason('invalid')).toMatch(/TNSW skips it/)
     expect(notOpenableReason('static_data')).toMatch(/no screen/)
   })
 
   it('counts the non-empty tabs in order and picks the one asked for, else the first', () => {
-    const b = bundle('b', [generic('f', 'form'), artifact('subtask_template', 's'), artifact('workflow', 'w')])
+    const b = bundle('b', [
+      generic('m', 'markdown'),
+      generic('f', 'form'),
+      artifact('subtask_template', 's'),
+      artifact('workflow', 'w'),
+    ])
     expect(tabsOf(b)).toEqual([
       { tab: 'workflow', count: 1 },
       { tab: 'subtask_template', count: 1 },
+      { tab: 'form', count: 1 },
       { tab: 'other', count: 1 },
     ])
     expect(shownTab(b, 'subtask_template')).toBe('subtask_template')

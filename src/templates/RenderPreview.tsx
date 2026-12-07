@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { Badge, Button, Heading, Text } from '@radix-ui/themes'
 import { isJsonObject } from '@/domain/artifacts/parse'
-import { customKeywords, readFormTemplate } from '@/domain/render/form'
+import { readFormTemplate } from '@/domain/render/form'
 import { previewRenderState, type PreviewHandle, type PreviewSection } from '@/domain/render/preview'
+import { staticDataLookup, type StaticDataLookup } from '@/domain/render/staticData'
 import { CORE_PROJECTORS } from '@/domain/render/vocabulary'
 import type { RenderSummary } from '@/domain/renderSummary'
 import { findArtifact, type Workspace } from '@/domain/workspace'
@@ -39,10 +40,12 @@ function SectionBody({
   workspace,
   bundle,
   section,
+  staticData,
 }: {
   workspace: Workspace
   bundle: string
   section: PreviewSection
+  staticData: StaticDataLookup
 }) {
   const { projector, templateId } = section
   if (projector !== null && !(CORE_PROJECTORS as readonly string[]).includes(projector)) {
@@ -76,14 +79,13 @@ function SectionBody({
   }
   const form = readFormTemplate(model.value)
   if ('problem' in form) return <Note>{`This form can’t be previewed: ${form.problem}`}</Note>
-  const keywords = [...new Set(customKeywords(form.schema).map((c) => c.keyword))]
   return (
-    <>
-      <FormBoundary schema={form.schema} uiSchema={form.uiSchema} readonly={section.handles.length === 0} />
-      {keywords.length > 0 && (
-        <Text size="1" color="gray">{`Custom keywords are drawn as their base type: ${keywords.join(', ')}.`}</Text>
-      )}
-    </>
+    <FormBoundary
+      schema={form.schema}
+      uiSchema={form.uiSchema}
+      readonly={section.handles.length === 0}
+      staticData={staticData}
+    />
   )
 }
 
@@ -91,10 +93,12 @@ function SectionArticle({
   workspace,
   bundle,
   section,
+  staticData,
 }: {
   workspace: Workspace
   bundle: string
   section: PreviewSection
+  staticData: StaticDataLookup
 }) {
   return (
     <article
@@ -117,7 +121,7 @@ function SectionArticle({
           <Badge variant="soft" color="amber" size="1">{`needs claim: ${section.needsClaim}`}</Badge>
         )}
       </div>
-      <SectionBody workspace={workspace} bundle={bundle} section={section} />
+      <SectionBody workspace={workspace} bundle={bundle} section={section} staticData={staticData} />
       {section.handles.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {section.handles.map((handle, i) => (
@@ -137,6 +141,7 @@ export function RenderPreview({ workspace, bundle, summary, states }: RenderPrev
   const [chosen, setChosen] = useState(states.includes('PENDING_USER') ? 'PENDING_USER' : (states[0] ?? ''))
   const state = states.includes(chosen) ? chosen : (states[0] ?? '')
   const preview = useMemo(() => previewRenderState(summary, state), [summary, state])
+  const staticData = useMemo(() => staticDataLookup(workspace, bundle), [workspace, bundle])
   return (
     <section aria-label="Preview" className="flex min-w-0 flex-col gap-3">
       <div className="flex items-center gap-3">
@@ -166,7 +171,13 @@ export function RenderPreview({ workspace, bundle, summary, states }: RenderPrev
         </Text>
       ) : (
         preview.sections.map((section) => (
-          <SectionArticle key={section.key} workspace={workspace} bundle={bundle} section={section} />
+          <SectionArticle
+            key={section.key}
+            workspace={workspace}
+            bundle={bundle}
+            section={section}
+            staticData={staticData}
+          />
         ))
       )}
     </section>

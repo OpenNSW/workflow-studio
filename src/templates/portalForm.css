@@ -1,0 +1,140 @@
+/* The renderers' own stylesheet is a separate Tailwind build (the upload dropzone's utilities, such as .hidden). It sits
+ * in the vendor-jsonforms layer, which index.css declares first, so none of its rules can outrank the studio's. */
+@import '@opennsw/jsonforms-renderers/styles.css' layer(vendor-jsonforms);
+
+/* The trader portal's form styling, scoped to a previewed form and drawn with the studio's Radix colours: fields on the
+ * panel colour with a grey border, an accent ring on focus, a red border when invalid, and read-only fields flat grey.
+ * !important ties with Radix's own :where()-wrapped variant rules, whichever of the two loads later. */
+.portal-form {
+  --form-steps-offset: 0px;
+}
+.portal-form-card {
+  border-radius: 1rem;
+  background-color: var(--color-panel-solid);
+  box-shadow:
+    0 4px 6px -1px rgb(0 0 0 / 0.07),
+    0 2px 4px -2px rgb(0 0 0 / 0.07);
+}
+.portal-form :is(.rt-TextFieldRoot, .rt-SelectTrigger, .rt-TextAreaRoot).rt-variant-surface {
+  background-color: var(--color-panel-solid) !important;
+  box-shadow: inset 0 0 0 1px var(--gray-9) !important;
+  transition: box-shadow 120ms ease;
+}
+.portal-form :is(.rt-TextFieldRoot, .rt-SelectTrigger, .rt-TextAreaRoot).rt-variant-surface:hover {
+  box-shadow: inset 0 0 0 1px var(--gray-10) !important;
+}
+.portal-form .rt-TextFieldRoot.rt-variant-surface:focus-within,
+.portal-form .rt-TextAreaRoot.rt-variant-surface:focus-within,
+.portal-form .rt-SelectTrigger.rt-variant-surface:focus-visible,
+.portal-form .rt-SelectTrigger.rt-variant-surface[data-state='open'] {
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--accent-9) 25%, transparent),
+    inset 0 0 0 1px var(--accent-9) !important;
+}
+.portal-form :is(.rt-TextFieldRoot, .rt-SelectTrigger, .rt-TextAreaRoot).rt-variant-surface[data-accent-color='red'] {
+  box-shadow: inset 0 0 0 1px var(--red-9) !important;
+}
+.portal-form .rt-TextFieldRoot.rt-variant-surface:has(.rt-TextFieldInput:disabled),
+.portal-form .rt-TextAreaRoot.rt-variant-surface:has(.rt-TextAreaInput:disabled),
+.portal-form .rt-SelectTrigger.rt-variant-surface:disabled {
+  background-color: var(--gray-3) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  cursor: default;
+}
+.portal-form :is(.rt-TextFieldInput, .rt-TextAreaInput):disabled,
+.portal-form .rt-SelectTrigger.rt-variant-surface:disabled {
+  color: var(--gray-12) !important;
+  -webkit-text-fill-color: var(--gray-12);
+  opacity: 1;
+}
+.portal-form :is(.rt-TextFieldInput, .rt-TextAreaInput):disabled::placeholder {
+  color: var(--gray-11) !important;
+  -webkit-text-fill-color: var(--gray-11);
+}
+
+/* Field sizes and labels. */
+.portal-form .rt-TextFieldRoot.rt-r-size-2 {
+  --text-field-height: 2.75rem !important;
+  --text-field-border-radius: 0.5rem !important;
+}
+.portal-form .rt-TextFieldRoot.rt-r-size-3 {
+  --text-field-height: 3rem !important;
+  --text-field-border-radius: 0.5rem !important;
+}
+.portal-form .rt-SelectTrigger.rt-r-size-2 {
+  --select-trigger-height: 2.75rem !important;
+  border-radius: 0.5rem !important;
+}
+.portal-form .rt-SelectTrigger.rt-r-size-3 {
+  --select-trigger-height: 3rem !important;
+  border-radius: 0.5rem !important;
+}
+.portal-form .rt-TextAreaRoot {
+  border-radius: 0.5rem !important;
+  padding: 0.75rem !important;
+}
+.portal-form label.rt-Text {
+  color: var(--gray-11) !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.01em;
+}
+
+/* A form with nothing to change shows each value as plain text under its label, not in a box, and hides placeholders
+ * that would read as answers, except a "Not provided" the renderer marks data-empty-answer. */
+.portal-form [data-form-review] :is(.rt-TextFieldRoot, .rt-TextAreaRoot, .rt-SelectTrigger).rt-variant-surface,
+.portal-form [data-form-review] .rt-TextFieldRoot.rt-variant-surface:has(.rt-TextFieldInput:disabled),
+.portal-form [data-form-review] .rt-TextAreaRoot.rt-variant-surface:has(.rt-TextAreaInput:disabled),
+.portal-form [data-form-review] .rt-SelectTrigger.rt-variant-surface:disabled {
+  background-color: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  --text-field-padding: 0px;
+  --text-area-padding-x: 0px;
+  --text-area-padding-y: 0px;
+  padding-inline: 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+}
+.portal-form [data-form-review] .rt-SelectIcon,
+.portal-form [data-form-review] .rt-TextFieldSlot {
+  display: none;
+}
+.portal-form [data-form-review] :is(.rt-TextFieldInput, .rt-TextAreaInput)::placeholder {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent;
+}
+.portal-form [data-form-review] .rt-SelectTrigger[data-placeholder] .rt-SelectTriggerInner {
+  visibility: hidden;
+}
+.portal-form [data-form-review] :is(.rt-TextFieldInput, .rt-TextAreaInput)[data-empty-answer]::placeholder {
+  color: var(--gray-11) !important;
+  -webkit-text-fill-color: var(--gray-11);
+  font-weight: 400;
+}
+.portal-form [data-form-review] .rt-SelectTrigger[data-placeholder][data-empty-answer] .rt-SelectTriggerInner {
+  visibility: visible;
+  color: var(--gray-11);
+  font-weight: 400;
+}
+.portal-form [data-form-review] .rt-RadioGroupItem + .rt-Text {
+  color: var(--gray-12) !important;
+}
+.portal-form [data-form-review] label.rt-Text.rt-r-weight-bold {
+  font-size: 13px;
+  font-weight: 400 !important;
+}
+.portal-form [data-form-review] label.rt-Text.rt-r-weight-bold > .rt-Text[data-accent-color='red'] {
+  display: none;
+}
+.portal-form [data-form-review] :is(.rt-TextFieldInput, .rt-TextAreaInput, .rt-SelectTrigger) {
+  font-size: 15px !important;
+  font-weight: 500;
+  padding-block: 2px;
+}
+.portal-form
+  [data-form-review]
+  :is(.rt-TextFieldRoot, .rt-TextAreaRoot, .rt-SelectTrigger, div:has(> .rt-TextFieldRoot))
+  ~ .rt-Text[data-accent-color='gray'] {
+  display: none;
+}

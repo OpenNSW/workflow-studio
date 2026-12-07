@@ -4,6 +4,7 @@ import type { Reference } from '@/domain/references'
 import type { Workspace } from '@/domain/workspace'
 import { plainValue } from '@/canvas/fieldValues'
 import { PathText } from '@/ui/PathText'
+import { FormPreviewPopover } from '@/task/FormPreviewPopover'
 
 export interface ReferenceLinkProps {
   workspace: Workspace
@@ -17,7 +18,10 @@ export interface ReferenceLinkProps {
 
 const DOT_COLOR = { resolved: 'bg-(--green-9)', broken: 'bg-(--red-9)' } as const
 
-/** The id a link names, with a dot for whether its target is loaded or failed to load; a loaded one can be opened. */
+/**
+ * The id a link names, with a dot for whether its target is loaded or failed to load; a loaded one can be opened. A link to
+ * a form also offers a preview of the form in place.
+ */
 export function ReferenceLink({ workspace, reference, value, onOpen, openButton = true }: ReferenceLinkProps) {
   if (reference === undefined) {
     return (
@@ -48,6 +52,7 @@ export function ReferenceLink({ workspace, reference, value, onOpen, openButton 
     )
   }
   const { artifact } = state
+  const isForm = artifact.model?.kind === 'generic_template' && artifact.model.shape === 'form'
   const crossBundle = artifact.ref.bundle !== reference.from.bundle
   return (
     <span className="flex min-w-0 flex-col items-start gap-1">
@@ -82,6 +87,13 @@ export function ReferenceLink({ workspace, reference, value, onOpen, openButton 
           </Text>
           <PathText path={artifact.path} />
         </span>
+      )}
+      {state.state === 'resolved' && isForm && (
+        <FormPreviewPopover
+          workspace={workspace}
+          artifact={artifact}
+          onOpen={onOpen && state.idOpen ? () => state.idOpen && onOpen(state.idOpen) : undefined}
+        />
       )}
       {openButton && state.state === 'resolved' && onOpen && state.open && state.openLabel && (
         <Button
