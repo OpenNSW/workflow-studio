@@ -5,14 +5,16 @@ import { createMemoryStore } from '@/domain/memoryStore'
 import { findArtifact, openWorkspace } from '@/domain/workspace'
 import { WorkflowView } from '@/canvas/WorkflowView'
 
-// A layout the router can't handle: it throws whenever stored positions are given.
+// A layout the router can't handle: it reports a failure, and gives the automatic layout, whenever stored positions are given.
 vi.mock('@/canvas/graph/layout', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/canvas/graph/layout')>()
   return {
     ...actual,
-    layoutWorkflow: (...args: Parameters<typeof actual.layoutWorkflow>) => {
-      if (args[1] && args[1].size > 0) throw new Error('router failed')
-      return actual.layoutWorkflow(...args)
+    layoutOrFallback: (...args: Parameters<typeof actual.layoutOrFallback>) => {
+      if (args[1].size > 0) {
+        return { layout: actual.layoutWorkflow(args[0], new Map(), args[2]), failure: 'router failed' }
+      }
+      return actual.layoutOrFallback(...args)
     },
   }
 })

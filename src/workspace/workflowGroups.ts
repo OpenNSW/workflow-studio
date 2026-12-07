@@ -56,3 +56,51 @@ export function groupWorkflows(workflows: readonly Artifact[], index: ReferenceI
   }
   return ORDER.filter((key) => rows[key].length > 0).map((key) => ({ key, title: TITLES[key], rows: rows[key] }))
 }
+
+/** The first segment of the manifest path, the process the workflow belongs to; empty for a file at the bundle's root. */
+export function processFolder(artifact: Artifact): string {
+  const at = artifact.rowPath.indexOf('/')
+  return at < 0 ? '' : artifact.rowPath.slice(0, at)
+}
+
+export interface FolderGroup {
+  folder: string
+  rows: WorkflowRow[]
+}
+
+/** `rows` by process folder, the folder with the most rows first and ties in the order folders first appear. */
+export function macroFolders(rows: readonly WorkflowRow[]): FolderGroup[] {
+  const folders = new Map<string, WorkflowRow[]>()
+  for (const row of rows) {
+    const folder = processFolder(row.artifact)
+    folders.set(folder, [...(folders.get(folder) ?? []), row])
+  }
+  return [...folders.entries()]
+    .map(([folder, list], appeared) => ({ folder, rows: list, appeared }))
+    .sort((a, b) => b.rows.length - a.rows.length || a.appeared - b.appeared)
+    .map(({ folder, rows: list }) => ({ folder, rows: list }))
+}
+
+function nameOf(artifact: Artifact): string {
+  const name = artifact.model?.kind === 'workflow' ? artifact.model.value.name : null
+  return typeof name === 'string' ? name : ''
+}
+
+/** The rows whose id, name or process folder holds every word of `query`, ignoring case; all rows for a blank query. */
+export function filterWorkflows(rows: readonly WorkflowRow[], query: string): WorkflowRow[] {
+  const words = query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((w) => w !== '')
+  if (words.length === 0) return [...rows]
+  return rows.filter(({ artifact }) => {
+    const text = `${artifact.ref.id}\n${nameOf(artifact)}\n${processFolder(artifact)}`.toLowerCase()
+    return words.every((word) => text.includes(word))
+  })
+}
+
+/** What the workspace screen's list keeps while a workflow is open: the filter text and the bundles whose task workflows are shown. */
+export interface WorkspaceListState {
+  query: string
+  taskGroupsOpen: ReadonlySet<string>
+}

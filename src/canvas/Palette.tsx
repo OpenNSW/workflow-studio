@@ -4,14 +4,19 @@ import { PALETTE_MIME } from '@/canvas/WorkflowCanvas'
 
 /**
  * What can be added to the workflow: node types, and the templates a node can start. Each entry is a button, so the
- * keyboard adds it, and draggable, so the pointer drops it where it should go.
+ * keyboard adds it, and draggable, so the pointer drops it where it should go. With `disabled`, no entry adds anything.
  */
-export function Palette({ groups, onAdd }: { groups: PaletteGroup[]; onAdd: (entry: PaletteEntry) => void }) {
+export function Palette({
+  groups,
+  onAdd,
+  disabled = false,
+}: {
+  groups: PaletteGroup[]
+  onAdd: (entry: PaletteEntry) => void
+  disabled?: boolean
+}) {
   return (
-    <section
-      aria-label="Palette"
-      className="flex max-h-64 shrink-0 flex-col gap-3 overflow-y-auto border-b border-(--gray-a5) p-3"
-    >
+    <section aria-label="Palette" className="flex flex-col gap-3 p-3">
       {groups.map((group) => (
         <div key={group.key} role="group" aria-label={group.title} className="flex flex-col gap-1.5">
           <Heading as="h3" size="1" color="gray">
@@ -23,7 +28,8 @@ export function Palette({ groups, onAdd }: { groups: PaletteGroup[]; onAdd: (ent
               variant="surface"
               color="gray"
               size="2"
-              draggable
+              disabled={disabled}
+              draggable={!disabled}
               aria-label={`Add ${entry.label}`}
               title={`Add ${entry.label}. Click, press Enter, or drag it onto the canvas.`}
               className="!justify-start"

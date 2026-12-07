@@ -8,6 +8,7 @@ import { buildWorkflowGraph, type WorkflowGraph } from '@/canvas/graph/workflowG
 import {
   CANVAS_MIN_ZOOM,
   LOW_DETAIL_ZOOM,
+  READABLE_ZOOM,
   fitZoom,
   layoutWorkflow,
   openingViewport,
@@ -211,7 +212,7 @@ describe('AT-D5: the opening viewport', () => {
     expect(maxY * zoom + y).toBeLessThanOrEqual(size.height + 0.5)
   })
 
-  it('AT-D5: npqs_workflow.json in 1000×600 opens at LOW_DETAIL_ZOOM with START 40 px from the left, centred vertically', async () => {
+  it('AT-D5: npqs_workflow.json in 1000×600 opens at READABLE_ZOOM with START 40 px from the left, centred vertically', async () => {
     const definition = await npqsMacro()
     const graph = buildWorkflowGraph(definition)
     const layout = layoutWorkflow(graph)
@@ -220,7 +221,7 @@ describe('AT-D5: the opening viewport', () => {
     const view = openingViewport(graph, layout, size)
     expect(view).not.toBeNull()
     const { x, y, zoom } = view!
-    expect(zoom).toBe(LOW_DETAIL_ZOOM)
+    expect(zoom).toBe(READABLE_ZOOM)
 
     const startIndex = definition.nodes.findIndex((n) => n.type === 'START')
     const start = layout.byIndex.get(startIndex)!

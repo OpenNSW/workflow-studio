@@ -48,9 +48,11 @@ export function EdgeEditFields({ edge, edit }: { edge: GraphEdge; edit: Inspecto
             </Button>
           </>
         )}
-        <Button size="2" color="red" variant="soft" onClick={() => edit.remove('edge', edge.index)}>
-          Delete edge
-        </Button>
+        {!edit.hidden.has(`e${edge.index}`) && (
+          <Button size="2" color="red" variant="soft" onClick={() => edit.remove('edge', edge.index)}>
+            Delete edge
+          </Button>
+        )}
       </div>
     </div>
   )

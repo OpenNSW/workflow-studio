@@ -61,7 +61,7 @@ describe('Inspector open actions', () => {
 
   it('offers no open button without onOpen', async () => {
     await setup('macro', node(1, 'run'), false)
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /open/i })).not.toBeInTheDocument()
   })
 
   it('opens the workflow of a SAME_TEMPLATE split from its link', async () => {
@@ -76,7 +76,7 @@ describe('Inspector open actions', () => {
   it('says a DIFFERENT_TEMPLATES split starts workflows known only at run time, with no button', async () => {
     await setup('macro', node(5, 'various'))
     expect(screen.getByText('The workflows this split starts are known only at run time.')).toBeInTheDocument()
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /open/i })).not.toBeInTheDocument()
   })
 
   it('describes the step template of a task-level TASK node', async () => {
@@ -125,6 +125,6 @@ describe('Inspector open actions', () => {
 
   it('offers no open button for a split whose target is missing', async () => {
     await setup('macro', node(4, 'lost-split'))
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /open/i })).not.toBeInTheDocument()
   })
 })

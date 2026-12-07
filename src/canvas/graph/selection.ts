@@ -1,8 +1,9 @@
 import type { EditSelection } from '@/domain/workflowEdit/state'
+import type { WorkflowLayout } from '@/canvas/graph/layout'
 import type { WorkflowGraph } from '@/canvas/graph/workflowGraph'
 
-/** A React Flow element id: `n` or `e` and the file index. */
-export type ElementKey = `n${number}` | `e${number}`
+/** A React Flow element id: `n`, `e` or `r` and the file index; `r` is the box of a collapsed region, by its split's index. */
+export type ElementKey = `n${number}` | `e${number}` | `r${number}`
 
 /** A node or edge by file index and id; the id guards against the entry at that index having changed. */
 export type CanvasSelection = EditSelection
@@ -13,12 +14,27 @@ export function selectionKey(s: Chosen): ElementKey {
   return s.element === 'node' ? `n${s.index}` : `e${s.index}`
 }
 
-/** The drawn node or edge a React Flow element id names; null when the id is none or the entry isn't drawn. */
+/** What a collapsed layout hides and boxes. */
+type Collapsed = Pick<WorkflowLayout, 'hidden' | 'regionOf'>
+
+/** The element a selection is drawn as: a node inside a collapsed region is drawn as the region's box. */
+export function displayKey(s: Chosen, layout?: Collapsed): ElementKey {
+  if (s.element === 'node') {
+    const split = layout?.regionOf.get(s.index)
+    if (split !== undefined) return `r${split}`
+  }
+  return selectionKey(s)
+}
+
+/**
+ * The drawn node or edge a React Flow element id names; null when the id is none or the entry isn't drawn. A region box
+ * names the node that starts its region.
+ */
 export function selectionOfKey(graph: WorkflowGraph, key: string): CanvasSelection {
-  const match = /^([ne])(\d+)$/.exec(key)
+  const match = /^([nre])(\d+)$/.exec(key)
   if (match === null) return null
   const index = Number(match[2])
-  if (match[1] === 'n') {
+  if (match[1] !== 'e') {
     const node = graph.nodeAt(index)
     return node ? { element: 'node', index, id: node.id } : null
   }
@@ -64,11 +80,21 @@ export function canvasKeyAction(
   return Object.hasOwn(KEY_ACTIONS, e.key) ? KEY_ACTIONS[e.key] : null
 }
 
-/** Drawn nodes in file order, then drawn edges in file order. */
-export function focusOrder(graph: WorkflowGraph): Chosen[] {
+/**
+ * Drawn nodes in file order, then drawn edges in file order. With a collapsed layout, a region's box stands where its
+ * split would be, as the split, and the nodes and edges the layout doesn't draw are left out.
+ */
+export function focusOrder(
+  graph: WorkflowGraph,
+  layout?: Collapsed & Pick<WorkflowLayout, 'routes' | 'regionBoxes'>,
+): Chosen[] {
+  const boxes = new Set(layout?.regionBoxes.map((b) => b.split))
+  const drawn = (index: number) => layout === undefined || !layout.hidden.has(index) || boxes.has(index)
   return [
-    ...graph.nodes.map((n): Chosen => ({ element: 'node', index: n.index, id: n.id })),
-    ...graph.edges.map((e): Chosen => ({ element: 'edge', index: e.index, id: e.id })),
+    ...graph.nodes.filter((n) => drawn(n.index)).map((n): Chosen => ({ element: 'node', index: n.index, id: n.id })),
+    ...graph.edges
+      .filter((e) => layout === undefined || layout.routes.has(e.index))
+      .map((e): Chosen => ({ element: 'edge', index: e.index, id: e.id })),
   ]
 }
 

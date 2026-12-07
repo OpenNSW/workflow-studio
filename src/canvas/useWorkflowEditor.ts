@@ -3,7 +3,8 @@ import { EditorSessionsContext, type EditorSession } from '@/app/editorSessions'
 import { useUnsavedGuard, useUnsavedGuardState } from '@/app/unsavedGuard'
 import type { Artifact, ArtifactRef, WorkflowDefinition } from '@/domain/artifacts/types'
 import { applyPrepared, mergeWritten, prepareChain, type AppliedChange, type PrepareStep } from '@/domain/change'
-import { loadEditorMeta, type LoadedEditorMeta, type NodePosition } from '@/domain/editorMeta'
+import { loadEditorMeta, type LoadedEditorMeta, type NodePosition, type WorkflowEditorMeta } from '@/domain/editorMeta'
+import type { JsonValue } from '@/domain/json/parse'
 import { gateSave, SaveCheckError, type SaveProblem } from '@/domain/saveCheck'
 import { StudioError, type WorkspaceStore } from '@/domain/storage'
 import { findArtifact, openWorkspace, type Workspace } from '@/domain/workspace'
@@ -20,7 +21,7 @@ import {
 import { setNodeText, type EditOutcome, type EditRefusal } from '@/domain/workflowEdit/ops'
 import { CONFLICT_MESSAGE, workflowSaveSteps } from '@/domain/workflowEdit/saveSteps'
 import { fillPositions, isDirty, type Centre, type EditSelection, type EditorState } from '@/domain/workflowEdit/state'
-import { layoutWorkflow } from '@/canvas/graph/layout'
+import { layoutOrFallback } from '@/canvas/graph/layout'
 import { centresOf } from '@/canvas/graph/placement'
 import { buildWorkflowGraph } from '@/canvas/graph/workflowGraph'
 import { selectionKey } from '@/canvas/graph/selection'
@@ -60,6 +61,8 @@ export interface WorkflowEditorApi {
   state: EditorState
   /** The level the layout file pins, if it pins one. */
   pinnedLevel: 'macro' | 'task' | undefined
+  /** The layout file holds a `regions` member the studio can't read, so region names can't be edited. */
+  regionsReadOnly: boolean
   /** The positions to draw: the state's, with the node being dragged where the pointer has it. */
   positionsForView: ReadonlyMap<string, NodePosition>
   canUndo: boolean
@@ -104,14 +107,8 @@ function definitionOf(artifact: Artifact): WorkflowDefinition {
 
 /** Every drawn node's centre: the stored ones, and an automatic layout's for the rest. */
 function filledPositions(definition: WorkflowDefinition, stored: ReadonlyMap<string, NodePosition>) {
-  const graph = buildWorkflowGraph(definition)
-  // TODO(#21): this layout fallback is also in WorkflowView and WorkflowEditor — one `layoutOrFallback`.
-  try {
-    return fillPositions(stored, centresOf(layoutWorkflow(graph, stored)))
-  } catch {
-    // A stored layout the router can't handle: place the nodes automatically, keeping the stored centres.
-    return fillPositions(stored, centresOf(layoutWorkflow(graph)))
-  }
+  const { layout } = layoutOrFallback(buildWorkflowGraph(definition), stored)
+  return fillPositions(stored, centresOf(layout))
 }
 
 function startSession(
@@ -121,8 +118,20 @@ function startSession(
 ): EditorSession {
   const definition = definitionOf(artifact)
   const failed = 'readFailed' in loaded
-  const meta = failed ? { nodes: new Map<string, NodePosition>() } : loaded.meta
-  const state: EditorState = { definition, positions: filledPositions(definition, meta.nodes) }
+  const meta: WorkflowEditorMeta = failed ? { nodes: new Map<string, NodePosition>() } : loaded.meta
+  const regionNames = new Map<string, string>()
+  const regionExtras = new Map<string, Record<string, JsonValue>>()
+  for (const [split, region] of meta.regions ?? []) {
+    if (region.name !== undefined) regionNames.set(split, region.name)
+    if (region.extra !== undefined) regionExtras.set(split, region.extra)
+  }
+  const state: EditorState = {
+    definition,
+    positions: filledPositions(definition, meta.nodes),
+    regionNames,
+    regionExtras,
+    ...(meta.regionsReadOnly ? { regionsReadOnly: true } : {}),
+  }
   return {
     history: startHistory(state, selection),
     saved: state,
@@ -187,7 +196,11 @@ export function useWorkflowEditor(args: WorkflowEditorArgs): WorkflowEditorApi {
 
   const present = session.history.present.state
   const dirty = isDirty(present, session.saved)
-  useUnsavedGuard(dirty, `Unsaved changes to workflow ${artifact.ref.id}`, { survivesPush: true, sessionKey: path })
+  useUnsavedGuard(dirty, `Unsaved changes to workflow ${artifact.ref.id}`, {
+    survivesPush: true,
+    sessionKey: path,
+    onDiscard: () => sessions.drop(path),
+  })
 
   const selectionRef = useRef(selection)
   useEffect(() => {
@@ -441,6 +454,7 @@ export function useWorkflowEditor(args: WorkflowEditorArgs): WorkflowEditorApi {
   return {
     state: present,
     pinnedLevel: session.meta.level,
+    regionsReadOnly: session.meta.regionsReadOnly === true,
     positionsForView,
     canUndo: canUndo(session.history),
     canRedo: canRedo(session.history),

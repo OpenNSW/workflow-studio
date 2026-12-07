@@ -23,17 +23,21 @@ export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowFlowNode>
   const text = lowDetail ? null : (
     <>
       <span
-        className="flex items-center gap-1 text-[10px] font-semibold tracking-wide uppercase"
+        className="flex items-center gap-1 text-[10px] leading-3 font-semibold tracking-wide uppercase"
         style={{ color: colors.muted }}
       >
         <Icon className="size-3 shrink-0" />
         {style.caption}
       </span>
-      <span className="truncate text-[13px] leading-tight font-medium" style={{ color: colors.text }}>
+      <span
+        className="line-clamp-2 text-[13px] leading-[15px] font-medium break-words"
+        style={{ color: colors.text }}
+        title={data.label}
+      >
         {data.label}
       </span>
       {data.detail !== null && (
-        <span className="truncate font-mono text-[11px] leading-tight" style={{ color: colors.muted }}>
+        <span className="truncate font-mono text-[11px] leading-[13px]" style={{ color: colors.muted }}>
           {data.detail}
         </span>
       )}
@@ -50,7 +54,9 @@ export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowFlowNode>
         {!lowDetail && (
           <>
             <Icon className="size-3.5 shrink-0" />
-            <span className="truncate text-[13px] font-semibold">{data.label}</span>
+            <span className="truncate text-[13px] font-semibold" title={data.label}>
+              {data.label}
+            </span>
           </>
         )}
       </div>
@@ -72,7 +78,7 @@ export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowFlowNode>
             vectorEffect="non-scaling-stroke"
           />
         </svg>
-        <div className="relative flex h-full min-w-0 flex-col justify-center gap-0.5 px-7">{text}</div>
+        <div className="relative flex h-full min-w-0 flex-col justify-center gap-px px-7">{text}</div>
       </div>
     )
   } else {
@@ -80,7 +86,7 @@ export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowFlowNode>
       style.shape === 'stack' ? `, 5px 5px 0 -1px var(--${style.color}-3), 5px 5px 0 0 var(--${style.color}-8)` : ''
     body = (
       <div
-        className={`relative flex h-full w-full min-w-0 flex-col justify-center gap-0.5 overflow-hidden py-1.5 pr-3 pl-4 ${
+        className={`relative flex h-full w-full min-w-0 flex-col justify-center gap-px overflow-hidden py-1 pr-3 pl-4 ${
           style.shape === 'rounded' ? 'rounded-3xl' : 'rounded-lg'
         } ${ring}`}
         style={{

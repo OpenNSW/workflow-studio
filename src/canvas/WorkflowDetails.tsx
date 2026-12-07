@@ -1,4 +1,4 @@
-import { Badge, Code, Heading, Text } from '@radix-ui/themes'
+import { Badge, Code } from '@radix-ui/themes'
 import type { Artifact, ArtifactRef, WorkflowDefinition } from '@/domain/artifacts/types'
 import { usedBy, type OpenTarget } from '@/domain/drilldown'
 import type { ReferenceIndex } from '@/domain/references'
@@ -45,14 +45,6 @@ export function WorkflowDetails({
   const name = typeof definition.name === 'string' && definition.name !== '' ? definition.name : null
   return (
     <>
-      <div className="flex flex-col gap-1">
-        <Text size="1" color="gray" weight="medium">
-          Workflow
-        </Text>
-        <Heading as="h2" size="4">
-          {name ?? artifact.ref.id}
-        </Heading>
-      </div>
       {edit && <WorkflowEditFields definition={definition} edit={edit} />}
       <FieldList
         rows={[

@@ -381,10 +381,10 @@ describe('fitZoom and openingViewport', () => {
     expect(((minX + maxX) / 2) * (view?.zoom ?? 0) + (view?.x ?? 0)).toBeCloseTo(1000, 5)
   })
 
-  it('opens a flow too large to read at the low-detail zoom with START at the left', () => {
+  it('opens a flow too large to read at the readable zoom with START at the left', () => {
     const view = openingViewport(graph, placed(20000), { width: 1000, height: 600 })
-    expect(view?.zoom).toBe(0.35)
-    expect(view?.x).toBeCloseTo(40 + 60 * 0.35, 5)
+    expect(view?.zoom).toBe(0.75)
+    expect(view?.x).toBeCloseTo(40 + 60 * 0.75, 5)
     expect(view?.y).toBeCloseTo(300, 5)
   })
 

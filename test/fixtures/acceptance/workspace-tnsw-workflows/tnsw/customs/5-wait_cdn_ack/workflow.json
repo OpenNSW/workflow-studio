@@ -1,0 +1,75 @@
+{
+  "id": "customs-wait-cdn-ack-flow",
+  "name": "Wait on CDN Ack",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "START"
+    },
+    {
+      "id": "wait_ack_task",
+      "type": "TASK",
+      "task_template_id": "customs-wait-cdn-ack",
+      "input_mapping": {
+        "userform": "submission",
+        "cdn_document_key?": "submission.cdn_document_key"
+      },
+      "output_mapping": {
+        "ack_status?": "ack_status",
+        "cancel_cdn?": "cdn_ack.cancel_cdn",
+        "__command": "ack_action.command"
+      }
+    },
+    {
+      "id": "cancel_check",
+      "type": "GATEWAY",
+      "gateway_type": "EXCLUSIVE_SPLIT"
+    },
+    {
+      "id": "cancel_cdn",
+      "type": "TASK",
+      "task_template_id": "customs-wait-cdn-ack--cancel",
+      "input_mapping": {
+        "edge_id?": "edge_id",
+        "cdn_ack?": "cdn_ack",
+        "userform?": "submission"
+      },
+      "output_mapping": {
+        "cdn_cancel.ack_status": "ack_status"
+      }
+    },
+    {
+      "id": "end",
+      "type": "END"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source_id": "start",
+      "target_id": "wait_ack_task"
+    },
+    {
+      "id": "e2",
+      "source_id": "wait_ack_task",
+      "target_id": "cancel_check"
+    },
+    {
+      "id": "e_acknowledged",
+      "source_id": "cancel_check",
+      "target_id": "end",
+      "condition": "ack_action.command == 'submit'"
+    },
+    {
+      "id": "e_cancelled_by_trader",
+      "source_id": "cancel_check",
+      "target_id": "cancel_cdn",
+      "condition": "ack_action.command == 'cancel'"
+    },
+    {
+      "id": "e_cancel_to_end",
+      "source_id": "cancel_cdn",
+      "target_id": "end"
+    }
+  ]
+}

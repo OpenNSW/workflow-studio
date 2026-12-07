@@ -1,0 +1,43 @@
+{
+  "id": "cda-review-result-flow",
+  "name": "CDA Review and Result",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "START"
+    },
+    {
+      "id": "officer_review",
+      "type": "TASK",
+      "task_template_id": "cda-review-result--officer-review",
+      "input_mapping": {
+        "reference_number": "reference_number",
+        "userform": "submission"
+      },
+      "output_mapping": {
+        "review_outcome": "reviewerform.review_outcome",
+        "rejection_reason?": "reviewerform.rejection_reason",
+        "physical_certificate_id?": "reviewerform.physical_certificate_id",
+        "physical_certificate_file?": "reviewerform.physical_certificate_file",
+        "salmonella_certificate_id?": "reviewerform.salmonella_certificate_id",
+        "salmonella_certificate_file?": "reviewerform.salmonella_certificate_file"
+      }
+    },
+    {
+      "id": "end",
+      "type": "END"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source_id": "start",
+      "target_id": "officer_review"
+    },
+    {
+      "id": "e2",
+      "source_id": "officer_review",
+      "target_id": "end"
+    }
+  ]
+}

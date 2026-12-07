@@ -5,11 +5,14 @@ import { linkState, notFoundMessage, referenceAt, targetOf, type OpenTarget } fr
 import { buildReferenceIndex } from '@/domain/references'
 import type { WorkspaceStore } from '@/domain/storage'
 import { findArtifact, type Workspace } from '@/domain/workspace'
+import { CanvasShell } from '@/canvas/CanvasShell'
+import { usePanelTab } from '@/canvas/usePanelTab'
 import { WorkflowView } from '@/canvas/WorkflowView'
 import type { CanvasSelection } from '@/canvas/graph/selection'
 import { LoadErrorNote } from '@/task/LoadErrorNote'
 import { RenderConfigSummary } from '@/task/RenderConfigSummary'
 import { TaskTemplatePanel } from '@/task/TaskTemplatePanel'
+import type { PanelTab, PanelTabId } from '@/ui/SidePanel'
 import type { ViewOrigin } from '@/workspace/viewStack'
 
 export interface TaskViewProps {
@@ -22,6 +25,11 @@ export interface TaskViewProps {
   /** The selection in the task-level workflow. */
   selection: CanvasSelection
   onSelectionChange: (s: CanvasSelection) => void
+  /** The panel tab shown, with `onTabChange`; the view keeps its own without them. */
+  tab?: PanelTabId
+  onTabChange?: (tab: PanelTabId) => void
+  /** The workspace the task is in; see `WorkflowViewProps`. */
+  workspaceRoot?: string
   onOpen: (t: OpenTarget, from: ViewOrigin | null) => void
   autoFocus?: boolean
   /** Makes the task-level workflow editable; see `WorkflowViewProps`. */
@@ -44,9 +52,9 @@ function Centered({ children }: { children: ReactNode }) {
 }
 
 /**
- * A task template beside its task-level workflow: the template's fields and links and a summary of its render config
- * on the left, the workflow as a canvas with its inspector on the right. The workflow is editable when
- * `onWorkspaceChange` is given; nothing else here writes to the workspace.
+ * A task template and its task-level workflow: the workflow as a canvas, and in the side panel a Task tab with the
+ * template's fields and links and a summary of its render config, beside the workflow's own tabs. The workflow is
+ * editable when `onWorkspaceChange` is given; nothing else here writes to the workspace.
  */
 export function TaskView({
   workspace,
@@ -56,10 +64,14 @@ export function TaskView({
   kinds,
   selection,
   onSelectionChange,
+  tab,
+  onTabChange,
+  workspaceRoot,
   onOpen,
   autoFocus,
   onWorkspaceChange,
 }: TaskViewProps) {
+  const [shownTab, setShownTab] = usePanelTab(tab, onTabChange, 'task')
   const index = useMemo(() => buildReferenceIndex(workspace), [workspace])
   const template =
     index.resolve(bundle, templateId, 'task_template') ??
@@ -94,12 +106,11 @@ export function TaskView({
   const renderReference = referenceAt(index, template.ref, '/render_config_id')
   const render = renderReference && linkState(workspace, renderReference)
 
-  return (
-    <div className="flex h-full min-h-0">
-      <aside
-        aria-label="Task"
-        className="flex w-96 shrink-0 flex-col gap-6 overflow-y-auto border-r border-(--gray-a5) bg-(--color-panel-solid) p-5"
-      >
+  const taskTab: PanelTab = {
+    id: 'task',
+    label: 'Task',
+    content: (
+      <aside aria-label="Task" className="flex flex-col gap-6 p-5">
         <TaskTemplatePanel workspace={workspace} index={index} template={template} />
         {render?.state === 'resolved' && (
           <RenderConfigSummary workspace={workspace} index={index} renderConfig={render.artifact} />
@@ -115,21 +126,13 @@ export function TaskView({
           </div>
         )}
       </aside>
-      <div className="min-w-0 flex-1">
-        {workflow ? (
-          <WorkflowView
-            key={workflow.path}
-            workspace={workspace}
-            store={store}
-            artifact={workflow}
-            selection={selection}
-            onSelectionChange={onSelectionChange}
-            onOpen={onOpen}
-            autoFocus={autoFocus}
-            shownBy={template.ref}
-            onWorkspaceChange={onWorkspaceChange}
-          />
-        ) : (
+    ),
+  }
+
+  if (!workflow) {
+    return (
+      <CanvasShell
+        canvas={
           <Centered>
             <Problem>
               {workflowReference
@@ -142,8 +145,29 @@ export function TaskView({
                 : `${template.ref.id} names no workflow_id`}
             </Problem>
           </Centered>
-        )}
-      </div>
-    </div>
+        }
+        tabs={[taskTab]}
+        tab={shownTab}
+        onTabChange={setShownTab}
+      />
+    )
+  }
+  return (
+    <WorkflowView
+      key={workflow.path}
+      workspace={workspace}
+      store={store}
+      artifact={workflow}
+      selection={selection}
+      onSelectionChange={onSelectionChange}
+      tab={shownTab}
+      onTabChange={setShownTab}
+      extraTabs={[taskTab]}
+      workspaceRoot={workspaceRoot}
+      onOpen={onOpen}
+      autoFocus={autoFocus}
+      shownBy={template.ref}
+      onWorkspaceChange={onWorkspaceChange}
+    />
   )
 }

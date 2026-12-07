@@ -158,7 +158,7 @@ describe('AT-5: breadcrumbs lead back with the selection kept', () => {
     await waitFor(() => expect(textOf(inspector())).toContain('review_application'))
     const text = textOf(inspector())
     expect(text).toContain('npqs-visual-sample-draw--review')
-    expect(text).not.toContain(MACRO_NAME)
+    expect(text).not.toContain('npqs/npqs_visual_sample_draw/workflow.json')
     expect(text).not.toContain('npqs-sample-draw--notify-decision')
     expect(trail()).toMatch(trailPattern(['npqs', 'npqs_visual_sample_draw']))
 

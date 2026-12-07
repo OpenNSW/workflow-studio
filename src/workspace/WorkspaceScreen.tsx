@@ -1,15 +1,18 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Button, Callout, Code, Flex, Heading, Tabs, Text, TextField } from '@radix-ui/themes'
-import { ExclamationTriangleIcon, InfoCircledIcon } from '@radix-ui/react-icons'
+import { ExclamationTriangleIcon, InfoCircledIcon, MagnifyingGlassIcon } from '@radix-ui/react-icons'
 import type { Artifact } from '@/domain/artifacts/types'
 import type { Workspace } from '@/domain/workspace'
 import type { OpenedWorkspace, StudioClient } from '@/client/studioClient'
 import { loadLevelPins } from '@/domain/editorMeta'
 import { reloadPlugins } from '@/domain/plugins/catalogue'
-import { BundleList } from '@/workspace/BundleList'
+import { workspaceProblems, type WorkspaceProblemItem } from '@/domain/workspaceProblems'
+import { BundleList, type RevealRequest } from '@/workspace/BundleList'
 import { creatableBundles } from '@/workspace/creatableBundles'
 import { NewWorkflowDialog, type CreatedWorkflow } from '@/workspace/NewWorkflowDialog'
 import { PluginCatalogue } from '@/workspace/PluginCatalogue'
+import { WorkspaceProblems } from '@/workspace/WorkspaceProblems'
+import type { WorkspaceListState } from '@/workspace/workflowGroups'
 
 type Mode = 'open' | 'create'
 
@@ -50,15 +53,25 @@ function WorkspaceView({
   onSelect,
   onReloadPlugins,
   onCreated,
+  listState,
+  onListStateChange,
 }: {
   opened: OpenedWorkspace
   onClose: () => void
   onSelect?: (artifact: Artifact) => void
   onReloadPlugins: () => Promise<void>
   onCreated?: (created: CreatedWorkflow) => void
+  listState: WorkspaceListState
+  onListStateChange: (next: WorkspaceListState) => void
 }) {
   const { workspace, store } = opened
   const [creating, setCreating] = useState(false)
+  const [reveal, setReveal] = useState<RevealRequest | undefined>(undefined)
+  const problems = useMemo(() => workspaceProblems(workspace), [workspace])
+  function openProblem(item: WorkspaceProblemItem): void {
+    if (item.artifact?.ref.kind === 'workflow' && onSelect) onSelect(item.artifact)
+    else setReveal((r) => ({ path: item.path, seq: (r?.seq ?? 0) + 1 }))
+  }
   // The result is kept with the workspace it was read for, so a result for an earlier workspace is never shown.
   const [loaded, setLoaded] = useState<{
     workspace: Workspace
@@ -133,6 +146,19 @@ function WorkspaceView({
           <Callout.Text>Couldn't read level pins: {pinError}. Levels shown are inferred.</Callout.Text>
         </Callout.Root>
       )}
+      <WorkspaceProblems summary={problems} onOpen={openProblem} />
+      <TextField.Root
+        aria-label="Filter workflows"
+        placeholder="Filter workflows by id, name or folder"
+        value={listState.query}
+        spellCheck={false}
+        autoComplete="off"
+        onChange={(e) => onListStateChange({ ...listState, query: e.target.value })}
+      >
+        <TextField.Slot>
+          <MagnifyingGlassIcon />
+        </TextField.Slot>
+      </TextField.Root>
       <Tabs.Root defaultValue="artifacts">
         <Tabs.List>
           <Tabs.Trigger value="artifacts" aria-label="Artifacts">
@@ -149,6 +175,9 @@ function WorkspaceView({
               selectedBundle={opened.selectedBundle}
               pins={pins ?? undefined}
               onSelect={onSelect}
+              listState={listState}
+              onListStateChange={onListStateChange}
+              reveal={reveal}
             />
           </Tabs.Content>
           <Tabs.Content value="plugins">
@@ -170,7 +199,14 @@ export interface WorkspaceScreenProps {
   onSelect?: (artifact: Artifact) => void
   /** Offers "New workflow" and is called with the workflow it created. */
   onCreated?: (created: CreatedWorkflow) => void
+  /** The list's filter and open groups, when the parent keeps them across a trip to a workflow; the screen keeps its own without it. */
+  listState?: WorkspaceListState
+  onListStateChange?: (next: WorkspaceListState) => void
+  /** An error shown above the open form, such as why a workspace named by the address couldn't be reopened. */
+  notice?: string | null
 }
+
+const EMPTY_LIST_STATE: WorkspaceListState = { query: '', taskGroupsOpen: new Set() }
 
 /** Opens or creates a workspace through the client, then lists its bundles and artifacts. */
 export function WorkspaceScreen({
@@ -180,7 +216,16 @@ export function WorkspaceScreen({
   onOpenedChange,
   onSelect,
   onCreated,
+  listState: givenListState,
+  onListStateChange,
+  notice = null,
 }: WorkspaceScreenProps) {
+  const [ownListState, setOwnListState] = useState(EMPTY_LIST_STATE)
+  const listState = givenListState ?? ownListState
+  const changeListState = (next: WorkspaceListState) => {
+    if (givenListState === undefined) setOwnListState(next)
+    onListStateChange?.(next)
+  }
   const [mode, setMode] = useState<Mode>('open')
   const [openPath, setOpenPath] = useState(initialPath ?? '')
   const [createPath, setCreatePath] = useState('')
@@ -246,6 +291,8 @@ export function WorkspaceScreen({
         onSelect={onSelect}
         onReloadPlugins={reloadDescriptors}
         onCreated={onCreated}
+        listState={listState}
+        onListStateChange={changeListState}
       />
     )
   }
@@ -331,7 +378,7 @@ export function WorkspaceScreen({
           </form>
         </Tabs.Content>
 
-        {error && <ErrorBanner message={error} />}
+        {(error ?? notice) && <ErrorBanner message={error ?? notice ?? ''} />}
       </Flex>
     </Tabs.Root>
   )

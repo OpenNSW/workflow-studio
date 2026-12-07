@@ -1,21 +1,27 @@
 import { BaseEdge, useStore, type EdgeProps } from '@xyflow/react'
-import { shortenCondition, routePath } from '@/canvas/graph/format'
+import { conditionSummary, routePath } from '@/canvas/graph/format'
 import { LOW_DETAIL_ZOOM } from '@/canvas/graph/layout'
-import { EDGE_COLOR, type WorkflowFlowEdge } from '@/canvas/canvasModel'
+import { DIMMED_OPACITY, EDGE_COLOR, type WorkflowFlowEdge } from '@/canvas/canvasModel'
 
 const CHAR_WIDTH = 6.4
 const BADGE_RADIUS = 10
+
+function ordinal(n: number): string {
+  const tens = n % 100
+  if (tens >= 11 && tens <= 13) return `${n}th`
+  return `${n}${['th', 'st', 'nd', 'rd'][n % 10 > 3 ? 0 : n % 10]}`
+}
 
 /** One edge, drawn along the route the layout gave it, with its evaluation order and condition at the route's label point. */
 export function WorkflowEdgeView({ id, data, selected, markerEnd }: EdgeProps<WorkflowFlowEdge>) {
   const lowDetail = useStore((s) => s.transform[2] < LOW_DETAIL_ZOOM)
   if (!data) return null
-  const { route, order, condition, title } = data
-  const shown = condition === null ? null : shortenCondition(condition)
+  const { route, order, orderOf, condition, title, path } = data
+  const shown = condition === null ? null : conditionSummary(condition)
   const pillWidth = shown === null ? 0 : Array.from(shown).length * CHAR_WIDTH + 14
   const badgeX = shown === null ? 0 : -pillWidth / 2 - BADGE_RADIUS - 4
   return (
-    <>
+    <g style={path === 'off' ? { opacity: DIMMED_OPACITY } : undefined}>
       <BaseEdge
         id={id}
         path={routePath(route.points)}
@@ -27,7 +33,7 @@ export function WorkflowEdgeView({ id, data, selected, markerEnd }: EdgeProps<Wo
           strokeDasharray: route.kind === 'back' ? '6 4' : undefined,
         }}
       />
-      <title>{title}</title>
+      {condition === null ? <title>{title}</title> : <title data-title="condition">{condition}</title>}
       {!lowDetail && (shown !== null || order !== null) && (
         <g transform={`translate(${route.label.x} ${route.label.y})`} pointerEvents="all">
           {shown !== null && (
@@ -49,6 +55,7 @@ export function WorkflowEdgeView({ id, data, selected, markerEnd }: EdgeProps<Wo
           {order !== null && (
             <>
               <circle cx={badgeX} r={BADGE_RADIUS} fill="var(--accent-9)" />
+              <title data-title="order">{`Checked ${ordinal(order)} of ${orderOf}`}</title>
               <text
                 x={badgeX}
                 textAnchor="middle"
@@ -63,6 +70,6 @@ export function WorkflowEdgeView({ id, data, selected, markerEnd }: EdgeProps<Wo
           )}
         </g>
       )}
-    </>
+    </g>
   )
 }

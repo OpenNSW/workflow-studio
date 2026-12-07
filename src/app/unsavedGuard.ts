@@ -1,4 +1,4 @@
-import { createContext, createElement, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, createElement, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { viewKey, type StudioView } from '@/workspace/viewStack'
 
 export { viewKey }
@@ -16,6 +16,8 @@ export interface GuardRegistration {
   message: string
   /** The state is kept while views are pushed above it, so the registration stays after its view unmounts. */
   survivesPush: boolean
+  /** Called when the user agrees to throw the registration's changes away. */
+  onDiscard?: () => void
   /** Every stack entry that showed this registration. */
   holders: { depth: number; viewKey: string }[]
 }
@@ -120,19 +122,27 @@ export function useUnsavedGuardState(): Pick<
  * Registers this view's dirty state, adding the current stack entry as a holder.
  * `survivesPush`: the registration stays after the view unmounts, while it is dirty.
  * `sessionKey`: several views share one registration (the workflow editor passes its path).
+ * `onDiscard`: called when the user agrees to throw the changes away, so the view's state can be dropped.
  */
 export function useUnsavedGuard(
   dirty: boolean,
   message: string,
-  options: { survivesPush?: boolean; sessionKey?: string } = {},
+  options: { survivesPush?: boolean; sessionKey?: string; onDiscard?: () => void } = {},
 ): void {
   const guard = useContext(GuardContext)
   const depth = useContext(ViewDepthContext)
   const entryKey = useContext(ViewKeyContext)
   const key = options.sessionKey ?? `${depth}:${entryKey}`
   const survivesPush = options.survivesPush ?? false
+  const discard = useRef(options.onDiscard)
   useEffect(() => {
-    guard.upsert({ key, dirty, message, survivesPush }, { depth, viewKey: entryKey })
+    discard.current = options.onDiscard
+  })
+  useEffect(() => {
+    guard.upsert(
+      { key, dirty, message, survivesPush, onDiscard: () => discard.current?.() },
+      { depth, viewKey: entryKey },
+    )
   }, [guard, key, dirty, message, survivesPush, depth, entryKey])
   useEffect(
     () => () => {

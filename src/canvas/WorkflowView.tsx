@@ -1,15 +1,21 @@
-import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from 'react'
 import { Callout, Code, Text } from '@radix-ui/themes'
 import { ExclamationTriangleIcon } from '@radix-ui/react-icons'
-import type { Artifact, ArtifactRef } from '@/domain/artifacts/types'
-import { loadErrorText, nodeDrill, type OpenTarget } from '@/domain/drilldown'
+import type { Artifact, ArtifactRef, WorkflowDefinition } from '@/domain/artifacts/types'
+import { loadErrorText, type OpenTarget } from '@/domain/drilldown'
+import { nodeTitle } from '@/domain/displayNames'
 import { editorMetaPath, loadEditorMeta, type LoadedEditorMeta } from '@/domain/editorMeta'
 import { buildReferenceIndex } from '@/domain/references'
 import type { WorkspaceStore } from '@/domain/storage'
 import type { Workspace } from '@/domain/workspace'
-import { layoutWorkflow } from '@/canvas/graph/layout'
+import { layoutOrFallback } from '@/canvas/graph/layout'
 import { reconcileSelection, type CanvasSelection, type Chosen } from '@/canvas/graph/selection'
-import { buildWorkflowGraph } from '@/canvas/graph/workflowGraph'
+import { buildWorkflowGraph, type WorkflowGraph } from '@/canvas/graph/workflowGraph'
+import { activateNode } from '@/canvas/activateNode'
+import { CanvasShell } from '@/canvas/CanvasShell'
+import { useRegions } from '@/canvas/useRegions'
+import { usePanelTab } from '@/canvas/usePanelTab'
+import type { PanelTab, PanelTabId } from '@/ui/SidePanel'
 import { CanvasErrorBoundary } from '@/canvas/CanvasErrorBoundary'
 import { Inspector } from '@/canvas/Inspector'
 import { WorkflowCanvas } from '@/canvas/WorkflowCanvas'
@@ -40,7 +46,23 @@ export interface WorkflowViewProps {
   onWorkspaceChange?: (update: (current: Workspace) => Workspace) => void
   /** Moves the roving focus to an element and pans it into view; see `WorkflowCanvasProps`. */
   focusRequest?: Chosen | null
+  /** The panel tab shown, with `onTabChange`; the view keeps its own without them. */
+  tab?: PanelTabId
+  onTabChange?: (tab: PanelTabId) => void
+  /** Panel tabs that come before the workflow's own, such as a task's Task tab. */
+  extraTabs?: PanelTab[]
+  /** The workspace the artifact is in, which keeps this viewer's collapsed regions apart from other workspaces'. */
+  workspaceRoot?: string
 }
+
+/** The names of the regions that have one, by split id. */
+function regionNamesOf(regions: ReadonlyMap<string, { name?: string }>): ReadonlyMap<string, string> {
+  const names = new Map<string, string>()
+  for (const [split, region] of regions) if (region.name !== undefined) names.set(split, region.name)
+  return names
+}
+
+const NO_NODES: ReadonlyMap<string, { x: number; y: number }> = new Map()
 
 /** What reading the layout file gave: its content, or why the read failed. */
 type LayoutRead = { path: string; loaded: LoadedEditorMeta } | { path: string; readFailed: string }
@@ -69,24 +91,29 @@ function LoadFailure({ artifact }: { artifact: Artifact }) {
   )
 }
 
-function LoadedWorkflow({
-  workspace,
-  store,
-  artifact,
-  selection: given,
-  onSelectionChange,
-  onOpen,
-  autoFocus,
-  shownBy,
-  onWorkspaceChange,
-  focusRequest,
-}: WorkflowViewProps) {
+function LoadedWorkflow(props: WorkflowViewProps & { tab: PanelTabId; onTabChange: (t: PanelTabId) => void }) {
+  const {
+    workspace,
+    store,
+    artifact,
+    selection: given,
+    onSelectionChange,
+    onWorkspaceChange,
+    tab,
+    onTabChange,
+    extraTabs = [],
+  } = props
   const definition = artifact.model?.kind === 'workflow' ? artifact.model.value : null
   const [read, setRead] = useState<LayoutRead | null>(null)
   const [own, setOwn] = useState<CanvasSelection>(null)
   const controlled = onSelectionChange !== undefined
   const raw = controlled ? (given ?? null) : own
-  const setRaw = controlled ? onSelectionChange : setOwn
+  const setRaw = controlled
+    ? onSelectionChange
+    : (next: CanvasSelection) => {
+        setOwn(next)
+        if (next !== null) onTabChange('selection')
+      }
   const path = artifact.path
   const etag = artifact.source?.etag ?? ''
 
@@ -107,55 +134,47 @@ function LoadedWorkflow({
   }, [store, path, etag])
 
   const ready = read?.path === path ? read : null
-  const meta = ready && 'loaded' in ready && ready.loaded.error === null ? ready.loaded.meta : null
+  const loaded = ready && 'loaded' in ready ? ready.loaded : null
+  const meta = loaded !== null && loaded.error === null ? loaded.meta : null
   const graph = useMemo(() => (definition ? buildWorkflowGraph(definition) : null), [definition])
-  const nodes = meta?.nodes
-  const placed = useMemo(() => {
-    if (!graph || !ready) return null
-    // TODO(#21): this layout fallback is also in WorkflowEditor and useWorkflowEditor — one `layoutOrFallback`.
-    try {
-      return { layout: layoutWorkflow(graph, nodes), failure: null }
-    } catch (error) {
-      // A stored layout the router can't handle must not take the screen down.
-      return { layout: layoutWorkflow(graph), failure: error instanceof Error ? error.message : String(error) }
-    }
-  }, [graph, ready, nodes])
-  const layout = placed?.layout ?? null
   const readNotice = ready ? layoutNotice(ready) : null
   const formatError = onWorkspaceChange !== undefined ? workspace.format.error : null
   const editable = onWorkspaceChange !== undefined && formatError === null
-  const notice =
-    readNotice ??
-    (placed?.failure
-      ? `Couldn’t place the nodes from the layout file: ${placed.failure}. Showing the automatic layout.`
-      : null)
-  const pin = meta?.level
-  const index = useMemo(
-    () => buildReferenceIndex(workspace, new Map<string, 'macro' | 'task'>(pin ? [[path, pin]] : [])),
-    [workspace, pin, path],
-  )
+  const warnings = loaded !== null && loaded.error === null ? loaded.warnings : []
 
   if (!definition || !graph) return <LoadFailure artifact={artifact} />
-  if (!ready || !layout) {
+  if (!ready) {
     return (
-      <div className="p-6">
-        <Text color="gray">Loading layout…</Text>
-      </div>
+      <CanvasShell
+        canvas={
+          <div className="p-6">
+            <Text color="gray">Loading layout…</Text>
+          </div>
+        }
+        tabs={extraTabs}
+        tab={tab}
+        onTabChange={onTabChange}
+      />
     )
   }
-  const header =
-    notice !== null || formatError !== null || artifact.warnings.length > 0 ? (
+  const notices: ReactNode =
+    readNotice !== null || formatError !== null || artifact.warnings.length > 0 || warnings.length > 0 ? (
       <div className="flex flex-col gap-2 border-b border-(--gray-a4) px-4 py-2">
         {formatError !== null && (
           <Notice color="amber" icon="info">
             {`Editing is off: ${formatError.message}`}
           </Notice>
         )}
-        {notice !== null && (
+        {readNotice !== null && (
           <Notice color="amber" icon="info">
-            {notice}
+            {readNotice}
           </Notice>
         )}
+        {warnings.map((warning) => (
+          <Notice key={warning} color="amber" icon="info">
+            {warning}
+          </Notice>
+        ))}
         <ArtifactNotices artifact={artifact} />
       </div>
     ) : null
@@ -169,63 +188,180 @@ function LoadedWorkflow({
         selection={raw}
         onSelectionChange={setRaw}
         onWorkspaceChange={onWorkspaceChange}
-        onOpen={onOpen}
-        autoFocus={autoFocus}
-        shownBy={shownBy}
-        header={header}
-        focusRequest={focusRequest}
+        onOpen={props.onOpen}
+        autoFocus={props.autoFocus}
+        shownBy={props.shownBy}
+        header={notices}
+        focusRequest={props.focusRequest}
+        tab={tab}
+        onTabChange={onTabChange}
+        extraTabs={extraTabs}
+        workspaceRoot={props.workspaceRoot}
       />
     )
   }
-  const selection = reconcileSelection(graph, raw)
-  // TODO(#21): the same node-activation handler is in WorkflowEditor — one shared function for both.
-  const activate = onOpen
-    ? (chosen: Chosen) => {
-        if (chosen.element !== 'node') return
-        const drill = nodeDrill(workspace, index, artifact, chosen.index)
-        if ((drill.kind === 'task' || drill.kind === 'workflow') && drill.open !== null) {
-          onOpen(drill.open, { workflow: artifact.ref, nodeId: chosen.id })
-        }
-      }
-    : undefined
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      {header}
-      {/* TODO(#21): this canvas + right-panel shell is also in WorkflowEditor — one shell with toolbar, canvas and panel slots. */}
-      <div className="flex min-h-0 flex-1">
-        <div className="min-w-0 flex-1">
-          <CanvasErrorBoundary resetKey={graph}>
-            <WorkflowCanvas
-              graph={graph}
-              layout={layout}
-              selection={selection}
-              onSelect={setRaw}
-              onActivate={activate}
-              autoFocus={autoFocus}
-              focusRequest={focusRequest}
-            />
-          </CanvasErrorBoundary>
-        </div>
-        <Inspector
-          workspace={workspace}
-          artifact={artifact}
-          definition={definition}
-          graph={graph}
-          index={index}
-          selection={selection}
-          onSelect={setRaw}
-          onOpen={onOpen}
-          shownBy={shownBy}
-        />
-      </div>
-    </div>
+    <ReadOnlyWorkflow
+      {...props}
+      definition={definition}
+      graph={graph}
+      stored={meta?.nodes ?? NO_NODES}
+      names={meta?.regions ? regionNamesOf(meta.regions) : undefined}
+      pin={meta?.level}
+      selection={reconcileSelection(graph, raw)}
+      onSelect={setRaw}
+      notices={notices}
+      tab={tab}
+      onTabChange={onTabChange}
+    />
   )
 }
 
-/** A workflow as a canvas with an inspector beside it: an editor when `onWorkspaceChange` is given, else read-only. */
-export function WorkflowView(props: WorkflowViewProps) {
-  if (props.artifact.loadError || props.artifact.model?.kind !== 'workflow') {
-    return <LoadFailure artifact={props.artifact} />
+/** A workflow that can't be edited: its canvas, with the inspector in the side panel. */
+function ReadOnlyWorkflow({
+  workspace,
+  artifact,
+  definition,
+  graph,
+  stored,
+  names,
+  pin,
+  selection,
+  onSelect,
+  onOpen,
+  autoFocus,
+  shownBy,
+  focusRequest,
+  notices,
+  tab,
+  onTabChange,
+  extraTabs = [],
+  workspaceRoot = '',
+}: WorkflowViewProps & {
+  definition: WorkflowDefinition
+  graph: WorkflowGraph
+  stored: ReadonlyMap<string, { x: number; y: number }>
+  names: ReadonlyMap<string, string> | undefined
+  pin: 'macro' | 'task' | undefined
+  selection: CanvasSelection
+  onSelect: (s: CanvasSelection) => void
+  notices: ReactNode
+  tab: PanelTabId
+  onTabChange: (t: PanelTabId) => void
+}) {
+  const path = artifact.path
+  const regions = useRegions(definition, workspaceRoot, path, names)
+  const placed = useMemo(() => layoutOrFallback(graph, stored, regions.collapse), [graph, stored, regions.collapse])
+  const index = useMemo(
+    () => buildReferenceIndex(workspace, new Map<string, 'macro' | 'task'>(pin ? [[path, pin]] : [])),
+    [workspace, pin, path],
+  )
+  const titles = useMemo(
+    () => new Map(graph.nodes.map((n) => [n.index, nodeTitle(workspace, index, artifact, n.index)])),
+    [graph, workspace, index, artifact],
+  )
+  const activate = onOpen ? (chosen: Chosen) => activateNode(workspace, index, artifact, chosen, onOpen) : undefined
+  const regionAt = (nodeIndex: number) => {
+    const region = regions.regions.find((r) => r.split === nodeIndex)
+    const label = regions.labels.get(nodeIndex)
+    if (region === undefined || label === undefined) return null
+    return { ...label, collapsed: regions.collapsed.has(nodeIndex), onToggle: () => toggleRegion(nodeIndex) }
   }
-  return <LoadedWorkflow {...props} />
+  /** A node a region is about to hide can't stay selected, so the inspector goes back to the workflow; the tab stays. */
+  const clearSelectionIn = (members: readonly number[]) => {
+    if (selection?.element !== 'node' || !members.includes(selection.index)) return
+    onSelect(null)
+    onTabChange(tab)
+  }
+  const toggleRegion = (split: number) => {
+    if (!regions.collapsed.has(split)) {
+      clearSelectionIn(regions.regions.find((r) => r.split === split)?.members ?? [])
+    }
+    regions.toggle(split)
+  }
+  const collapseAll = () => {
+    clearSelectionIn(regions.regions.flatMap((r) => r.members))
+    regions.collapseAll()
+  }
+  const failure = placed.failure
+  const allNotices =
+    failure === null ? (
+      notices
+    ) : (
+      <>
+        {notices}
+        <div className="border-b border-(--gray-a4) px-4 py-2">
+          <Notice color="amber" icon="info">
+            {`Couldn’t place the nodes from the layout file: ${failure}. Showing the automatic layout.`}
+          </Notice>
+        </div>
+      </>
+    )
+  return (
+    <CanvasShell
+      notices={allNotices}
+      canvas={
+        <CanvasErrorBoundary resetKey={graph}>
+          <WorkflowCanvas
+            graph={graph}
+            layout={placed.layout}
+            selection={selection}
+            onSelect={onSelect}
+            onActivate={activate}
+            autoFocus={autoFocus}
+            focusRequest={focusRequest}
+            titles={titles}
+            regions={regions.labels}
+            onExpandRegion={toggleRegion}
+            onCollapseAll={collapseAll}
+            onExpandAll={regions.expandAll}
+            onReveal={regions.reveal}
+          />
+        </CanvasErrorBoundary>
+      }
+      tabs={[
+        ...extraTabs,
+        {
+          id: 'selection',
+          label: 'Selection',
+          content: (
+            <Inspector
+              workspace={workspace}
+              artifact={artifact}
+              definition={definition}
+              graph={graph}
+              index={index}
+              selection={selection}
+              onSelect={onSelect}
+              onOpen={onOpen}
+              shownBy={shownBy}
+              titles={titles}
+              regionAt={regionAt}
+            />
+          ),
+        },
+      ]}
+      tab={tab}
+      onTabChange={onTabChange}
+    />
+  )
+}
+
+/**
+ * A workflow as a canvas with the side panel beside it: an editor when `onWorkspaceChange` is given, else read-only.
+ * Without a panel tab to show, as when the workflow fails to load, there is no panel.
+ */
+export function WorkflowView(props: WorkflowViewProps) {
+  const [tab, setTab] = usePanelTab(props.tab, props.onTabChange, props.extraTabs?.[0]?.id ?? 'selection')
+  if (props.artifact.loadError || props.artifact.model?.kind !== 'workflow') {
+    return (
+      <CanvasShell
+        canvas={<LoadFailure artifact={props.artifact} />}
+        tabs={props.extraTabs ?? []}
+        tab={tab}
+        onTabChange={setTab}
+      />
+    )
+  }
+  return <LoadedWorkflow {...props} tab={tab} onTabChange={setTab} />
 }

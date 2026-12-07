@@ -13,13 +13,25 @@ export function Section({ title, children }: { title: string; children: ReactNod
   )
 }
 
-/** A label and its value per row. */
-export function FieldList({ rows }: { rows: { label: string; value: ReactNode }[] }) {
+/**
+ * A label and its value per row. A row with a `hint` leads with a human label and shows the JSON key (`hint`) small and
+ * monospaced beside it.
+ */
+export function FieldList({ rows }: { rows: { label: string; hint?: string; value: ReactNode }[] }) {
   return (
     <DataList.Root size="2" className="gap-2">
-      {rows.map(({ label, value }) => (
-        <DataList.Item key={label} align="baseline">
-          <DataList.Label minWidth="88px">{label}</DataList.Label>
+      {rows.map(({ label, hint, value }) => (
+        <DataList.Item key={hint ?? label} align="baseline">
+          <DataList.Label minWidth="88px">
+            <span className="flex flex-col">
+              {label}
+              {hint !== undefined && (
+                <Code variant="ghost" size="1" color="gray" className="opacity-80">
+                  {hint}
+                </Code>
+              )}
+            </span>
+          </DataList.Label>
           <DataList.Value className="min-w-0 break-words">{value}</DataList.Value>
         </DataList.Item>
       ))}

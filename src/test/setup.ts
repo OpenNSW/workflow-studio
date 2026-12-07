@@ -4,6 +4,12 @@ import { cleanup } from '@testing-library/react'
 
 afterEach(() => {
   cleanup()
+  // Each test starts at `/` with empty browser storage, since the studio keeps its place in the URL and per-viewer state
+  // in localStorage. Tests in the node environment have neither.
+  if (typeof window !== 'undefined') {
+    window.history.replaceState(null, '', '/')
+    window.localStorage.clear()
+  }
 })
 
 // React Flow reads these browser APIs, which jsdom lacks. Its nodes carry fixed sizes, so nothing needs measuring.

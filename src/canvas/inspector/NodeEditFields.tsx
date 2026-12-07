@@ -59,8 +59,17 @@ function AddEdge({ node, edit }: { node: GraphNode; edit: InspectorEditApi }) {
   )
 }
 
-/** A node's editable fields: its id, name and task template, a form to connect it, and a delete button. */
-export function NodeEditFields({ node, edit }: { node: GraphNode; edit: InspectorEditApi }) {
+/** A node's editable fields: its id, name and template, a form to connect it, and a delete button. */
+export function NodeEditFields({
+  node,
+  edit,
+  templateLabel,
+}: {
+  node: GraphNode
+  edit: InspectorEditApi
+  /** What the node's template is called: Task, Step or Template. */
+  templateLabel: string
+}) {
   const templatesId = useId()
   const entry = node.node
   return (
@@ -83,7 +92,7 @@ export function NodeEditFields({ node, edit }: { node: GraphNode; edit: Inspecto
         <>
           <CommitField
             key={`node:${node.index}:task_template_id`}
-            label="Task template"
+            label={templateLabel}
             caption="task_template_id"
             value={node.taskTemplateId ?? ''}
             listId={templatesId}
@@ -97,11 +106,13 @@ export function NodeEditFields({ node, edit }: { node: GraphNode; edit: Inspecto
         </>
       )}
       <AddEdge key={`node:${node.index}:add-edge`} node={node} edit={edit} />
-      <div>
-        <Button size="2" color="red" variant="soft" onClick={() => edit.remove('node', node.index)}>
-          Delete node
-        </Button>
-      </div>
+      {!edit.hidden.has(`n${node.index}`) && (
+        <div>
+          <Button size="2" color="red" variant="soft" onClick={() => edit.remove('node', node.index)}>
+            Delete node
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

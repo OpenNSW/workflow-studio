@@ -53,15 +53,15 @@ describe('WorkflowScreen', () => {
 
   it('shows a task template beside its workflow', async () => {
     await renderScreen({ view: { screen: 'task', bundle: 'b', templateId: 't', kinds: ['task_template'] } })
-    expect(await screen.findByRole('complementary', { name: 'Task' })).toBeInTheDocument()
     expect(await screen.findByRole('region', { name: 'Workflow canvas' })).toBeInTheDocument()
+    expect(await screen.findByRole('complementary', { name: 'Task' })).toBeInTheDocument()
   })
 
   it('hands the stored selection to the canvas', async () => {
     await renderScreen({
       view: { screen: 'workflow', ref: ref('w'), selection: { element: 'node', index: 0, id: 'a' } },
     })
-    expect(await screen.findByRole('heading', { name: 'a' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'A' })).toBeInTheDocument()
   })
 
   it('says so when the workflow is no longer in the workspace', async () => {

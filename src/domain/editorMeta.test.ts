@@ -297,7 +297,12 @@ async function setup(files: Record<string, string> = BASE) {
 describe('loadEditorMeta', () => {
   it('is empty with no source when there is no layout file', async () => {
     const { store, workflow } = await setup()
-    expect(await loadEditorMeta(store, workflow)).toEqual({ meta: { nodes: new Map() }, source: null, error: null })
+    expect(await loadEditorMeta(store, workflow)).toEqual({
+      meta: { nodes: new Map() },
+      source: null,
+      error: null,
+      warnings: [],
+    })
   })
 
   it('reads the layout file and returns its text and etag', async () => {
@@ -334,7 +339,12 @@ describe('loadEditorMeta', () => {
     const { store, ws } = await setup()
     const page = findArtifact(ws, { bundle: 'b', kind: 'html_template', id: 'page' })
     if (!page) throw new Error('page expected')
-    expect(await loadEditorMeta(store, page)).toEqual({ meta: { nodes: new Map() }, source: null, error: null })
+    expect(await loadEditorMeta(store, page)).toEqual({
+      meta: { nodes: new Map() },
+      source: null,
+      error: null,
+      warnings: [],
+    })
   })
 })
 

@@ -17,6 +17,8 @@ export interface CommitFieldProps {
   caption?: string
   /** `data-*` attributes for the input, such as the marker a problems list uses to find its field. */
   inputProps?: { [name: `data-${string}`]: string }
+  /** Shows the value but takes no input. */
+  disabled?: boolean
 }
 
 /**
@@ -31,6 +33,7 @@ export function CommitField({
   hideLabel = false,
   caption,
   inputProps,
+  disabled = false,
 }: CommitFieldProps) {
   const [draft, setDraft] = useState(value)
   const [seen, setSeen] = useState(value)
@@ -96,6 +99,7 @@ export function CommitField({
         id={id}
         size="2"
         value={draft}
+        disabled={disabled}
         list={listId}
         aria-label={hideLabel ? label : undefined}
         {...inputProps}

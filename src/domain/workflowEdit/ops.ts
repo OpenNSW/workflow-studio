@@ -3,8 +3,9 @@ import { isJsonObject } from '@/domain/artifacts/parse'
 import type { NodePosition } from '@/domain/editorMeta'
 import { setMember } from '@/domain/json/parse'
 import { EVALUATION_ORDER_GATEWAYS } from '@/domain/workflowGateways'
+import { builtInRegionName, findRegions } from '@/domain/workflowRegions'
 import { checkEdgeId, checkNodeId, nextEdgeId, nextNodeId } from '@/domain/workflowEdit/ids'
-import type { Centre, EditSelection, EditorState } from '@/domain/workflowEdit/state'
+import { sameRegionNames, type Centre, type EditSelection, type EditorState } from '@/domain/workflowEdit/state'
 
 export interface EditRefusal {
   code:
@@ -18,6 +19,8 @@ export interface EditRefusal {
     | 'not_a_split'
     | 'no_such_element'
     | 'locked'
+    | 'invalid_value'
+    | 'invalid_layout'
   message: string
   field:
     | 'id'
@@ -29,6 +32,7 @@ export interface EditRefusal {
     | 'edge_target'
     | 'order'
     | 'element'
+    | 'region_name'
 }
 
 export type EditOutcome =
@@ -106,7 +110,7 @@ export function addNode(s: EditorState, spec: NewNodeSpec, centre: Centre): Edit
   const positions = new Map(s.positions)
   positions.set(id, { x: whole(centre.x), y: whole(centre.y) })
   const nodes = [...s.definition.nodes, node]
-  return done({ definition: withNodes(s, nodes), positions }, nodeSelection(nodes.length - 1, id))
+  return done({ ...s, definition: withNodes(s, nodes), positions }, nodeSelection(nodes.length - 1, id))
 }
 
 /**
@@ -122,7 +126,9 @@ export function deleteNode(s: EditorState, index: number): EditOutcome {
   const edges = s.definition.edges.filter((e) => e.source_id !== id && e.target_id !== id)
   const positions = new Map(s.positions)
   positions.delete(id)
-  return done({ definition: { ...s.definition, nodes, edges }, positions }, null)
+  const regionNames = withoutKey(s.regionNames, id)
+  const regionExtras = withoutKey(s.regionExtras, id)
+  return done({ ...s, definition: { ...s.definition, nodes, edges }, positions, regionNames, regionExtras }, null)
 }
 
 /** Appends an edge from the node at `sourceIndex` to the node with id `targetId`; the selection is the new edge. */
@@ -166,6 +172,28 @@ function renamePosition(positions: ReadonlyMap<string, NodePosition>, from: stri
   return out
 }
 
+/** `map` without `key`; the same map when it has none. */
+function withoutKey<V>(map: ReadonlyMap<string, V> | undefined, key: string): ReadonlyMap<string, V> | undefined {
+  if (map === undefined || !map.has(key)) return map
+  const out = new Map(map)
+  out.delete(key)
+  return out
+}
+
+/** `map` with the entry under `from` moved to `to`; the same map when it has none. */
+function renameRegionKey<V>(
+  map: ReadonlyMap<string, V> | undefined,
+  from: string,
+  to: string,
+): ReadonlyMap<string, V> | undefined {
+  const entry = map?.get(from)
+  if (map === undefined || entry === undefined) return map
+  const out = new Map<string, V>()
+  // A stale entry already under the new id must not take the renamed split's place.
+  for (const [split, value] of map) if (split === from || split !== to) out.set(split === from ? to : split, value)
+  return out
+}
+
 /**
  * Gives the node a new id. The first node with an id is the one edges resolve to, so renaming it also renames the ends of
  * the edges that name it, its position and any join's `gateway_node_id`; a later node with a repeated id is renamed alone.
@@ -192,6 +220,8 @@ export function renameNode(s: EditorState, index: number, id: string): EditOutco
   })
   let edges = s.definition.edges
   let positions = s.positions
+  let regionNames = s.regionNames
+  let regionExtras = s.regionExtras
   if (cascade) {
     edges = edges.map((e) => {
       let next = e
@@ -200,8 +230,13 @@ export function renameNode(s: EditorState, index: number, id: string): EditOutco
       return next
     })
     positions = renamePosition(s.positions, old, id)
+    regionNames = renameRegionKey(regionNames, old, id)
+    regionExtras = renameRegionKey(regionExtras, old, id)
   }
-  return done({ definition: { ...s.definition, nodes, edges }, positions }, nodeSelection(index, id))
+  return done(
+    { ...s, definition: { ...s.definition, nodes, edges }, positions, regionNames, regionExtras },
+    nodeSelection(index, id),
+  )
 }
 
 export function renameEdge(s: EditorState, index: number, id: string): EditOutcome {
@@ -342,4 +377,28 @@ export function moveNode(s: EditorState, index: number, centre: Centre): EditOut
   const positions = new Map(s.positions)
   positions.set(id, { ...at, x, y })
   return done({ ...s, positions }, selection)
+}
+
+/**
+ * Names the region that starts at the split gateway at `splitIndex`. A name equal to the region's default, after
+ * trimming, removes the stored name; the entry's other members stay. Refuses a node that doesn't start a closed region,
+ * and refuses with `invalid_layout` while the state's `regionsReadOnly` is set.
+ */
+export function renameRegion(s: EditorState, splitIndex: number, name: string): EditOutcome {
+  if (s.regionsReadOnly === true) {
+    return refuse('invalid_layout', 'region_name', 'Region names are read-only: the layout file’s regions isn’t a list')
+  }
+  const node = s.definition.nodes[splitIndex]
+  const region = node === undefined ? undefined : findRegions(s.definition).find((r) => r.split === splitIndex)
+  if (node === undefined || region === undefined) {
+    return refuse('invalid_value', 'region_name', 'This node doesn’t start a region')
+  }
+  const id = idOf(node)
+  const text = name.trim()
+  const names = new Map(s.regionNames ?? [])
+  if (text === '' || text === builtInRegionName(splitIndex, s.definition)) names.delete(id)
+  else names.set(id, text)
+  const selection = nodeSelection(splitIndex, id)
+  if (sameRegionNames(names, s.regionNames)) return done(s, selection)
+  return done({ ...s, regionNames: names }, selection)
 }
