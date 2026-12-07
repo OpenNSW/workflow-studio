@@ -1,7 +1,7 @@
 import { Graph, layout as dagreLayout, type EdgeLabel, type GraphLabel, type NodeLabel } from '@dagrejs/dagre'
 import type { NodePosition } from '@/domain/editorMeta'
 import type { WorkflowRegion } from '@/domain/workflowRegions'
-import { CONDITION_DISPLAY_MAX } from '@/canvas/graph/format'
+import { conditionSummary } from '@/canvas/graph/format'
 import {
   FAN,
   JOG,
@@ -123,7 +123,6 @@ const GRID_PITCH = { x: 280, y: 120 }
 const LOOP_CLEARANCE = 24
 const LOOP_DROP = 32
 const LOOP_LANE = 20
-const LABEL_CHAR_WIDTH = 7
 const LABEL_HEIGHT = 20
 
 export function nodeSize(kind: NodeKind): Size {
@@ -221,12 +220,43 @@ interface Span {
 
 const spansOverlap = (a: Span, b: Span): boolean => a.from <= b.to && b.from <= a.to
 
-/** Half the width of an edge's label (its condition pill and order badge); null when it has neither. */
-function labelReach(condition: string | null, order: number | null): number | null {
+/** The width of one character of an edge label's text, at the 11 px the canvas draws it in. */
+export const LABEL_CHAR_WIDTH = 6.4
+/** The room around an edge label's text inside its pill. */
+export const LABEL_PADDING = 14
+export const BADGE_RADIUS = 10
+/** The space between an order badge and the pill it sits left of. */
+export const BADGE_GAP = 4
+
+/** What an edge's label draws: its condition's summary and pill width, and its badge's centre from the label point. */
+export interface LabelShape {
+  /** The condition's summary, or null with no condition. */
+  text: string | null
+  /** 0 with no condition. */
+  pillWidth: number
+  /** Null with no order. */
+  badgeX: number | null
+  /** Half the width of the whole label: the pill and the badge, centred on the label point. */
+  reach: number
+}
+
+/**
+ * The label an edge draws: the condition's summary in a pill centred on the label point, with the order badge left of
+ * it (centred on the point when there is no pill). Null when the edge has neither. `reach` covers the badge on both
+ * sides, so a label placed by it never overlaps what lies right of the pill either.
+ */
+export function labelShape(condition: string | null, order: number | null): LabelShape | null {
   if (condition === null && order === null) return null
-  const pill =
-    condition === null ? 0 : Math.min(CONDITION_DISPLAY_MAX, Array.from(condition).length) * LABEL_CHAR_WIDTH + 14
-  return pill / 2 + (order === null ? 0 : 28)
+  const text = condition === null ? null : conditionSummary(condition)
+  const pillWidth = text === null ? 0 : Array.from(text).length * LABEL_CHAR_WIDTH + LABEL_PADDING
+  const badgeX = order === null ? null : text === null ? 0 : -pillWidth / 2 - BADGE_RADIUS - BADGE_GAP
+  const reach = Math.max(pillWidth / 2, badgeX === null ? 0 : Math.abs(badgeX) + BADGE_RADIUS)
+  return { text, pillWidth, badgeX, reach }
+}
+
+/** Half the width of an edge's label; null when it has neither a condition nor an order. */
+export function labelReach(condition: string | null, order: number | null): number | null {
+  return labelShape(condition, order)?.reach ?? null
 }
 
 /** The middle segment of a three-segment route, else the longest segment; the point itself for a route of one. */
@@ -430,7 +460,9 @@ function runIsFree(routes: ReadonlyMap<number, Point[]>, index: number, a: Point
 
 /**
  * Gives labelled edges whose labels found no clear place (`placeLabels` returns them), and whose last run joins one
- * target's line along another route from the same side, lanes of their own (see `parallelLane`). Taken in the order
+ * target's line along another route, a run of their own. An edge that can turn next to its target instead, with room
+ * for its label on a clear run along its source's line after the fork, does that. The rest, grouped by target and the
+ * side they join from, get lanes (see `parallelLane`). Taken in the order
  * they turn, each takes the nearest lane to the target's line, in steps of `PARALLEL_GAP`, beyond the lane of the one
  * before, so the lanes nest without crossing and all step onto the line next to the target. A lane must lie between
  * its source's height and the line and cross no box, and no other route may cross or run along its run. When that
@@ -444,21 +476,30 @@ function laneJoins(
 ): boolean {
   const current = new Map([...routes].map(([index, r]) => [index, simplify(r.points)]))
   const groups = new Map<string, number[]>()
+  let changed = false
   for (const e of graph.edges) {
     const points = current.get(e.index)
     if (!edges.has(e.index) || points === undefined || routes.get(e.index)?.kind !== 'direct') continue
     const n = points.length
-    const side =
-      n < 4 || runIsFree(current, e.index, points[n - 2], points[n - 1])
-        ? 0
-        : Math.sign(points[n - 3].y - points[n - 1].y)
+    if (n < 4 || runIsFree(current, e.index, points[n - 2], points[n - 1])) continue
+    // Turning next to the target leaves the label the run along the source's line, which costs no extra bends.
+    const late = routeAround(points[0], points[n - 1], boxes, 'target')
+    const room = 2 * (labelReach(e.condition, e.order) ?? 0) + 2 * JOG
+    const lead = { x: late[0].x + FAN, y: late[0].y }
+    if (late.length === 4 && late[1].x - lead.x >= room && runIsFree(current, e.index, lead, late[1])) {
+      current.set(e.index, late)
+      const route = routes.get(e.index) as EdgeRoute
+      routes.set(e.index, { ...route, points: late, label: labelPoint(late) })
+      changed = true
+      continue
+    }
+    const side = Math.sign(points[n - 3].y - points[n - 1].y)
     if (side !== 0) groups.set(`${e.target}:${side}`, [...(groups.get(`${e.target}:${side}`) ?? []), e.index])
   }
   const turn = (index: number): number => {
     const points = current.get(index) as Point[]
     return points[points.length - 2].x
   }
-  let changed = false
   for (const group of groups.values()) {
     const sorted = [...group].sort((a, b) => turn(a) - turn(b) || a - b)
     // The edges that turn first stay on the line when the later ones can't all have lanes beside them.

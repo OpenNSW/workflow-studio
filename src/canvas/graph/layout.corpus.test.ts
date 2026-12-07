@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createMemoryStore } from '@/domain/memoryStore'
 import { openWorkspace } from '@/domain/workspace'
-import { layoutWorkflow, type NodeBox, type Point } from '@/canvas/graph/layout'
+import { labelReach, layoutWorkflow, type NodeBox, type Point } from '@/canvas/graph/layout'
 import { ARRIVAL, JOG, simplify } from '@/canvas/graph/orthogonal'
 import { buildWorkflowGraph } from '@/canvas/graph/workflowGraph'
 
@@ -98,9 +98,7 @@ describe.skipIf(CORPUS_ROOT === null)('layoutWorkflow over the full artifacts re
             i + 1 < p.length && (q.x + p[i + 1].x) / 2 === route.label.x && (q.y + p[i + 1].y) / 2 === route.label.y,
         )
         if (k < 0 || p[k].x === p[k + 1].x) failures.push(`${artifact.path}: ${e.id} label off its own horizontal run`)
-        const half =
-          (e.condition === null ? 0 : Math.min(64, Array.from(e.condition).length) * 7 + 14) / 2 +
-          (e.order === null ? 0 : 28)
+        const half = labelReach(e.condition, e.order) ?? 0
         pills.push({ id: e.id, minX: route.label.x - half, maxX: route.label.x + half, y: route.label.y })
       }
       pills.forEach((a, i) =>

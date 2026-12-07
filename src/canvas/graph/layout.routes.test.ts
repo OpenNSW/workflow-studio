@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { WorkflowDefinition, WorkflowEdge, WorkflowNode } from '@/domain/artifacts/types'
 import type { NodePosition } from '@/domain/editorMeta'
 import { findRegions } from '@/domain/workflowRegions'
-import { layoutWorkflow, type NodeBox, type Point, type WorkflowLayout } from '@/canvas/graph/layout'
+import { labelReach, layoutWorkflow, type NodeBox, type Point, type WorkflowLayout } from '@/canvas/graph/layout'
 import { ARRIVAL, FAN, JOG, LEAD, isClear, simplify } from '@/canvas/graph/orthogonal'
 import { PARALLEL_GAP, RUN_CLEARANCE } from '@/canvas/graph/tidy'
 import { buildWorkflowGraph, type WorkflowGraph } from '@/canvas/graph/workflowGraph'
@@ -200,10 +200,9 @@ describe('clean routes on real macros, placed automatically', () => {
   }
 })
 
-/** A label's pill as the layout reserves it: the condition (64 characters at most, 7 px each, plus 14) and badges. */
+/** A label's pill as the canvas draws it (see `labelReach`), 20 px high. */
 function pillOf(e: { condition: string | null; order: number | null }, at: Point) {
-  const half =
-    (e.condition === null ? 0 : Math.min(64, Array.from(e.condition).length) * 7 + 14) / 2 + (e.order === null ? 0 : 28)
+  const half = labelReach(e.condition, e.order) ?? 0
   return { minX: at.x - half, maxX: at.x + half, minY: at.y - 10, maxY: at.y + 10 }
 }
 
@@ -361,15 +360,34 @@ describe('labels on edges that join one target', () => {
     const graph = buildWorkflowGraph(joins)
     const layout = layoutWorkflow(graph)
     expect(labelProblems(graph, layout)).toEqual([])
-    // The first joiner runs on the join's line; the later ones run on nested lanes beside it and step onto the line
-    // FAN before the join.
     const join = boxOf(layout, 'join')
-    expect(pointsOf(graph, layout, 'g1_skip').at(-2)?.y).toBe(join.y)
-    const lanes = ['g2_skip', 'g3_skip'].map((id) => pointsOf(graph, layout, id))
-    for (const lane of lanes) expect(lane[lane.length - 2]).toEqual({ x: join.x - join.width / 2 - FAN, y: join.y })
-    const runs = [join.y, ...lanes.map((lane) => lane[lane.length - 3].y)]
-    expect(new Set(runs).size).toBe(3)
+    for (const id of ['g1_skip', 'g2_skip', 'g3_skip']) {
+      const points = pointsOf(graph, layout, id)
+      expect(points.at(-1), id).toEqual({ x: join.x - join.width / 2, y: join.y })
+      expect(points.length - 2, id).toBeLessThanOrEqual(4)
+    }
     expect(untidy(graph, layout).filter((f) => !f.endsWith('bends'))).toEqual([])
+  })
+})
+
+describe('lanes for labelled edges that join one target', () => {
+  it('sltb-blendsheet-approval: two joiners run on nested lanes and step onto the join’s line FAN before it', async () => {
+    const { workspace } = await loadFixture('workspace-tnsw-macros')
+    const graph = buildWorkflowGraph(workflowDefinition(workspace, 'tnsw', 'sltb-blendsheet-approval'))
+    const layout = layoutWorkflow(graph)
+    const join = boxOf(layout, 'sltb_approval_join')
+    const step = { x: join.x - join.width / 2 - FAN, y: join.y }
+    const lanes = ['e_tasting_approve', 'e_lab_pass'].map((id) => pointsOf(graph, layout, id))
+    for (const lane of lanes) {
+      expect(lane).toHaveLength(6)
+      expect(lane[4]).toEqual(step)
+    }
+    // The one that turns later runs further from the line, so neither crosses the other.
+    const [first, second] = lanes
+    expect(first[2].x).toBeLessThan(second[2].x)
+    expect(join.y - first[3].y).toBe(PARALLEL_GAP)
+    expect(join.y - second[3].y).toBe(2 * PARALLEL_GAP)
+    expect(labelProblems(graph, layout)).toEqual([])
   })
 })
 

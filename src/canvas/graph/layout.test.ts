@@ -5,6 +5,7 @@ import { buildWorkflowGraph, type WorkflowGraph } from '@/canvas/graph/workflowG
 import {
   fitViewport,
   fitZoom,
+  labelShape,
   layoutWorkflow,
   nodeSize,
   openingViewport,
@@ -396,5 +397,34 @@ describe('fitZoom and openingViewport', () => {
       y: 50,
       zoom: 1,
     })
+  })
+})
+
+describe('labelShape', () => {
+  it('sizes the pill from the condition’s summary and puts the badge left of it', () => {
+    const shape = labelShape("x == 'approve'", 2)
+    expect(shape?.text).toBe('approve')
+    expect(shape?.pillWidth).toBeCloseTo(7 * 6.4 + 14)
+    expect(shape?.badgeX).toBeCloseTo(-(7 * 6.4 + 14) / 2 - 14)
+    expect(shape?.reach).toBeCloseTo((7 * 6.4 + 14) / 2 + 24)
+  })
+
+  it('draws a condition with no order as the pill alone', () => {
+    const shape = labelShape("x != 'v'", null)
+    expect(shape?.badgeX).toBeNull()
+    expect(shape?.reach).toBeCloseTo((5 * 6.4 + 14) / 2)
+  })
+
+  it('centres a lone order badge on the label point', () => {
+    expect(labelShape(null, 3)).toEqual({ text: null, pillWidth: 0, badgeX: 0, reach: 10 })
+  })
+
+  it('gives no label to an edge with neither a condition nor an order', () => {
+    expect(labelShape(null, null)).toBeNull()
+  })
+
+  it('keeps a long condition to its shortened summary', () => {
+    const shape = labelShape(`x == '${'a'.repeat(100)}'`, null)
+    expect(Array.from(shape?.text ?? '').length).toBeLessThanOrEqual(32)
   })
 })
