@@ -10,7 +10,7 @@ const EDGE_END = '!size-0 !min-h-0 !min-w-0 !border-0 !opacity-0'
 
 /** A collapsed region: its name and what is inside it. Edges end at it, but nothing can be connected to it. */
 export function RegionNodeView({ id, data, selected }: NodeProps<RegionFlowNode>) {
-  const ring = selected ? 'outline-2 outline-offset-2 outline-(--accent-9)' : ''
+  const ring = selected ? 'studio-selected' : ''
   return (
     <>
       <Handle type="target" position={Position.Left} isConnectable={false} className={EDGE_END} />

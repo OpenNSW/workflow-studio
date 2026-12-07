@@ -16,7 +16,7 @@ import { layoutOrFallback } from '@/canvas/graph/layout'
 import { reconcileShown, type CanvasSelection, type Chosen } from '@/canvas/graph/selection'
 import { buildWorkflowGraph, type WorkflowGraph } from '@/canvas/graph/workflowGraph'
 import { activateNode } from '@/canvas/activateNode'
-import { CanvasShell } from '@/canvas/CanvasShell'
+import { CanvasShell, ShellContent, ShellHost } from '@/canvas/CanvasShell'
 import { useRegions } from '@/canvas/useRegions'
 import { usePanelTab } from '@/canvas/usePanelTab'
 import type { PanelTab, PanelTabId } from '@/ui/SidePanel'
@@ -148,20 +148,21 @@ function LoadedWorkflow(props: WorkflowViewProps & { tab: PanelTabId; onTabChang
   const warnings = loaded !== null && loaded.error === null ? loaded.warnings : []
 
   if (!definition || !graph) return <LoadFailure artifact={artifact} />
-  if (!ready) {
-    return (
-      <CanvasShell
-        canvas={
-          <div className="p-6">
-            <Text color="gray">Loading layout…</Text>
-          </div>
-        }
-        tabs={extraTabs}
-        tab={tab}
-        onTabChange={onTabChange}
-      />
-    )
-  }
+  const shell = (view: ReactNode) => (
+    <ShellHost
+      loading={
+        <div className="p-6">
+          <Text color="gray">Loading layout…</Text>
+        </div>
+      }
+      tabs={extraTabs}
+      tab={tab}
+      onTabChange={onTabChange}
+    >
+      {view}
+    </ShellHost>
+  )
+  if (!ready) return shell(null)
   const notices: ReactNode =
     readNotice !== null || formatError !== null || artifact.warnings.length > 0 || warnings.length > 0 ? (
       <div className="flex flex-col gap-2 border-b border-(--gray-a4) px-4 py-2">
@@ -184,7 +185,7 @@ function LoadedWorkflow(props: WorkflowViewProps & { tab: PanelTabId; onTabChang
       </div>
     ) : null
   if (editable) {
-    return (
+    return shell(
       <WorkflowEditor
         workspace={workspace}
         store={store}
@@ -202,10 +203,10 @@ function LoadedWorkflow(props: WorkflowViewProps & { tab: PanelTabId; onTabChang
         onTabChange={onTabChange}
         extraTabs={extraTabs}
         workspaceRoot={props.workspaceRoot}
-      />
+      />,
     )
   }
-  return (
+  return shell(
     <ReadOnlyWorkflow
       {...props}
       definition={definition}
@@ -218,7 +219,7 @@ function LoadedWorkflow(props: WorkflowViewProps & { tab: PanelTabId; onTabChang
       notices={notices}
       tab={tab}
       onTabChange={onTabChange}
-    />
+    />,
   )
 }
 
@@ -333,53 +334,53 @@ function ReadOnlyWorkflow({
       </>
     )
   return (
-    <CanvasShell
-      notices={allNotices}
-      canvas={
-        <CanvasErrorBoundary resetKey={graph}>
-          <WorkflowCanvas
-            graph={graph}
-            layout={placed.layout}
-            selection={selection}
-            onSelect={onSelect}
-            onActivate={activate}
-            autoFocus={autoFocus}
-            focusRequest={focusRequest}
-            titles={titles}
-            regions={regions.labels}
-            markers={found.markers}
-            onExpandRegion={toggleRegion}
-            onCollapseAll={collapseAll}
-            onExpandAll={regions.expandAll}
-            onReveal={regions.reveal}
-          />
-        </CanvasErrorBoundary>
-      }
-      tabs={[
-        ...extraTabs,
-        {
-          id: 'selection',
-          label: 'Selection',
-          content: (
-            <Inspector
-              workspace={workspace}
-              artifact={artifact}
-              definition={definition}
+    <ShellContent
+      parts={{
+        notices: allNotices,
+        canvas: (
+          <CanvasErrorBoundary resetKey={graph}>
+            <WorkflowCanvas
               graph={graph}
-              index={index}
+              layout={placed.layout}
               selection={selection}
               onSelect={onSelect}
-              onOpen={onOpen}
-              shownBy={shownBy}
+              onActivate={activate}
+              autoFocus={autoFocus}
+              focusRequest={focusRequest}
               titles={titles}
-              regionAt={regionAt}
+              regions={regions.labels}
+              markers={found.markers}
+              onExpandRegion={toggleRegion}
+              onCollapseAll={collapseAll}
+              onExpandAll={regions.expandAll}
+              onReveal={regions.reveal}
             />
-          ),
-        },
-        ...problemsTab,
-      ]}
-      tab={tab}
-      onTabChange={onTabChange}
+          </CanvasErrorBoundary>
+        ),
+        tabs: [
+          ...extraTabs,
+          {
+            id: 'selection',
+            label: 'Selection',
+            content: (
+              <Inspector
+                workspace={workspace}
+                artifact={artifact}
+                definition={definition}
+                graph={graph}
+                index={index}
+                selection={selection}
+                onSelect={onSelect}
+                onOpen={onOpen}
+                shownBy={shownBy}
+                titles={titles}
+                regionAt={regionAt}
+              />
+            ),
+          },
+          ...problemsTab,
+        ],
+      }}
     />
   )
 }

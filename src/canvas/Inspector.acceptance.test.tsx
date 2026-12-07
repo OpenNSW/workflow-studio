@@ -48,7 +48,7 @@ describe('AT-3: node inspector shows the task link and raw mappings', () => {
     const cells = rows.map((r) =>
       within(r)
         .getAllByRole('cell')
-        .map((c) => textOf(c)),
+        .map((c) => c.querySelector('input')?.value ?? textOf(c)),
     )
     expect(cells).toEqual([
       ['callbackToken', 'callbackToken'],

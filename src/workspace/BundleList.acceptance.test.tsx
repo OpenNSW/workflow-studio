@@ -20,7 +20,7 @@ import {
   textOf,
   waitForNodes,
 } from '@/test/acceptance/canvasApp'
-import { before } from '@/test/acceptance/drilldownApp'
+import { before, trail } from '@/test/acceptance/drilldownApp'
 
 const MACRO = 'npqs_visual_sample_draw'
 const TASK_WF = 'npqs-visual-sample-draw--review-workflow'
@@ -205,18 +205,18 @@ describe('AT-4: opening still works from both sub-groups', () => {
     const { user } = await renderOpenedApp(store, 'npqs')
 
     const [macroItem] = subGroup('Macro workflows').items
-    await user.click(within(macroItem).getByRole('button', { name: MACRO }))
+    await user.click(within(macroItem).getByRole('button'))
     let canvas = await findCanvas()
     await waitForNodes(canvas, 'TASK review_application')
-    expect(textOf(breadcrumb())).toMatch(new RegExp(`${escape(MACRO)}$`))
+    expect(trail()).toMatch(new RegExp(`${escape(MACRO)}$`))
 
     await user.click(within(breadcrumb()).getByRole('button', { name: 'npqs' }))
     const [taskItem] = (await waitFor(() => subGroup('Task workflows'))).items
     await user.click(screen.getByRole('button', { name: 'Show task workflows' }))
-    await user.click(within(taskItem).getByRole('button', { name: TASK_WF }))
+    await user.click(within(taskItem).getByRole('button'))
     canvas = await findCanvas()
     await waitForNodes(canvas, 'TASK userform')
-    expect(textOf(breadcrumb())).toMatch(new RegExp(`${escape(TASK_WF)}$`))
+    expect(trail()).toMatch(new RegExp(`${escape(TASK_WF)}$`))
   })
 })
 

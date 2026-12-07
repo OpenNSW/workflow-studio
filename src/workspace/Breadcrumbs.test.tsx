@@ -49,4 +49,19 @@ describe('Breadcrumbs', () => {
     expect(within(nav).getAllByRole('button')).toHaveLength(1)
     expect(within(nav).getByText('label')).not.toHaveAttribute('aria-current')
   })
+
+  it('carries data-crumb from id when it is given, else from the label', () => {
+    render(
+      <Theme>
+        <Breadcrumbs
+          crumbs={[
+            { label: 'same', onActivate: () => undefined },
+            { label: 'same', id: 'task:same' },
+          ]}
+        />
+      </Theme>,
+    )
+    const items = [...document.querySelectorAll('li[data-crumb]')]
+    expect(items.map((li) => li.getAttribute('data-crumb'))).toEqual(['same', 'task:same'])
+  })
 })

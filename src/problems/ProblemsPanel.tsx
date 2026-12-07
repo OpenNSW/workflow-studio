@@ -3,6 +3,7 @@ import { Badge, Text } from '@radix-ui/themes'
 import type { SaveProblem } from '@/domain/saveCheck'
 import type { Problem } from '@/domain/validation/problem'
 import { placeOf } from '@/problems/place'
+import { PathText } from '@/ui/PathText'
 
 export interface ProblemsPanelProps {
   problems: readonly Problem[]
@@ -47,7 +48,10 @@ export function ProblemsPanel({ problems, highlight, failure, note, onActivate }
       ) : (
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
           {problems.map((p, i) => (
-            <li key={`${p.code}:${p.path}:${p.pointer}:${i}`}>
+            <li
+              key={`${p.code}:${p.path}:${p.pointer}:${i}`}
+              className="rounded-(--radius-3) border border-(--gray-a5) hover:bg-(--gray-a2)"
+            >
               <button
                 type="button"
                 aria-label={nameOf(p)}
@@ -56,7 +60,7 @@ export function ProblemsPanel({ problems, highlight, failure, note, onActivate }
                   else refs.current.set(p, el)
                 }}
                 onClick={() => onActivate(p)}
-                className="flex w-full cursor-pointer flex-col items-start gap-1 rounded-(--radius-3) border border-(--gray-a5) bg-transparent px-3 py-2 text-left hover:bg-(--gray-a3) focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--focus-8)"
+                className="flex w-full min-w-0 cursor-pointer flex-col items-start gap-1 rounded-(--radius-3) border-0 bg-transparent px-3 py-2 text-left focus-visible:outline-2 -outline-offset-2 outline-(--focus-8)"
               >
                 <span className="flex items-start gap-2">
                   <Badge color={p.severity === 'error' ? 'red' : 'amber'} variant="solid" size="1" aria-hidden="true">
@@ -64,10 +68,16 @@ export function ProblemsPanel({ problems, highlight, failure, note, onActivate }
                   </Badge>
                   <Text size="2">{p.message}</Text>
                 </span>
-                <Text size="1" color="gray" className="break-words">
-                  {p.path} · {placeOf(p)}
-                </Text>
+                <span className="w-full min-w-0">
+                  <PathText path={p.path} />
+                </span>
               </button>
+              <details className="px-3 pb-2">
+                <summary className="cursor-pointer text-(length:--font-size-1) text-(--gray-11)">Details</summary>
+                <Text as="p" size="1" color="gray" className="m-0 mt-1 [overflow-wrap:anywhere]">
+                  {p.code} · {placeOf(p)} · {p.pointer === '' ? 'whole file' : p.pointer}
+                </Text>
+              </details>
             </li>
           ))}
         </ul>

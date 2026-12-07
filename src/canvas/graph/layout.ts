@@ -209,8 +209,6 @@ function labelReach(condition: string | null, order: number | null): number | nu
   return pill / 2 + (order === null ? 0 : 28)
 }
 
-// TODO(#21): place labels clear of the nodes, the labels already placed and the other routes (first free candidate along
-// the route) — this point is only the middle of the route, so labels can sit on other edges in a dense workflow.
 /** The middle segment of a three-segment route, else the longest segment; the point itself for a route of one. */
 function labelPoint(points: Point[]): Point {
   if (points.length < 2) return points[0] ?? { x: 0, y: 0 }
@@ -227,6 +225,119 @@ function labelPoint(points: Point[]): Point {
     }
   }
   return { x: (points[best].x + points[best + 1].x) / 2, y: (points[best].y + points[best + 1].y) / 2 }
+}
+
+interface Rect {
+  minX: number
+  maxX: number
+  minY: number
+  maxY: number
+}
+
+const rectAround = (p: Point, reach: number): Rect => ({
+  minX: p.x - reach,
+  maxX: p.x + reach,
+  minY: p.y - LABEL_HEIGHT / 2,
+  maxY: p.y + LABEL_HEIGHT / 2,
+})
+
+/** Whether the interiors of two rectangles overlap; touching edges don't count. */
+const rectsOverlap = (a: Rect, b: Rect): boolean =>
+  a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY
+
+/** Whether an axis-aligned segment of a route passes through the interior of `r`. */
+function segmentCrosses(a: Point, b: Point, r: Rect): boolean {
+  return (
+    Math.max(Math.min(a.x, b.x), r.minX) < Math.min(Math.max(a.x, b.x), r.maxX) + (a.x === b.x ? 0.001 : 0) &&
+    Math.max(Math.min(a.y, b.y), r.minY) < Math.min(Math.max(a.y, b.y), r.maxY) + (a.y === b.y ? 0.001 : 0)
+  )
+}
+
+/**
+ * Moves each label to the first of its route's candidate points where its pill clears every node, the labels placed
+ * and the other routes: the last segment's midpoint, then the earlier segments' midpoints, then `labelPoint`. A label
+ * with no clear candidate takes the one that overlaps least, nodes first. Later passes re-place each label against all the
+ * others, so two labels that chose against each other's first position settle.
+ */
+function placeLabels(graph: WorkflowGraph, routes: Map<number, EdgeRoute>, nodes: readonly NodeBox[]): void {
+  const reaches = new Map<number, number>()
+  for (const e of graph.edges) {
+    const reach = labelReach(e.condition, e.order)
+    if (reach !== null && routes.has(e.index)) reaches.set(e.index, reach)
+  }
+  const nodeRects: Rect[] = nodes.map((b) => ({
+    minX: b.x - b.width / 2,
+    maxX: b.x + b.width / 2,
+    minY: b.y - b.height / 2,
+    maxY: b.y + b.height / 2,
+  }))
+  const placed = new Map<number, Rect>()
+  const candidatesOf = (route: EdgeRoute): Point[] => {
+    const mids: Point[] = []
+    for (let i = route.points.length - 2; i >= 0; i--) {
+      mids.push({
+        x: (route.points[i].x + route.points[i + 1].x) / 2,
+        y: (route.points[i].y + route.points[i + 1].y) / 2,
+      })
+    }
+    return [...mids, labelPoint(route.points)]
+  }
+  // Every segment of every route, with its box, so a pill is tested against the few that are near it.
+  const segments: { edge: number; a: Point; b: Point; box: Rect }[] = []
+  for (const [edge, r] of routes) {
+    for (let k = 0; k + 1 < r.points.length; k++) {
+      const a = r.points[k]
+      const b = r.points[k + 1]
+      segments.push({
+        edge,
+        a,
+        b,
+        box: { minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x), minY: Math.min(a.y, b.y), maxY: Math.max(a.y, b.y) },
+      })
+    }
+  }
+  const touches = (pill: Rect, box: Rect): boolean =>
+    box.minX <= pill.maxX && pill.minX <= box.maxX && box.minY <= pill.maxY && pill.minY <= box.maxY
+  const clashes = (index: number): boolean => {
+    const rect = placed.get(index)
+    if (rect === undefined) return false
+    if (nodeRects.some((n) => rectsOverlap(rect, n))) return true
+    for (const [other, o] of placed) if (other !== index && rectsOverlap(rect, o)) return true
+    return false
+  }
+  for (let pass = 0; pass < 3; pass++) {
+    // After the first pass only the labels that still sit on a node or another label are placed again.
+    const todo = pass === 0 ? [...reaches] : [...reaches].filter(([index]) => clashes(index))
+    if (todo.length === 0) break
+    for (const [index, reach] of todo) {
+      const route = routes.get(index)
+      if (route === undefined) continue
+      let best: Point = route.label
+      let bestScore: [number, number, number] | null = null
+      for (const candidate of candidatesOf(route)) {
+        const pill = rectAround(candidate, reach)
+        const onNode = nodeRects.filter((n) => rectsOverlap(pill, n)).length
+        let onLabel = 0
+        for (const [other, rect] of placed) if (other !== index && rectsOverlap(pill, rect)) onLabel++
+        let onRoute = 0
+        for (const seg of segments) {
+          if (seg.edge !== index && touches(pill, seg.box) && segmentCrosses(seg.a, seg.b, pill)) onRoute++
+        }
+        const score: [number, number, number] = [onNode, onLabel, onRoute]
+        const better =
+          bestScore === null ||
+          score[0] < bestScore[0] ||
+          (score[0] === bestScore[0] &&
+            (score[1] < bestScore[1] || (score[1] === bestScore[1] && score[2] < bestScore[2])))
+        if (better) {
+          best = candidate
+          bestScore = score
+        }
+      }
+      routes.set(index, { ...route, label: best })
+      placed.set(index, rectAround(best, reach))
+    }
+  }
 }
 
 function routeEdges(graph: WorkflowGraph, placement: Placement, byIndex: Map<number, NodeBox>): Map<number, EdgeRoute> {
@@ -432,6 +543,7 @@ export function layoutWorkflow(
   const ghosts = placeGhosts(drawn.danglingEdges, byIndex, placement.boxes)
   const obstacles = [...placement.boxes, ...ghosts.map(ghostObstacle)]
   const routes = routeEdges(drawn, { boxes: obstacles }, byIndex)
+  placeLabels(drawn, routes, obstacles)
   for (const ghost of ghosts) {
     const edge = drawn.danglingAt(ghost.edgeIndex)
     const anchor = edge === undefined ? undefined : byIndex.get(edge.anchor)

@@ -22,6 +22,7 @@ import {
   type User,
 } from '@/test/acceptance/canvasApp'
 import { sizeLayout, viewportOf } from '@/test/acceptance/panelApp'
+import { turnOnEdit } from '@/test/acceptance/editMode'
 
 const UI = 30_000
 const MACRO = 'npqs-export-phytosanitary-reg'
@@ -115,7 +116,9 @@ describe('AT-5: Find node', () => {
       await user.keyboard('{Escape}')
       await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Find node' })).toBeNull())
 
-      const name = within(inspector()).getByLabelText('Workflow name', { exact: true })
+      // The "Workflow name" text field is edit mode's.
+      turnOnEdit()
+      const name = await within(inspector()).findByLabelText('Workflow name', { exact: true }, { timeout: 3000 })
       await user.click(name)
       await user.keyboard('/')
       expect(screen.queryByRole('combobox', { name: 'Find node' })).toBeNull()

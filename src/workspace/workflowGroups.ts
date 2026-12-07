@@ -1,5 +1,6 @@
 import type { Artifact } from '@/domain/artifacts/types'
 import type { ReferenceIndex } from '@/domain/references'
+import type { Bundle } from '@/domain/workspace'
 
 export type WorkflowGroupKey = 'macro' | 'task' | 'other'
 
@@ -78,7 +79,8 @@ export function macroFolders(rows: readonly WorkflowRow[]): FolderGroup[] {
     .map(({ folder, rows: list }) => ({ folder, rows: list }))
 }
 
-function nameOf(artifact: Artifact): string {
+/** The workflow's `name`, or an empty string when it has none or didn't load. */
+export function workflowName(artifact: Artifact): string {
   const name = artifact.model?.kind === 'workflow' ? artifact.model.value.name : null
   return typeof name === 'string' ? name : ''
 }
@@ -91,13 +93,38 @@ export function filterWorkflows(rows: readonly WorkflowRow[], query: string): Wo
     .filter((w) => w !== '')
   if (words.length === 0) return [...rows]
   return rows.filter(({ artifact }) => {
-    const text = `${artifact.ref.id}\n${nameOf(artifact)}\n${processFolder(artifact)}`.toLowerCase()
+    const text = `${artifact.ref.id}\n${workflowName(artifact)}\n${processFolder(artifact)}`.toLowerCase()
     return words.every((word) => text.includes(word))
   })
 }
 
-/** What the workspace screen's list keeps while a workflow is open: the filter text and the bundles whose task workflows are shown. */
+/** Whether some workflow of the bundle is macro level and no other bundle links to it: a flow that starts here. */
+export function hasEntryMacro(bundle: Bundle, index: ReferenceIndex): boolean {
+  return bundle.artifacts.some(
+    (artifact) =>
+      artifact.ref.kind === 'workflow' &&
+      index.levelOf(artifact.ref).level === 'macro' &&
+      !index.incoming(artifact.ref).some((reference) => reference.from.bundle !== bundle.name),
+  )
+}
+
+const byName = (a: Bundle, b: Bundle): number => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+
+/** The bundles with an entry macro first, then the rest; each group sorted by name. `bundles` is left as it is. */
+export function orderBundles(bundles: readonly Bundle[], index: ReferenceIndex): Bundle[] {
+  const entry = bundles.filter((bundle) => hasEntryMacro(bundle, index)).sort(byName)
+  const rest = bundles.filter((bundle) => !hasEntryMacro(bundle, index)).sort(byName)
+  return [...entry, ...rest]
+}
+
+/**
+ * What the workspace screen's list keeps while a workflow is open: the filter text, the bundles whose task workflows are
+ * shown, the bundles the user opened or closed, the tab, and how far the page was scrolled.
+ */
 export interface WorkspaceListState {
   query: string
   taskGroupsOpen: ReadonlySet<string>
+  bundlesOpen?: ReadonlyMap<string, boolean>
+  tab?: 'artifacts' | 'plugins'
+  scrollY?: number
 }

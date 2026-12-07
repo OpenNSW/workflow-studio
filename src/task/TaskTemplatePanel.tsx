@@ -1,13 +1,14 @@
 import { Button, Code, Heading, Text } from '@radix-ui/themes'
 import { isJsonObject } from '@/domain/artifacts/parse'
 import type { Artifact } from '@/domain/artifacts/types'
-import { referenceAt } from '@/domain/drilldown'
+import { referenceAt, type OpenTarget } from '@/domain/drilldown'
 import type { ReferenceIndex } from '@/domain/references'
 import type { Workspace } from '@/domain/workspace'
 import { otherFields, plainValue } from '@/canvas/fieldValues'
 import { FieldList, OtherFields } from '@/canvas/inspectorParts'
 import { ArtifactNotices } from '@/task/ArtifactNotices'
 import { ReferenceLink } from '@/task/ReferenceLink'
+import { PathText } from '@/ui/PathText'
 
 export interface TaskTemplatePanelProps {
   workspace: Workspace
@@ -16,13 +17,15 @@ export interface TaskTemplatePanelProps {
   template: Artifact
   /** Without it the panel has no edit button. */
   onEdit?: () => void
+  /** Makes the ids of the workflow and render config links. */
+  onOpen?: (t: OpenTarget) => void
 }
 
 const MODELLED = ['id', 'type', 'claimable', 'read', 'workflow_id', 'render_config_id']
 
 function Value({ value }: { value: unknown }) {
   return (
-    <Code variant="ghost" className="break-all">
+    <Code variant="ghost" className="[overflow-wrap:anywhere]">
       {plainValue(value)}
     </Code>
   )
@@ -43,12 +46,18 @@ function Roles({ roles }: { roles: unknown }) {
 }
 
 /** A task template's own fields: its type, who may read it, its workflow and render config links. */
-export function TaskTemplatePanel({ workspace, index, template, onEdit }: TaskTemplatePanelProps) {
+export function TaskTemplatePanel({ workspace, index, template, onEdit, onOpen }: TaskTemplatePanelProps) {
   const value = template.model?.kind === 'task_template' ? template.model.value : null
   if (value === null) return null
   const read = isJsonObject(value.read) ? value.read : null
   const link = (pointer: string, member: unknown) => (
-    <ReferenceLink workspace={workspace} reference={referenceAt(index, template.ref, pointer)} value={member} />
+    <ReferenceLink
+      workspace={workspace}
+      reference={referenceAt(index, template.ref, pointer)}
+      value={member}
+      onOpen={onOpen}
+      openButton={false}
+    />
   )
   const readRest = read === null ? [] : otherFields(read, ['roles']).map((f) => ({ ...f, key: `read.${f.key}` }))
   const rest = [
@@ -62,12 +71,10 @@ export function TaskTemplatePanel({ workspace, index, template, onEdit }: TaskTe
         <Text size="1" color="gray" weight="medium">
           Task template
         </Text>
-        <Heading as="h2" size="4" className="break-all">
+        <Heading as="h2" size="4" className="[overflow-wrap:anywhere]">
           {template.ref.id}
         </Heading>
-        <Text size="1" color="gray" className="break-all">
-          {template.path}
-        </Text>
+        <PathText path={template.path} copy />
       </div>
       <ArtifactNotices artifact={template} />
       {onEdit && (
@@ -79,21 +86,27 @@ export function TaskTemplatePanel({ workspace, index, template, onEdit }: TaskTe
       )}
       <FieldList
         rows={[
-          { label: 'id', value: <Value value={value.id} /> },
+          { label: 'ID', hint: 'id', value: <Value value={value.id} /> },
           {
-            label: 'type',
+            label: 'Type',
+            hint: 'type',
             value: value.type === undefined ? <Text color="gray">not set</Text> : <Value value={value.type} />,
           },
           {
-            label: 'claimable',
+            label: 'Claimable',
+            hint: 'claimable',
             value:
               value.claimable === undefined ? <Text color="gray">not set</Text> : <Value value={value.claimable} />,
           },
           ...(read === null || read.roles === undefined
             ? []
-            : [{ label: 'roles', value: <Roles roles={read.roles} /> }]),
-          { label: 'workflow_id', value: link('/workflow_id', value.workflow_id) },
-          { label: 'render_config_id', value: link('/render_config_id', value.render_config_id) },
+            : [{ label: 'Roles', hint: 'read.roles', value: <Roles roles={read.roles} /> }]),
+          { label: 'Workflow', hint: 'workflow_id', value: link('/workflow_id', value.workflow_id) },
+          {
+            label: 'Render config',
+            hint: 'render_config_id',
+            value: link('/render_config_id', value.render_config_id),
+          },
         ]}
       />
       <OtherFields fields={rest} />

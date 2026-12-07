@@ -1,3 +1,4 @@
+import { useFieldsLocked } from '@/ui/fieldLock'
 import { useMemo, useState } from 'react'
 import { Button, Checkbox, IconButton, Text, TextField } from '@radix-ui/themes'
 import { Cross2Icon, PlusIcon } from '@radix-ui/react-icons'
@@ -59,6 +60,7 @@ function Handle({
   /** Called after the handles list lost an item, so the rows after it start afresh. */
   onReshape: () => void
 }) {
+  const locked = useFieldsLocked()
   const { draft } = ctx
   const base = ['sections', section.key, 'handles', n - 1]
   const set = (member: string, next: string) => draft.edit((v) => setText(v, [...base, member], next, draft.loaded))
@@ -72,6 +74,7 @@ function Handle({
       <div className="flex items-center justify-between">
         <Text size="1" weight="medium">{`Handle ${n}`}</Text>
         <IconButton
+          disabled={locked}
           type="button"
           size="1"
           variant="ghost"
@@ -133,6 +136,7 @@ function Handle({
 }
 
 function VisibleStates({ ctx, section }: { ctx: Ctx; section: SectionSummary }) {
+  const locked = useFieldsLocked()
   const { draft } = ctx
   const when = section.visibleWhen
   const states = when !== null && !isRaw(when) && Array.isArray(when.states) ? when.states : []
@@ -145,6 +149,7 @@ function VisibleStates({ ctx, section }: { ctx: Ctx; section: SectionSummary }) 
         {choices.map((state) => (
           <Text as="label" size="1" key={state} className="flex items-center gap-1">
             <Checkbox
+              disabled={locked}
               checked={states.includes(state)}
               onCheckedChange={(on) => write(on === true ? [...states, state] : states.filter((s) => s !== state))}
             />
@@ -157,6 +162,7 @@ function VisibleStates({ ctx, section }: { ctx: Ctx; section: SectionSummary }) 
 }
 
 function Section({ ctx, section }: { ctx: Ctx; section: SectionSummary }) {
+  const locked = useFieldsLocked()
   const { draft, workspace, artifact } = ctx
   const bundle = artifact.ref.bundle
   const base = ['sections', section.key]
@@ -176,10 +182,11 @@ function Section({ ctx, section }: { ctx: Ctx; section: SectionSummary }) {
       className="flex flex-col gap-3 rounded-(--radius-2) border border-(--gray-a5) p-3"
     >
       <div className="flex items-center justify-between gap-2">
-        <Text size="2" weight="bold" className="font-mono break-all">
+        <Text size="2" weight="bold" className="font-mono [overflow-wrap:anywhere]">
           {section.key}
         </Text>
         <Button
+          disabled={locked}
           type="button"
           size="1"
           variant="soft"
@@ -289,6 +296,7 @@ function Section({ ctx, section }: { ctx: Ctx; section: SectionSummary }) {
                 ))}
                 <div>
                   <Button
+                    disabled={locked}
                     type="button"
                     size="1"
                     variant="soft"
@@ -314,6 +322,7 @@ function Section({ ctx, section }: { ctx: Ctx; section: SectionSummary }) {
 }
 
 function State({ ctx, state }: { ctx: Ctx; state: StateSummary }) {
+  const locked = useFieldsLocked()
   const { draft } = ctx
   const actions = state.actions
   // The editor shows an action's command, or the action itself when it has none.
@@ -331,6 +340,7 @@ function State({ ctx, state }: { ctx: Ctx; state: StateSummary }) {
           {state.name}
         </Text>
         <Button
+          disabled={locked}
           type="button"
           size="1"
           variant="soft"
@@ -387,6 +397,7 @@ function AddRow({
   list?: readonly string[]
   onAdd: (key: string) => Refusal | null
 }) {
+  const locked = useFieldsLocked()
   const [key, setKey] = useState('')
   const [refusal, setRefusal] = useState<Refusal | null>(null)
   const listId = `${label.replace(/\s/g, '-')}-choices`
@@ -398,6 +409,7 @@ function AddRow({
           size="2"
           aria-label={label}
           placeholder={label}
+          readOnly={locked}
           value={key}
           list={list === undefined ? undefined : listId}
           spellCheck={false}
@@ -408,6 +420,7 @@ function AddRow({
           }}
         />
         <Button
+          disabled={locked}
           type="button"
           size="2"
           variant="soft"

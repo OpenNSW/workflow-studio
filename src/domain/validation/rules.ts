@@ -113,6 +113,14 @@ export interface Place {
   edgeIndex?: number
 }
 
+/**
+ * Whether a plugin property problem is an error: the plugin parks the task when its properties are invalid (`parks`) and
+ * the problem is certain, not one that depends on inputs only known at run time.
+ */
+export function parksCertainly(parks: boolean, certain: boolean | undefined): boolean {
+  return parks && certain !== false
+}
+
 /** The problem for rule `code` in `artifact`, with the table's severity and source unless `source` replaces the source. */
 export function problemFor(
   artifact: Pick<Artifact, 'ref' | 'path'>,
@@ -153,7 +161,7 @@ export function descriptorProblem(
   cause: DescriptorCause,
 ): Problem {
   return {
-    severity: cause.parks && cause.certain !== false ? 'error' : 'warning',
+    severity: parksCertainly(cause.parks, cause.certain) ? 'error' : 'warning',
     code,
     message,
     artifact: artifact.ref,

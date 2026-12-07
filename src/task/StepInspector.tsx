@@ -11,6 +11,7 @@ import { FieldList, OtherFields, Section } from '@/canvas/inspectorParts'
 import { ArtifactNotices } from '@/task/ArtifactNotices'
 import { LoadErrorNote } from '@/task/LoadErrorNote'
 import { ReferenceLink } from '@/task/ReferenceLink'
+import { PathText } from '@/ui/PathText'
 
 export interface StepInspectorProps {
   workspace: Workspace
@@ -25,7 +26,7 @@ const MODELLED = ['id', 'task_type', 'output_namespace', 'plugin_properties', 'd
 
 function Json({ value }: { value: unknown }) {
   return (
-    <Code variant="ghost" size="2" className="break-all">
+    <Code variant="ghost" size="2" className="[overflow-wrap:anywhere]">
       {plainValue(value)}
     </Code>
   )
@@ -58,7 +59,7 @@ function FieldItem({
   return (
     <li className="flex flex-col gap-1 py-2" style={{ paddingLeft: `${depthOf(field.pointer) * 12}px` }}>
       <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <Code variant="ghost" weight="medium" className="break-all">
+        <Code variant="ghost" weight="medium" className="[overflow-wrap:anywhere]">
           {field.name}
         </Code>
         {!valueIsLink &&
@@ -130,9 +131,10 @@ function Extensions({ value }: { value: unknown }) {
 
 function Plugin({ description, namespace }: { description: StepDescription; namespace: ReactNode }) {
   const { entry, taskType } = description
-  const rows: { label: string; value: ReactNode }[] = [
+  const rows: { label: string; hint?: string; value: ReactNode }[] = [
     {
-      label: 'task_type',
+      label: 'Plugin',
+      hint: 'task_type',
       value: taskType === null ? <Text color="gray">not a string</Text> : <Code variant="ghost">{taskType}</Code>,
     },
   ]
@@ -141,7 +143,7 @@ function Plugin({ description, namespace }: { description: StepDescription; name
     if (entry.descriptor.mode !== null) rows.push({ label: 'mode', value: entry.descriptor.mode })
     if (entry.descriptor.states.length > 0) rows.push({ label: 'states', value: entry.descriptor.states.join(', ') })
   }
-  if (namespace !== null) rows.push({ label: 'output_namespace', value: namespace })
+  if (namespace !== null) rows.push({ label: 'Writes to', hint: 'output_namespace', value: namespace })
   return (
     <>
       <FieldList rows={rows} />
@@ -186,12 +188,10 @@ export function StepInspector({ workspace, index, step, onOpen, onEdit }: StepIn
         <Text size="1" color="gray" weight="medium">
           Step template
         </Text>
-        <Heading as="h3" size="4" className="break-all">
+        <Heading as="h3" size="4" className="[overflow-wrap:anywhere]">
           {step.ref.id}
         </Heading>
-        <Text size="1" color="gray" className="break-all">
-          {step.path}
-        </Text>
+        <PathText path={step.path} copy />
       </div>
       <ArtifactNotices artifact={step} />
       {onEdit && (

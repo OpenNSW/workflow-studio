@@ -9,15 +9,20 @@ import {
   useState,
   type ComponentType,
 } from 'react'
-import { Theme, Heading, Text, Flex } from '@radix-ui/themes'
+import { Theme, Text } from '@radix-ui/themes'
 import { browserSessionStorage, rememberSessionToken, takeSessionToken } from '@/client/sessionToken'
 import { createStudioClient, type StudioClient, type OpenedWorkspace } from '@/client/studioClient'
 import { ScreenErrorBoundary } from '@/workspace/ScreenErrorBoundary'
 import type { WorkflowScreenProps } from '@/canvas/WorkflowScreen'
-import type { OpenTarget } from '@/domain/drilldown'
+import { taskTarget, type OpenTarget } from '@/domain/drilldown'
+import { nodeTitle } from '@/domain/displayNames'
+import { buildReferenceIndex } from '@/domain/references'
+import { findArtifact, type Workspace } from '@/domain/workspace'
+import { useAppearance } from '@/app/theme'
+import { AppHeader } from '@/ui/AppHeader'
+import { AppChromeContext, type AppChrome } from '@/ui/appChrome'
 import type { CanvasSelection } from '@/canvas/graph/selection'
 import type { PanelTabId } from '@/ui/SidePanel'
-import type { Workspace } from '@/domain/workspace'
 import { createEditorSessions, EditorSessionsContext } from '@/app/editorSessions'
 import { createTemplateDrafts, TemplateDraftsContext } from '@/app/templateDrafts'
 import { formatStudioUrl, parseStudioUrl, stackToUrl, urlToStack, type StudioUrlState } from '@/app/studioUrl'
@@ -34,16 +39,18 @@ import { DiscardChangesDialog } from '@/workspace/DiscardChangesDialog'
 import type { CreatedWorkflow } from '@/workspace/NewWorkflowDialog'
 import { SessionTokenPrompt } from '@/workspace/SessionTokenPrompt'
 import { WorkspaceScreen } from '@/workspace/WorkspaceScreen'
-import type { WorkspaceListState } from '@/workspace/workflowGroups'
+import { workflowName, type WorkspaceListState } from '@/workspace/workflowGroups'
 import { readWorkspaceParam } from '@/workspace/initialPath'
 import {
   backTo,
   breadcrumbTrail,
+  crossingOf,
   openView,
   setViewState,
   tabAfterSelection,
   viewFor,
   viewKey,
+  type CrumbTitles,
   type StudioView,
   type ViewOrigin,
 } from '@/workspace/viewStack'
@@ -69,6 +76,26 @@ const WORKSPACE_VIEW: StudioView = { screen: 'workspace' }
 type UrlMode = 'push' | 'replace' | 'none'
 
 const EMPTY_LIST_STATE: WorkspaceListState = { query: '', taskGroupsOpen: new Set() }
+
+/** The names crumbs show for workflow ids and for the nodes a view was opened from. The reference index is built on first use. */
+function crumbTitles(workspace: Workspace): CrumbTitles {
+  let index: ReturnType<typeof buildReferenceIndex> | null = null
+  return {
+    workflow(ref) {
+      const artifact = findArtifact(workspace, ref)
+      const name = artifact === undefined ? '' : workflowName(artifact)
+      return name === '' ? null : name
+    },
+    node(origin) {
+      const artifact = findArtifact(workspace, origin.workflow)
+      if (artifact?.model?.kind !== 'workflow') return null
+      const at = artifact.model.value.nodes.findIndex((n) => n.id === origin.nodeId)
+      if (at < 0) return null
+      index ??= buildReferenceIndex(workspace)
+      return nodeTitle(workspace, index, artifact, at)
+    },
+  }
+}
 
 type Reopened = { opened: OpenedWorkspace } | { error: string }
 
@@ -108,12 +135,15 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
   const [focusOnOpen, setFocusOnOpen] = useState(false)
   const [pending, setPending] = useState<PendingChange | null>(null)
   const [listState, setListState] = useState(EMPTY_LIST_STATE)
+  // The views (by `viewKey`) in edit mode; every view starts in view mode, and the address doesn't hold it.
+  const [editing, setEditing] = useState<ReadonlySet<string>>(new Set())
   const guard = useUnsavedGuardState()
   // Editor sessions are keyed by path, so each opened workspace gets its own.
   const [sessions, setSessions] = useState(createEditorSessions)
   const [drafts, setDrafts] = useState(createTemplateDrafts)
   const built = useMemo(() => client ?? (token === null ? null : createStudioClient({ token })), [client, token])
   const path = initialPath ?? readWorkspaceParam(window.location.search)
+  const theme = useAppearance()
   const depth = stack.length - 1
   const top = stack[depth] ?? WORKSPACE_VIEW
 
@@ -121,6 +151,9 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
   const [initialUrl] = useState(() => parseStudioUrl(window.location))
   const [restoring, setRestoring] = useState(initialUrl.entries.length > 0 && initialUrl.workspace !== null)
   const [restoreError, setRestoreError] = useState<string | null>(null)
+  // The path of the last address that couldn't be reopened, which the open form starts with; `failures` remounts the form
+  // for each new failure so the field takes it.
+  const [failed, setFailed] = useState<{ path: string; count: number } | null>(null)
   // How the next stack reaches the address bar, and whether the bar has been written at all.
   // `held`: the address bar was put back and the history holds one extra entry for it. `waiting`: a Back waits for a save
   // to end. `request`: the latest request to show an address.
@@ -157,6 +190,7 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
     urlMode.current = 'none'
     if ('error' in result) {
       setRestoreError(`Couldn’t reopen ${target.workspace ?? ''}: ${result.error}`)
+      setFailed((f) => ({ path: target.workspace ?? '', count: (f?.count ?? 0) + 1 }))
       dropHash()
       // The open screen, with the reason, matches the address; the workspace that was open is not kept under it.
       setOpened(null)
@@ -255,10 +289,15 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
       guard.afterBusy(() => changeOpened(next))
       return
     }
+    // The same workspace with new plugins keeps what the list shows.
+    const reload = next !== null && opened !== null && next.store === opened.store
     guarded(discardedBy(guard.registrations(), stack, [WORKSPACE_VIEW], true), () => {
       setOpened(next)
       resetSessions()
-      setListState(EMPTY_LIST_STATE)
+      if (!reload) {
+        setListState(EMPTY_LIST_STATE)
+        setEditing(new Set())
+      }
       setRestoreError(null)
       supersede()
       commitStack(() => [WORKSPACE_VIEW])
@@ -347,7 +386,12 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
   }, [])
 
   function openTarget(target: OpenTarget, from: ViewOrigin | null): void {
-    navigate((s) => openView(s, viewFor(target, from)), true)
+    const view = viewFor(target, from)
+    // A template opened by an Edit button, or by creating it, is ready to edit; one opened by a link is read-only.
+    if (target.screen === 'template' && target.edit === true) {
+      setEditing((current) => new Set(current).add(viewKey(view)))
+    }
+    navigate((s) => openView(s, view), true)
   }
   function selectIn(selection: CanvasSelection): void {
     // A selection never leaves a view, so it needs no question.
@@ -370,88 +414,165 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
   }
   function created({ ref, merge }: CreatedWorkflow): void {
     updateWorkspace(merge)
+    // A workflow made with "New workflow" opens ready to edit.
+    setEditing((current) => new Set(current).add(viewKey({ screen: 'workflow', ref })))
     navigate((s) => openView(s, { screen: 'workflow', ref }), true)
   }
-  const crumbs: Crumb[] = breadcrumbTrail(stack).map(({ label, depth: to }) => ({
+  const workspace = opened?.workspace ?? null
+  const titles = useMemo<CrumbTitles | undefined>(
+    () => (workspace === null ? undefined : crumbTitles(workspace)),
+    [workspace],
+  )
+  const crumbs: Crumb[] = breadcrumbTrail(stack, titles).map(({ label, depth: to, title, kind, id }) => ({
     label,
+    title,
+    kind,
+    id,
     onActivate: to === null ? undefined : () => navigate((s) => backTo(s, to), true),
   }))
+  const crossing = crossingNote()
+  const topKey = viewKey(top)
+  const isEditing = editing.has(topKey)
+  /** Turns edit mode on for the view; turning it off asks first when the view holds unsaved changes. */
+  function toggleEdit(): void {
+    const setTo = (on: boolean) =>
+      setEditing((current) => {
+        const next = new Set(current)
+        if (on) next.add(topKey)
+        else next.delete(topKey)
+        return next
+      })
+    if (!isEditing) {
+      setTo(true)
+      return
+    }
+    if (guard.busy()) {
+      guard.afterBusy(toggleEdit)
+      return
+    }
+    const discarded = guard
+      .registrations()
+      .filter((r) => r.dirty && r.holders.some((h) => h.depth === depth && h.viewKey === topKey))
+    guarded(discarded, () => setTo(false))
+  }
+  const chrome: AppChrome = {
+    theme: theme.choice,
+    onThemeChange: (choice) => theme.setChoice(choice),
+    onHome: top.screen === 'workspace' ? null : () => navigate((s) => backTo(s, 0), true),
+    // The start screen has nothing to edit.
+    edit: opened === null ? null : { on: isEditing, onToggle: toggleEdit },
+  }
+
+  /** The note a view in another bundle shows, with the way back to the node that led there. */
+  function crossingNote(): WorkflowScreenProps['crossing'] {
+    const found = crossingOf(stack)
+    if (found === null || top.screen === 'workspace') return null
+    const topBundle = top.screen === 'task' ? top.bundle : top.ref.bundle
+    if (topBundle === found.fromBundle) return null
+    const step = titles?.node(found.origin) ?? found.origin.nodeId
+    return {
+      text: `Agency side · ${found.bundle} — reached from ${found.fromBundle} step ${step}`,
+      backLabel: `Back to ${found.fromBundle}`,
+      onBack: () => navigate((s) => backTo(s, found.originDepth), true),
+    }
+  }
 
   return (
     <Theme appearance="inherit" accentColor="indigo" radius="medium">
-      <EditorSessionsContext.Provider value={sessions}>
-        <TemplateDraftsContext.Provider value={drafts}>
-          {top.screen !== 'workspace' && opened ? (
-            <ScreenErrorBoundary
-              attempt={attempt}
-              onRetry={() => setAttempt((n) => n + 1)}
-              onBack={() => {
-                setAttempt((n) => n + 1)
-                navigate((s) => backTo(s, 0))
-              }}
-            >
-              <Suspense
-                fallback={
-                  <div className="p-6">
-                    <Text color="gray">Loading workflow…</Text>
-                  </div>
-                }
+      <AppChromeContext.Provider value={chrome}>
+        <EditorSessionsContext.Provider value={sessions}>
+          <TemplateDraftsContext.Provider value={drafts}>
+            {top.screen !== 'workspace' && opened ? (
+              <ScreenErrorBoundary
+                attempt={attempt}
+                onRetry={() => setAttempt((n) => n + 1)}
+                onBack={() => {
+                  setAttempt((n) => n + 1)
+                  navigate((s) => backTo(s, 0))
+                }}
               >
-                <ViewDepthContext.Provider value={depth}>
-                  <ViewKeyContext.Provider value={viewKey(top)}>
-                    {createElement(workflowScreenFor(attempt), {
-                      key: `${depth}:${viewKey(top)}`,
-                      opened,
-                      view: top,
-                      crumbs,
-                      autoFocus: focusOnOpen,
-                      onOpen: openTarget,
-                      onSelectionChange: selectIn,
-                      onTabChange: selectTab,
-                      onWorkspaceChange: updateWorkspace,
-                    })}
-                  </ViewKeyContext.Provider>
-                </ViewDepthContext.Provider>
-              </Suspense>
-            </ScreenErrorBoundary>
-          ) : (
-            <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-8 px-6 py-14">
-              <Flex direction="column" gap="1">
-                <Heading size="7">Workflow Studio</Heading>
-                <Text color="gray">Visual editor for OpenNSW workflows.</Text>
-              </Flex>
-              {restoring && built ? (
-                <Text color="gray">Opening workspace…</Text>
-              ) : built ? (
-                <WorkspaceScreen
-                  client={built}
-                  initialPath={path}
-                  opened={opened}
-                  onOpenedChange={changeOpened}
-                  onSelect={(artifact) =>
-                    navigate((s) => openView(s, { screen: 'workflow', ref: artifact.ref }), false)
+                <Suspense
+                  fallback={
+                    <div className="p-6">
+                      <Text color="gray">Loading workflow…</Text>
+                    </div>
                   }
-                  onCreated={created}
-                  listState={listState}
-                  onListStateChange={setListState}
-                  notice={restoreError}
-                />
-              ) : (
-                <SessionTokenPrompt
-                  onSubmit={(value) => {
-                    rememberSessionToken(value, browserSessionStorage())
-                    setToken(value)
-                  }}
-                />
-              )}
-            </main>
-          )}
-        </TemplateDraftsContext.Provider>
-      </EditorSessionsContext.Provider>
+                >
+                  <ViewDepthContext.Provider value={depth}>
+                    <ViewKeyContext.Provider value={viewKey(top)}>
+                      {createElement(workflowScreenFor(attempt), {
+                        key: `${depth}:${viewKey(top)}`,
+                        opened,
+                        view: top,
+                        crumbs,
+                        crossing,
+                        autoFocus: focusOnOpen,
+                        onOpen: openTarget,
+                        onSelectionChange: selectIn,
+                        onTabChange: selectTab,
+                        onWorkspaceChange: updateWorkspace,
+                        editing: isEditing,
+                      })}
+                    </ViewKeyContext.Provider>
+                  </ViewDepthContext.Provider>
+                </Suspense>
+              </ScreenErrorBoundary>
+            ) : (
+              <div className="flex min-h-screen flex-col">
+                <AppHeader />
+                <main className="flex w-full flex-1 flex-col gap-6 px-6 py-8">
+                  {opened === null && <Text color="gray">Visual editor for OpenNSW workflows.</Text>}
+                  {restoring && built ? (
+                    <Text color="gray">Opening workspace…</Text>
+                  ) : built ? (
+                    <WorkspaceScreen
+                      key={failed?.count ?? 0}
+                      client={built}
+                      initialPath={failed?.path ?? path}
+                      opened={opened}
+                      onOpenedChange={changeOpened}
+                      onSelect={(artifact) => {
+                        // The page's scroll is kept with the list, so coming back shows the same place.
+                        setListState((l) => ({ ...l, scrollY: window.scrollY }))
+                        navigate(
+                          (s) =>
+                            openView(
+                              s,
+                              artifact.ref.kind === 'task_template'
+                                ? viewFor(taskTarget(artifact.ref.bundle, artifact.ref.id), null)
+                                : artifact.ref.kind === 'subtask_template'
+                                  ? { screen: 'template', ref: artifact.ref }
+                                  : { screen: 'workflow', ref: artifact.ref },
+                            ),
+                          false,
+                        )
+                      }}
+                      onCreated={isEditing ? created : undefined}
+                      listState={listState}
+                      onListStateChange={setListState}
+                      notice={restoreError}
+                    />
+                  ) : (
+                    <SessionTokenPrompt
+                      onSubmit={(value) => {
+                        rememberSessionToken(value, browserSessionStorage())
+                        setToken(value)
+                      }}
+                    />
+                  )}
+                </main>
+              </div>
+            )}
+          </TemplateDraftsContext.Provider>
+        </EditorSessionsContext.Provider>
+      </AppChromeContext.Provider>
       {pending !== null && (
         <DiscardChangesDialog
           messages={pending.discarded.map((r) => r.message)}
-          onKeep={() => setPending(null)}
+          onKeep={() => {
+            backState.current.waiting = false
+            setPending(null)
+          }}
           onDiscard={confirmDiscard}
         />
       )}

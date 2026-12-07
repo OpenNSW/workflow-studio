@@ -24,15 +24,16 @@ describe.skipIf(ROOT === null)('viewProblems on the real corpus (STUDIO_CORPUS)'
     const cache = createProblemCache()
     const pins = new Map<string, 'macro' | 'task'>()
     const base = { pins, scope: [artifact.ref], workflow: artifact.ref, cache }
-    // Two warm-ups, then the median of 25 runs: one slow run on a busy machine doesn't decide the result.
+    // Two warm-ups, then the median of 25 runs, each measured in CPU time so a busy machine doesn't decide the result.
     viewProblems(ws, { ...base, edits: [] })
     viewProblems(ws, { ...base, edits: [{ ref: artifact.ref, value: { ...artifact.model.value, name: 'warm' } }] })
     const times: number[] = []
     for (let i = 0; i < 25; i++) {
       const value = { ...artifact.model.value, name: `edit ${i}` }
-      const started = performance.now()
+      const started = process.cpuUsage()
       viewProblems(ws, { ...base, edits: [{ ref: artifact.ref, value }] })
-      times.push(performance.now() - started)
+      const used = process.cpuUsage(started)
+      times.push((used.user + used.system) / 1000)
     }
     times.sort((x, y) => x - y)
     expect(times[Math.floor(times.length / 2)]).toBeLessThan(50)

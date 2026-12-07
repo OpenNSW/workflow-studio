@@ -37,7 +37,8 @@ import {
   toggleControl,
   topField,
 } from '@/test/acceptance/templateApp'
-import { findStepSection } from '@/test/acceptance/drilldownApp'
+import { findStepSection, findTaskPanel } from '@/test/acceptance/drilldownApp'
+import { isEditing, turnOnEdit } from '@/test/acceptance/editMode'
 
 const TEMPLATE = 'npqs/npqs_visual_sample_draw/task_template.json'
 const RENDER = 'npqs/npqs_visual_sample_draw/render.json'
@@ -142,7 +143,9 @@ describe('AT-5: an opaque plugin is edited as JSON', () => {
       expect(after[lastClose]).toBe('      ],')
       expect(after.slice(lastClose + 1).join('\n')).toMatch(/^\s+"0902\.30\.99":/)
 
-      // Invalid JSON: refused with the parse error and its line; the file keeps the first save's content.
+      // Invalid JSON: refused with the parse error and its line; the file keeps the first save's content. The form is
+      // disabled while the first save is still finishing.
+      await waitFor(() => expect(json).toBeEnabled())
       await commitText(user, json, '{"mappings": ')
       await waitFor(() => expect(textOf(form)).toMatch(/line 1, column \d+/))
       await user.click(saveButton())
@@ -353,13 +356,20 @@ describe('AT-D1: a template that breaks a core parse rule opens, shows the probl
       const template = within(panel).getByRole('region', { name: 'Task template' })
       expect(textOf(template)).toContain('/read/roles/1')
 
-      const form = await openTaskTemplateEditor(user, panel, TASK_ID)
+      let form = await openTaskTemplateEditor(user, panel, TASK_ID)
       expect(textOf(form)).toContain('/read/roles/1')
       await user.click(saveButton())
       await waitFor(() => expect(alertsText()).toMatch(/roles/))
       await settle()
       expect(calls).toHaveLength(0)
 
+      // The refused save ends before the next edit: wait for the form in edit mode (Save shows) and act on it.
+      form = await waitFor(() => {
+        expect(isEditing()).toBe(true)
+        expect(saveButton()).toBeInTheDocument()
+        return screen.getByRole('form', { name: `Task template ${TASK_ID}` })
+      })
+      await waitFor(() => expect(within(form).getByRole('button', { name: 'Remove read.roles 2' })).toBeEnabled())
       await user.click(within(form).getByRole('button', { name: 'Remove read.roles 2' }))
       await waitFor(() => expect(textOf(form)).not.toContain('/read/roles/1'))
       await user.click(saveButton())
@@ -419,7 +429,10 @@ describe('Spec: entry points', () => {
   it(
     'Spec: the task panel offers "Edit task template" and "Edit render config"; the step inspector "Edit step template"',
     async () => {
-      const { user, panel, canvas } = await openReviewTaskSpied()
+      const { user, canvas } = await openReviewTaskSpied()
+      // The entry points are edit mode's.
+      turnOnEdit()
+      const panel = await findTaskPanel()
       expect(
         within(within(panel).getByRole('region', { name: 'Task template' })).getByRole('button', {
           name: 'Edit task template',

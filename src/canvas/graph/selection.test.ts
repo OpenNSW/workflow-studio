@@ -27,10 +27,10 @@ const mods = { ctrlKey: false, metaKey: false, altKey: false, shiftKey: false }
 
 describe('canvasKeyAction', () => {
   const cases: [string, CanvasKeyAction][] = [
-    ['ArrowRight', 'next'],
-    ['ArrowDown', 'next'],
-    ['ArrowLeft', 'previous'],
-    ['ArrowUp', 'previous'],
+    ['ArrowRight', 'right'],
+    ['ArrowDown', 'down'],
+    ['ArrowLeft', 'left'],
+    ['ArrowUp', 'up'],
     ['Home', 'first'],
     ['End', 'last'],
     [' ', 'select'],
@@ -53,9 +53,15 @@ describe('canvasKeyAction', () => {
     }
   })
 
-  it('ignores Shift only for +', () => {
+  it('ignores Shift for +, turns Shift+→ and Shift+← into edge moves, and ignores other Shift keys', () => {
     expect(canvasKeyAction({ key: '+', ...mods, shiftKey: true })).toBe('zoom-in')
-    expect(canvasKeyAction({ key: 'ArrowRight', ...mods, shiftKey: true })).toBeNull()
+    expect(canvasKeyAction({ key: 'ArrowRight', ...mods, shiftKey: true })).toBe('edge-out')
+    expect(canvasKeyAction({ key: 'ArrowLeft', ...mods, shiftKey: true })).toBe('edge-in')
+    expect(canvasKeyAction({ key: 'ArrowDown', ...mods, shiftKey: true })).toBeNull()
+  })
+
+  it('leaves Alt+Shift+arrow to the editing keys', () => {
+    expect(canvasKeyAction({ key: 'ArrowRight', ...mods, shiftKey: true, altKey: true })).toBeNull()
   })
 })
 
@@ -84,19 +90,16 @@ describe('focusOrder and moveFocus', () => {
     expect(focusOrder(graph, unrouted as never).map(selectionKey)).toEqual(['n0', 'n1', 'e0', 'e2'])
   })
 
-  it('moves by one, clamping at both ends', () => {
-    expect(moveFocus(order, order[0], 'next')).toEqual(order[1])
-    expect(moveFocus(order, order[4], 'next')).toEqual(order[4])
-    expect(moveFocus(order, order[0], 'previous')).toEqual(order[0])
-    expect(moveFocus(order, order[2], 'previous')).toEqual(order[1])
+  it('goes to the first and the last node for Home and End, never to an edge', () => {
     expect(moveFocus(order, order[1], 'first')).toEqual(order[0])
-    expect(moveFocus(order, order[1], 'last')).toEqual(order[4])
+    expect(moveFocus(order, order[0], 'last')).toEqual(order[1])
   })
 
-  it('starts from the first element when nothing has focus, and keeps focus for other actions', () => {
-    expect(moveFocus(order, null, 'next')).toEqual(order[0])
+  it('keeps focus for other actions and when there is no node', () => {
     expect(moveFocus(order, order[1], 'select')).toEqual(order[1])
-    expect(moveFocus([], null, 'next')).toBeNull()
+    expect(moveFocus(order, order[1], 'right')).toEqual(order[1])
+    expect(moveFocus([], null, 'first')).toBeNull()
+    expect(moveFocus(order.slice(2), order[2], 'last')).toEqual(order[2])
   })
 })
 

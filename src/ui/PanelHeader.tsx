@@ -10,6 +10,8 @@ export interface PanelHeaderProps {
   id?: string
   /** The one thing to do with it; the button is named `accessibleName`. */
   primary?: { label: string; accessibleName: string; onClick: () => void }
+  /** A short line of guidance under the title, such as how else to open what the panel shows. */
+  hint?: string
   /** Renders a close button that clears what the panel shows. */
   onClose?: () => void
 }
@@ -18,7 +20,7 @@ export interface PanelHeaderProps {
  * The top of a panel tab's content: what is shown, its title and id, its main action and a close button. It stays in view
  * while the content scrolls.
  */
-export function PanelHeader({ kind, title, id, primary, onClose }: PanelHeaderProps) {
+export function PanelHeader({ kind, title, id, primary, hint, onClose }: PanelHeaderProps) {
   const [copied, setCopied] = useState(false)
   function copy(): void {
     if (id === undefined) return
@@ -39,9 +41,14 @@ export function PanelHeader({ kind, title, id, primary, onClose }: PanelHeaderPr
         <Heading as="h2" size="4" title={title} className="line-clamp-2 break-words">
           {title}
         </Heading>
+        {hint !== undefined && (
+          <Text size="1" color="gray">
+            {hint}
+          </Text>
+        )}
         {id !== undefined && (
           <span className="flex min-w-0 items-center gap-1">
-            <Code variant="ghost" size="1" color="gray" className="min-w-0 break-all">
+            <Code variant="ghost" size="1" color="gray" className="min-w-0 [overflow-wrap:anywhere]">
               {id}
             </Code>
             <IconButton

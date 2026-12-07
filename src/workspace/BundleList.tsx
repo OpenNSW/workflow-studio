@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Badge, Callout, Code, Flex, Heading, Text } from '@radix-ui/themes'
-import { ChevronRightIcon, ExclamationTriangleIcon } from '@radix-ui/react-icons'
-import type { Artifact } from '@/domain/artifacts/types'
+import { Badge, Button, Code, Heading, Text } from '@radix-ui/themes'
+import { ChevronRightIcon } from '@radix-ui/react-icons'
+import type { Artifact, LoadError } from '@/domain/artifacts/types'
+import { plainLoadError } from '@/domain/drilldown'
 import type { Bundle, Workspace } from '@/domain/workspace'
 import { buildReferenceIndex, type ReferenceIndex } from '@/domain/references'
+import { workspaceProblems } from '@/domain/workspaceProblems'
+import { PathText } from '@/ui/PathText'
+import { ErrorDetails } from '@/ui/ErrorDetails'
 import {
   filterWorkflows,
   groupWorkflows,
   macroFolders,
+  orderBundles,
+  workflowName,
   type WorkflowGroup,
   type WorkflowRow,
   type WorkspaceListState,
@@ -32,14 +38,12 @@ function groupByKind(artifacts: Artifact[]): { kind: string; artifacts: Artifact
     .map(([kind, list]) => ({ kind, artifacts: list }))
 }
 
-function ErrorLine({ message }: { message: string }) {
+function ErrorLine({ error, kind }: { error: LoadError; kind?: string }) {
+  const { summary, detail } = plainLoadError(error, kind)
   return (
-    <Callout.Root color="red" size="1" variant="surface">
-      <Callout.Icon>
-        <ExclamationTriangleIcon />
-      </Callout.Icon>
-      <Callout.Text>{message}</Callout.Text>
-    </Callout.Root>
+    <div className="rounded-(--radius-2) border border-(--red-a6) bg-(--red-a2) px-2.5 py-1.5">
+      <ErrorDetails summary={summary} detail={detail} />
+    </div>
   )
 }
 
@@ -53,70 +57,91 @@ export interface RevealRequest {
   seq: number
 }
 
+/** A row opens when the parent can show its kind: a workflow on its canvas, a task template as a task. */
+const OPENABLE_KINDS = ['workflow', 'task_template']
+
 function ArtifactItem({
   artifact,
   onSelect,
   runBy = [],
   reason = null,
+  badge = null,
 }: {
   artifact: Artifact
   onSelect?: (artifact: Artifact) => void
   runBy?: string[]
   reason?: string | null
+  badge?: 'Macro' | 'Task' | null
 }) {
   const { ref, rowPath, path, loadError, warnings } = artifact
-  const title = (
-    <>
-      <Code variant="ghost" size="2" weight="medium">
-        {ref.id || rowPath || 'row without an id'}
-      </Code>
-      {ref.version !== '' && ' '}
-      {ref.version !== '' && (
-        <Badge color="gray" variant="soft" size="1">
-          {`v${ref.version}`}
-        </Badge>
+  const id = ref.id || rowPath || 'row without an id'
+  const name = ref.kind === 'workflow' ? workflowName(artifact) : ''
+  const shown = name !== '' ? name : id
+  const text = (
+    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <span className="flex flex-wrap items-center gap-2">
+        <Text size="2" weight="medium" className="[overflow-wrap:anywhere]">
+          {shown}
+        </Text>
+        {badge !== null && (
+          <Badge color={badge === 'Macro' ? 'indigo' : 'gray'} variant="soft" size="1">
+            {badge}
+          </Badge>
+        )}
+        {ref.version !== '' && (
+          <Badge color="gray" variant="soft" size="1">
+            {`v${ref.version}`}
+          </Badge>
+        )}
+      </span>
+      {shown !== id && (
+        <Code variant="ghost" size="1" color="gray" className="[overflow-wrap:anywhere]">
+          {id}
+        </Code>
       )}
-    </>
+      {path !== '' && <PathText path={path} />}
+    </span>
   )
   return (
     <li
       data-artifact-path={path}
-      className="flex flex-col gap-1.5 border-t border-(--gray-a4) px-4 py-2.5 first:border-t-0"
+      className="flex flex-col gap-1.5 border-t border-(--gray-a4) px-2 py-1.5 first:border-t-0"
     >
-      {onSelect && ref.kind === 'workflow' ? (
+      {onSelect && OPENABLE_KINDS.includes(ref.kind) ? (
         <button
           type="button"
+          data-artifact-kind={ref.kind}
+          data-artifact-id={ref.id}
+          aria-label={`${shown === id ? id : `${shown}, ${id}`}${ref.version === '' ? '' : ` v${ref.version}`}`}
           onClick={() => onSelect(artifact)}
-          className="-mx-1.5 flex cursor-pointer flex-wrap items-center gap-2 rounded-(--radius-2) border-0 bg-transparent px-1.5 py-0.5 text-left hover:bg-(--accent-a3)"
+          className="flex w-full cursor-pointer items-center gap-3 rounded-(--radius-2) border-0 bg-transparent px-2 py-1.5 text-left hover:bg-(--accent-a3) focus-visible:outline-2 -outline-offset-2 outline-(--focus-8)"
         >
-          {title}
+          {text}
+          <ChevronRightIcon className="shrink-0 text-(--gray-9)" />
         </button>
       ) : (
-        <Flex align="center" gap="2" wrap="wrap">
-          {title}
-        </Flex>
+        <div className="px-2 py-1.5">{text}</div>
       )}
-      {path !== '' && (
-        <Text size="1" color="gray" className="break-all">
-          {path}
-        </Text>
+      {(runBy.length > 0 || reason !== null || warnings.length > 0 || loadError) && (
+        <div className="flex flex-col gap-1.5 px-2">
+          {runBy.length > 0 && (
+            <Text size="1" color="gray">
+              {`Run by task template${runBy.length > 1 ? 's' : ''} ${runBy.join(', ')}`}
+            </Text>
+          )}
+          {reason !== null && (
+            <Text size="1" color="gray">
+              {reason}
+            </Text>
+          )}
+          {warnings.map((w) => (
+            <Text key={`${w.code}${w.pointer ?? ''}`} size="1" color="amber">
+              {w.message}
+            </Text>
+          ))}
+          {loadError && <ErrorLine error={loadError} kind={ref.kind} />}
+        </div>
       )}
-      {runBy.length > 0 && (
-        <Text size="1" color="gray">
-          {`Run by task template${runBy.length > 1 ? 's' : ''} ${runBy.join(', ')}`}
-        </Text>
-      )}
-      {reason !== null && (
-        <Text size="1" color="gray">
-          {reason}
-        </Text>
-      )}
-      {warnings.map((w) => (
-        <Text key={`${w.code}${w.pointer ?? ''}`} size="1" color="amber">
-          {w.message}
-        </Text>
-      ))}
-      {loadError && <ErrorLine message={loadError.message} />}
     </li>
   )
 }
@@ -149,11 +174,26 @@ function GroupHeading({ group, count }: { group: WorkflowGroup; count: number })
   )
 }
 
-function Rows({ rows, onSelect }: { rows: readonly WorkflowRow[]; onSelect?: (artifact: Artifact) => void }) {
+function Rows({
+  rows,
+  onSelect,
+  badge = null,
+}: {
+  rows: readonly WorkflowRow[]
+  onSelect?: (artifact: Artifact) => void
+  badge?: 'Macro' | 'Task' | null
+}) {
   return (
     <ItemList>
       {rows.map(({ artifact, runBy, reason }) => (
-        <ArtifactItem key={itemKey(artifact)} artifact={artifact} onSelect={onSelect} runBy={runBy} reason={reason} />
+        <ArtifactItem
+          key={itemKey(artifact)}
+          artifact={artifact}
+          onSelect={onSelect}
+          runBy={runBy}
+          reason={reason}
+          badge={badge}
+        />
       ))}
     </ItemList>
   )
@@ -162,13 +202,13 @@ function Rows({ rows, onSelect }: { rows: readonly WorkflowRow[]; onSelect?: (ar
 /** Macro workflows, grouped by process folder when there is more than one. */
 function MacroRows({ rows, onSelect }: { rows: readonly WorkflowRow[]; onSelect?: (artifact: Artifact) => void }) {
   const folders = macroFolders(rows)
-  if (folders.length < 2) return <Rows rows={rows} onSelect={onSelect} />
+  if (folders.length < 2) return <Rows rows={rows} onSelect={onSelect} badge="Macro" />
   return (
     <div className="flex flex-col gap-3">
       {folders.map(({ folder, rows: inFolder }) => (
         <div key={folder} role="group" aria-label={`Folder ${folder}`} className="flex flex-col gap-1">
           <span className="text-(length:--font-size-2) font-semibold text-(--gray-12)">{`${folder === '' ? '(bundle root)' : folder} (${inFolder.length})`}</span>
-          <Rows rows={inFolder} onSelect={onSelect} />
+          <Rows rows={inFolder} onSelect={onSelect} badge="Macro" />
         </div>
       ))}
     </div>
@@ -227,7 +267,7 @@ function WorkflowGroups({
                 </button>
               </div>
               <div hidden={!open}>
-                <Rows rows={rows} onSelect={onSelect} />
+                <Rows rows={rows} onSelect={onSelect} badge="Task" />
               </div>
             </div>
           )
@@ -251,25 +291,34 @@ function BundleSection({
   bundle,
   index,
   open,
+  chosenOpen,
+  onChoose,
+  problems,
   query,
   tasksOpen,
   onToggleTasks,
   reveal,
   onSelect,
+  onNewWorkflow,
 }: {
   bundle: Bundle
   index: ReferenceIndex
   open: boolean
+  /** Whether the user opened or closed this bundle; null while they haven't. */
+  chosenOpen: boolean | null
+  onChoose: (open: boolean) => void
+  problems: { errors: number; warnings: number }
   query: string
   tasksOpen: boolean
   onToggleTasks: () => void
   reveal?: RevealRequest
   onSelect?: (artifact: Artifact) => void
+  onNewWorkflow?: () => void
 }) {
   const groups = groupByKind(bundle.artifacts)
   const details = useRef<HTMLDetailsElement>(null)
   // What the user chose by opening or closing the bundle wins over the default `open`; a bundle opened by a filter match stays open.
-  const [chosen, setChosen] = useState<boolean | null>(null)
+  const [chosen, setChosen] = useState<boolean | null>(chosenOpen)
   const [seenOpen, setSeenOpen] = useState(open)
   if (seenOpen !== open) {
     setSeenOpen(open)
@@ -288,11 +337,16 @@ function BundleSection({
   return (
     <details
       ref={details}
+      data-bundle={bundle.name}
       open={chosen ?? open}
-      onToggle={(event) => setChosen(event.currentTarget.open)}
+      onToggle={(event) => {
+        const next = event.currentTarget.open
+        setChosen(next)
+        if (next !== (chosenOpen ?? open)) onChoose(next)
+      }}
       className="group overflow-hidden rounded-(--radius-3) border border-(--gray-a5) bg-(--color-panel-solid)"
     >
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 select-none hover:bg-(--gray-a2) [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 select-none hover:bg-(--gray-a2) focus-visible:outline-2 -outline-offset-2 outline-(--focus-8) [&::-webkit-details-marker]:hidden">
         <ChevronRightIcon className="transition-transform group-open:rotate-90" />
         <Heading as="h2" size="3">
           {bundle.name}
@@ -300,13 +354,31 @@ function BundleSection({
         <Badge color="gray" variant="soft" radius="full">
           {bundle.artifacts.length}
         </Badge>
+        {problems.errors > 0 && (
+          <Badge color="red" variant="soft" radius="full">
+            {`${problems.errors} can’t load`}
+          </Badge>
+        )}
+        {problems.warnings > 0 && (
+          <Badge color="amber" variant="soft" radius="full">
+            {`${problems.warnings} ${problems.warnings === 1 ? 'warning' : 'warnings'}`}
+          </Badge>
+        )}
       </summary>
       <div className="flex flex-col gap-4 border-t border-(--gray-a4) px-4 py-4">
-        {bundle.manifestError && <ErrorLine message={bundle.manifestError.message} />}
+        {bundle.manifestError && <ErrorLine error={bundle.manifestError} kind="manifest" />}
         {groups.length === 0 && !bundle.manifestError && (
-          <Text size="2" color="gray">
-            This bundle has no artifacts yet.
-          </Text>
+          <div className="flex flex-col items-start gap-2">
+            <Text size="2">This bundle has no artifacts yet.</Text>
+            <Text size="2" color="gray">
+              A workflow is the series of tasks a consignment goes through.
+            </Text>
+            {onNewWorkflow && (
+              <Button size="2" variant="soft" onClick={onNewWorkflow}>
+                New workflow
+              </Button>
+            )}
+          </div>
         )}
         {groups.map(({ kind, artifacts }) => (
           <section key={kind} className="flex flex-col gap-2">
@@ -340,14 +412,15 @@ function BundleSection({
 }
 
 /**
- * Bundles, each with its artifacts grouped by kind. The selected bundle is expanded; with no selection a lone bundle
- * is.
+ * Bundles, each with its artifacts grouped by kind; bundles with an entry macro come first. The selected bundle is
+ * expanded; with no selection a lone bundle is.
  */
 export function BundleList({
   workspace,
   selectedBundle = null,
   pins = NO_PINS,
   onSelect,
+  onNewWorkflow,
   listState,
   onListStateChange,
   reveal,
@@ -356,15 +429,18 @@ export function BundleList({
   selectedBundle?: string | null
   /** Pinned workflow levels by workflow path; they override the levels inferred from links. */
   pins?: Map<string, 'macro' | 'task'>
-  /** When given, each workflow is a button that calls it. */
+  /** When given, each workflow and task template is a button that calls it. */
   onSelect?: (artifact: Artifact) => void
-  /** The filter text and open task groups, when the parent keeps them; the list keeps its own without it. */
+  /** When given, an empty bundle offers "New workflow" and calls it with the bundle's name. */
+  onNewWorkflow?: (bundle: string) => void
+  /** The list's state, when the parent keeps it; the list keeps its own without it. */
   listState?: WorkspaceListState
   onListStateChange?: (next: WorkspaceListState) => void
   /** Opens the bundle that holds this artifact and scrolls to it. */
   reveal?: RevealRequest
 }) {
   const index = useMemo(() => buildReferenceIndex(workspace, pins), [workspace, pins])
+  const problems = useMemo(() => workspaceProblems(workspace), [workspace])
   const [own, setOwn] = useState<WorkspaceListState>(EMPTY_LIST_STATE)
   const state = listState ?? own
   const change = (next: WorkspaceListState) => {
@@ -381,23 +457,33 @@ export function BundleList({
   const only = workspace.bundles.length === 1
   return (
     <div className="flex flex-col gap-3">
-      {workspace.bundles.map((bundle) => (
-        <BundleSection
-          key={bundle.name}
-          bundle={bundle}
-          index={index}
-          onSelect={onSelect}
-          query={state.query}
-          tasksOpen={state.taskGroupsOpen.has(bundle.name)}
-          onToggleTasks={() => {
-            const open = new Set(state.taskGroupsOpen)
-            if (!open.delete(bundle.name)) open.add(bundle.name)
-            change({ ...state, taskGroupsOpen: open })
-          }}
-          reveal={reveal}
-          open={bundle.name === selectedBundle || (selectedBundle === null && only) || hasMatch(bundle, state.query)}
-        />
-      ))}
+      {orderBundles(workspace.bundles, index).map((bundle) => {
+        const own = problems.items.filter((item) => item.bundle === bundle.name)
+        const errors = own.filter((item) => item.severity === 'error').length
+        return (
+          <BundleSection
+            key={bundle.name}
+            bundle={bundle}
+            index={index}
+            onSelect={onSelect}
+            onNewWorkflow={
+              onNewWorkflow && bundle.manifestError === null ? () => onNewWorkflow(bundle.name) : undefined
+            }
+            problems={{ errors, warnings: own.length - errors }}
+            query={state.query}
+            tasksOpen={state.taskGroupsOpen.has(bundle.name)}
+            onToggleTasks={() => {
+              const open = new Set(state.taskGroupsOpen)
+              if (!open.delete(bundle.name)) open.add(bundle.name)
+              change({ ...state, taskGroupsOpen: open })
+            }}
+            chosenOpen={state.bundlesOpen?.get(bundle.name) ?? null}
+            onChoose={(next) => change({ ...state, bundlesOpen: new Map(state.bundlesOpen).set(bundle.name, next) })}
+            reveal={reveal}
+            open={bundle.name === selectedBundle || (selectedBundle === null && only) || hasMatch(bundle, state.query)}
+          />
+        )
+      })}
     </div>
   )
 }

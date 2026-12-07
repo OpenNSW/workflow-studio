@@ -30,7 +30,7 @@ function Harness({
   initial = null,
   autoFocus,
 }: {
-  onActivate?: (s: Chosen) => void
+  onActivate?: (s: Chosen) => string | null
   onSelectSpy?: (s: CanvasSelection) => void
   initial?: CanvasSelection
   autoFocus?: boolean
@@ -86,6 +86,18 @@ describe('WorkflowCanvas keys', () => {
     expect(onActivate).not.toHaveBeenCalled()
   })
 
+  it('says why activation opened nothing, until a click on another element', async () => {
+    const onActivate = vi.fn(() => 'Gateways don’t open')
+    const user = userEvent.setup()
+    render(<Harness onActivate={onActivate} initial={{ element: 'node', index: 1, id: 'work' }} />)
+    await canvas()
+    work().focus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('status')).toHaveTextContent('Gateways don’t open')
+    await user.click(screen.getByLabelText('END end', { selector: '[data-x]' }))
+    expect(screen.getByRole('status')).toHaveTextContent('')
+  })
+
   it('Enter on the selected element activates it and does not select again', async () => {
     const onActivate = vi.fn()
     const onSelectSpy = vi.fn()
@@ -110,28 +122,28 @@ describe('WorkflowCanvas keys', () => {
     expect(onActivate).not.toHaveBeenCalled()
   })
 
-  it('arrow keys move focus, and Alt+arrow and Shift+arrow leave it where it is', async () => {
+  it('→ follows the out-edge, Shift+→ focuses it, and Alt+arrow leaves focus where it is', async () => {
     const user = userEvent.setup()
     render(<Harness />)
     await canvas()
     work().focus()
-    await user.keyboard('{ArrowDown}')
+    await user.keyboard('{ArrowRight}')
     expect(document.activeElement).toBe(screen.getByLabelText('END end', { selector: '[data-x]' }))
     work().focus()
-    await user.keyboard('{Alt>}{ArrowDown}{/Alt}')
+    await user.keyboard('{Alt>}{ArrowRight}{/Alt}')
     expect(document.activeElement).toBe(work())
-    await user.keyboard('{Shift>}{ArrowDown}{/Shift}')
-    expect(document.activeElement).toBe(work())
+    await user.keyboard('{Shift>}{ArrowRight}{/Shift}')
+    expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^edge /)
   })
 
-  it('Home and End move to the first and last element, and Escape clears the selection', async () => {
+  it('Home and End move to the first and last node, and Escape clears the selection', async () => {
     const onSelectSpy = vi.fn()
     const user = userEvent.setup()
     render(<Harness onSelectSpy={onSelectSpy} initial={{ element: 'node', index: 1, id: 'work' }} />)
     await canvas()
     work().focus()
     await user.keyboard('{End}')
-    expect(document.activeElement).toBe(screen.getByLabelText('edge e2'))
+    expect(document.activeElement).toBe(screen.getByLabelText('END end', { selector: '[data-x]' }))
     await user.keyboard('{Home}')
     expect(document.activeElement).toBe(screen.getByLabelText('START start', { selector: '[data-x]' }))
     await user.keyboard('{Escape}')

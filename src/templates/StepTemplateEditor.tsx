@@ -1,12 +1,14 @@
-import { useState } from 'react'
+import { useFieldsLocked } from '@/ui/fieldLock'
+import { useEffect, useRef, useState } from 'react'
 import { Button, IconButton, Text } from '@radix-ui/themes'
 import { ArrowDownIcon, ArrowUpIcon, Cross2Icon, PlusIcon } from '@radix-ui/react-icons'
 import { isJsonObject } from '@/domain/artifacts/parse'
 import { getAt, setAt, setText } from '@/domain/json/edit'
-import type { JsonValue } from '@/domain/json/parse'
+import type { JsonParseError, JsonValue } from '@/domain/json/parse'
 import { describeStep } from '@/domain/plugins/step'
 import { EXTENSION_PHASES } from '@/domain/templates/step'
 import { applyUndeclared } from '@/domain/templates/step'
+import { withCount } from '@/templates/rowIds'
 import { JsonField } from '@/templates/JsonField'
 import { Block, Labelled } from '@/templates/Labelled'
 import { PickerField, TextRow } from '@/templates/Pickers'
@@ -16,6 +18,21 @@ import type { TemplateDraft } from '@/templates/useTemplateDraft'
 import type { StepTemplate } from '@/domain/artifacts/types'
 
 const MODELLED = ['id', 'task_type', 'output_namespace', 'plugin_properties', 'draft', 'extensions']
+
+/** How the extensions list changed: the row at `from` moved to `to`, or the row at `from` was removed. */
+type Reshape = { kind: 'move'; from: number; to: number } | { kind: 'remove'; from: number }
+
+/** The index a row had at `index` before `change`, now: null when the row was removed. */
+function indexAfter(index: number, change: Reshape): number | null {
+  if (change.kind === 'remove') {
+    if (index === change.from) return null
+    return index > change.from ? index - 1 : index
+  }
+  if (index === change.from) return change.to
+  if (change.from < change.to && index > change.from && index <= change.to) return index - 1
+  if (change.from > change.to && index >= change.to && index < change.from) return index + 1
+  return index
+}
 
 const text = (value: JsonValue | undefined): string => (typeof value === 'string' ? value : '')
 
@@ -28,9 +45,10 @@ function Extension({
   index: number
   item: JsonValue
   draft: TemplateDraft
-  /** Called after the list's order or length changed, so the rows after it start afresh. */
-  onReshape: () => void
+  /** Called after the list's order or length changed. */
+  onReshape: (change: Reshape) => void
 }) {
+  const locked = useFieldsLocked()
   const { loaded, edit } = draft
   const n = index + 1
   const set = (member: string, next: JsonValue | undefined) =>
@@ -45,7 +63,7 @@ function Extension({
       next.splice(to, 0, ...next.splice(index, 1))
       return setAt(v, ['extensions'], next, loaded)
     })
-    if (refused === null) onReshape()
+    if (refused === null) onReshape({ kind: 'move', from: index, to })
   }
   const count = items(draft.draft).length
   return (
@@ -63,7 +81,7 @@ function Extension({
             variant="ghost"
             color="gray"
             aria-label={`Move extension ${n} up`}
-            disabled={index === 0}
+            disabled={locked || index === 0}
             onClick={() => move(index - 1)}
           >
             <ArrowUpIcon />
@@ -74,12 +92,13 @@ function Extension({
             variant="ghost"
             color="gray"
             aria-label={`Move extension ${n} down`}
-            disabled={index === count - 1}
+            disabled={locked || index === count - 1}
             onClick={() => move(index + 1)}
           >
             <ArrowDownIcon />
           </IconButton>
           <IconButton
+            disabled={locked}
             type="button"
             size="1"
             variant="ghost"
@@ -94,7 +113,7 @@ function Extension({
                   loaded,
                 ),
               )
-              if (refused === null) onReshape()
+              if (refused === null) onReshape({ kind: 'remove', from: index })
             }}
           >
             <Cross2Icon />
@@ -146,10 +165,42 @@ function Extension({
  * command, and its extensions. Members this editor doesn't model are edited as JSON.
  */
 export function StepTemplateEditor({ workspace, artifact, draft }: EditorProps) {
+  const locked = useFieldsLocked()
   const { draft: value, loaded, edit } = draft
-  // A row is keyed by its place and this count, so removing or moving an extension starts the rows after it afresh.
-  const [rev, setRev] = useState(0)
-  const reshape = () => setRev((n) => n + 1)
+  const extensionCount = Array.isArray(getAt(value, ['extensions']))
+    ? (getAt(value, ['extensions']) as JsonValue[]).length
+    : 0
+  // A row is keyed by an id that moves with it, so the text of a field that doesn't parse stays in its row when the list
+  // is reordered or a row before it is removed.
+  const [rowIds, setRowIds] = useState<number[]>([])
+  // A count that changes some other way (a row added, an edit undone) keeps the ids of the rows that were there.
+  if (rowIds.length !== extensionCount) setRowIds(withCount(rowIds, extensionCount))
+  // The errors of fields whose text doesn't parse are kept by pointer; they follow their rows once the list has settled.
+  const reshaped = useRef<{ change: Reshape; errors: ReadonlyMap<string, JsonParseError> } | null>(null)
+  const reshape = (change: Reshape) => {
+    reshaped.current = { change, errors: draft.jsonErrors }
+    setRowIds((ids) => {
+      const next = [...ids]
+      if (change.kind === 'remove') next.splice(change.from, 1)
+      else next.splice(change.to, 0, ...next.splice(change.from, 1))
+      return next
+    })
+  }
+  const { setJsonError } = draft
+  useEffect(() => {
+    const pending = reshaped.current
+    if (pending === null) return
+    reshaped.current = null
+    const moved: [string, JsonParseError][] = []
+    for (const [pointer, error] of pending.errors) {
+      const match = /^\/extensions\/(\d+)(\/.*)?$/.exec(pointer)
+      if (match === null) continue
+      setJsonError(pointer, null)
+      const at = indexAfter(Number(match[1]), pending.change)
+      if (at !== null) moved.push([`/extensions/${at}${match[2] ?? ''}`, error])
+    }
+    for (const [pointer, error] of moved) setJsonError(pointer, error)
+  }, [rowIds, setJsonError])
   const step = isJsonObject(value) ? (value as unknown as StepTemplate) : ({ id: '' } as StepTemplate)
   const entry = describeStep(step, workspace.plugins).entry
   const outputNamespace = getAt(value, ['output_namespace'])
@@ -161,7 +212,7 @@ export function StepTemplateEditor({ workspace, artifact, draft }: EditorProps) 
   return (
     <div className="flex flex-col gap-5">
       <Labelled title="Id" name="id" hint="The id names the artifact in the manifest; it isn't edited here.">
-        <Text size="2" className="font-mono break-all">
+        <Text size="2" className="font-mono [overflow-wrap:anywhere]">
           {text(getAt(value, ['id']))}
         </Text>
       </Labelled>
@@ -208,7 +259,7 @@ export function StepTemplateEditor({ workspace, artifact, draft }: EditorProps) 
       <Block title="Extensions">
         {Array.isArray(extensions) ? (
           extensions.map((item, i) => (
-            <Extension key={`${rev}:${i}`} index={i} item={item} draft={draft} onReshape={reshape} />
+            <Extension key={rowIds[i] ?? `new${i}`} index={i} item={item} draft={draft} onReshape={reshape} />
           ))
         ) : extensions === undefined || extensions === null ? (
           <Text size="1" color="gray">
@@ -225,6 +276,7 @@ export function StepTemplateEditor({ workspace, artifact, draft }: EditorProps) 
         )}
         <div>
           <Button
+            disabled={locked}
             type="button"
             size="1"
             variant="soft"

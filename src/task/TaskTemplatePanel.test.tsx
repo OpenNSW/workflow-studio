@@ -26,8 +26,8 @@ describe('TaskTemplatePanel', () => {
     expect(text).toContain('APPLICATION')
     expect(text).toContain('true')
     expect(within(panel).getByText('officer')).toBeInTheDocument()
-    expect(text).toContain('resolved as a workflow at b/task_wf.json')
-    expect(text).toContain('resolved as a generic_template at b/render.json')
+    expect(text).toMatch(/resolved\s*·\s*workflow\s*·\s*b\/task_wf\.json/)
+    expect(text).toMatch(/resolved\s*·\s*generic_template\s*·\s*b\/render\.json/)
   })
 
   it('shows members it doesn’t model, including those of read, as JSON', async () => {

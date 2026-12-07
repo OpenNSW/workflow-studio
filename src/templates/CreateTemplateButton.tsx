@@ -60,7 +60,7 @@ export function CreateTemplateButton({
         (action === 'task' ? (
           <CreateTaskDialog {...dialog} onCreated={(target) => onOpen?.(target)} />
         ) : (
-          <CreateStepDialog {...dialog} onCreated={(ref) => onOpen?.({ screen: 'template', ref })} />
+          <CreateStepDialog {...dialog} onCreated={(ref) => onOpen?.({ screen: 'template', ref, edit: true })} />
         ))}
     </div>
   )

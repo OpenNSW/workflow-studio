@@ -1,4 +1,4 @@
-import { Button, Code, Text } from '@radix-ui/themes'
+import { Button, Code, Link, Text } from '@radix-ui/themes'
 import type { DanglingEdge, GraphEdge, GraphNode, WorkflowGraph } from '@/canvas/graph/workflowGraph'
 import type { CanvasSelection } from '@/canvas/graph/selection'
 import { FieldList, OtherFields } from '@/canvas/inspectorParts'
@@ -11,14 +11,15 @@ const MODELLED = ['id', 'source_id', 'target_id', 'condition']
 function NodeLink({ node, onSelect }: { node: GraphNode | undefined; onSelect: (s: CanvasSelection) => void }) {
   if (!node) return null
   return (
-    <Button
-      variant="ghost"
-      size="2"
-      onClick={() => onSelect({ element: 'node', index: node.index, id: node.id })}
-      className="!m-0 font-mono"
-    >
-      {node.id || '(no id)'}
-    </Button>
+    <Link asChild size="2">
+      <button
+        type="button"
+        onClick={() => onSelect({ element: 'node', index: node.index, id: node.id })}
+        className="cursor-pointer border-0 bg-transparent p-0 text-left font-mono"
+      >
+        {node.id || '(no id)'}
+      </button>
+    </Link>
   )
 }
 

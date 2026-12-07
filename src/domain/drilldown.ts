@@ -1,5 +1,5 @@
 import { isJsonObject } from '@/domain/artifacts/parse'
-import type { Artifact, ArtifactKind, ArtifactRef } from '@/domain/artifacts/types'
+import type { Artifact, ArtifactKind, ArtifactRef, LoadError } from '@/domain/artifacts/types'
 import type { Reference, ReferenceIndex } from '@/domain/references'
 import { findArtifact, type Workspace } from '@/domain/workspace'
 
@@ -10,8 +10,8 @@ export type OpenTarget =
   /** `kinds` is what was looked for, for the not-found text. */
   | { screen: 'task'; bundle: string; templateId: string; kinds: ArtifactKind[] }
   | { screen: 'workflow'; ref: ArtifactRef }
-  /** The editor of the task template, step template or render config `ref` names. */
-  | { screen: 'template'; ref: ArtifactRef }
+  /** The screen of the task template, step template or render config `ref` names; `edit` opens it in edit mode. */
+  | { screen: 'template'; ref: ArtifactRef; edit?: boolean }
 
 export const KIND_LABELS: Record<ArtifactKind, string> = {
   task_template: 'task template',
@@ -40,10 +40,75 @@ function kindLabel(kind: string): string {
  * doesn't already name the line; empty without an error.
  */
 export function loadErrorText(artifact: Artifact): string {
-  const error = artifact.loadError
-  if (error === null) return ''
+  return artifact.loadError === null ? '' : loadErrorMessage(artifact.loadError)
+}
+
+/** `loadErrorText` for the error itself. */
+function loadErrorMessage(error: LoadError): string {
   if (error.line === undefined || error.message.includes(`line ${error.line}`)) return error.message
   return `${error.message} (line ${error.line}${error.column === undefined ? '' : `, column ${error.column}`})`
+}
+
+const PARSER_PHRASES: Record<string, string> = {
+  InvalidSymbol: 'a character is out of place',
+  InvalidNumberFormat: 'a number is written wrongly',
+  PropertyNameExpected: 'a property name is missing',
+  ValueExpected: 'a value is missing',
+  ColonExpected: 'a colon is missing',
+  CommaExpected: 'a comma is missing',
+  CloseBraceExpected: 'a closing brace is missing',
+  CloseBracketExpected: 'a closing bracket is missing',
+  EndOfFileExpected: 'there is extra text after the end',
+  InvalidCommentToken: 'comments are not allowed',
+  UnexpectedEndOfComment: 'a comment never ends',
+  UnexpectedEndOfString: 'a string never ends',
+  UnexpectedEndOfNumber: 'a number ends too soon',
+  InvalidUnicode: 'a unicode escape is wrong',
+  InvalidEscapeCharacter: 'a string has an unknown escape',
+  InvalidCharacter: 'a string holds a character that must be escaped',
+}
+
+const READ_BUT_INVALID: LoadError['code'][] = [
+  'invalid_artifact',
+  'invalid_row',
+  'duplicate_row',
+  'invalid_layout',
+  'format_config_invalid',
+]
+
+/**
+ * A load error as one sentence for people, and its raw text as the detail (`loadErrorText`'s text). `kind` names what
+ * the file should have been, for a file that was read but isn't valid; without it the sentence says "artifact".
+ */
+export function plainLoadError(error: LoadError, kind?: string): { summary: string; detail: string } {
+  const detail = loadErrorMessage(error)
+  const at =
+    error.line === undefined
+      ? ''
+      : ` (line ${error.line}${error.column === undefined ? '' : `, column ${error.column}`})`
+  switch (error.code) {
+    case 'invalid_json': {
+      const code = Object.keys(PARSER_PHRASES).find((name) => error.parser?.includes(name))
+      const phrase = code === undefined ? '' : `: ${PARSER_PHRASES[code]}`
+      return { summary: `This file isn’t valid JSON${phrase}${at}.`, detail }
+    }
+    case 'duplicate_key': {
+      const key = /"([^"]*)"/.exec(error.parser ?? '')?.[1]
+      return { summary: `This file repeats a key${key === undefined ? '' : `: “${key}”`}${at}.`, detail }
+    }
+    case 'not_found':
+      return { summary: 'The file is missing.', detail }
+    case 'permission_denied':
+      return { summary: 'The studio isn’t allowed to read this file.', detail }
+    case 'not_utf8':
+      return { summary: 'This file isn’t UTF-8 text.', detail }
+    default:
+      if (READ_BUT_INVALID.includes(error.code)) {
+        const label = kind === undefined ? 'artifact' : kindLabel(kind)
+        return { summary: `This file isn’t a valid ${label}: ${error.message.replace(/\.$/, '')}.`, detail }
+      }
+      return { summary: 'This file couldn’t be read.', detail }
+  }
 }
 
 /**
@@ -80,12 +145,25 @@ export function targetOf(ws: Workspace, reference: Reference): Artifact | undefi
 }
 
 export type LinkState =
-  | { state: 'resolved'; artifact: Artifact; open: OpenTarget | null; openLabel: string | null }
+  | {
+      state: 'resolved'
+      artifact: Artifact
+      open: OpenTarget | null
+      openLabel: string | null
+      /** What the id itself opens: a workflow on its canvas; a task template, step template or render config in its editor. */
+      idOpen: OpenTarget | null
+    }
   | { state: 'broken'; artifact: Artifact }
   | { state: 'missing'; message: string; bundleMissing: boolean }
 
 function resolvedState(reference: Reference, artifact: Artifact): LinkState {
   const { ref } = artifact
+  const editable =
+    ref.kind === 'task_template' ||
+    ref.kind === 'subtask_template' ||
+    (artifact.model?.kind === 'generic_template' && artifact.model.shape === 'render_config')
+  const idOpen: OpenTarget | null =
+    ref.kind === 'workflow' ? { screen: 'workflow', ref } : editable ? { screen: 'template', ref } : null
   if (ref.kind === 'workflow') {
     const crossBundle = ref.bundle !== reference.from.bundle
     const openLabel = !crossBundle
@@ -93,12 +171,12 @@ function resolvedState(reference: Reference, artifact: Artifact): LinkState {
       : reference.from.bundle === HOST_BUNDLE
         ? 'Open the agency side'
         : `Open workflow in ${ref.bundle}`
-    return { state: 'resolved', artifact, open: { screen: 'workflow', ref }, openLabel }
+    return { state: 'resolved', artifact, open: { screen: 'workflow', ref }, openLabel, idOpen }
   }
   if (ref.kind === 'task_template') {
-    return { state: 'resolved', artifact, open: taskTarget(ref.bundle, ref.id), openLabel: 'Open task' }
+    return { state: 'resolved', artifact, open: taskTarget(ref.bundle, ref.id), openLabel: 'Open task', idOpen }
   }
-  return { state: 'resolved', artifact, open: null, openLabel: null }
+  return { state: 'resolved', artifact, open: null, openLabel: null, idOpen }
 }
 
 /** Whether a reference's target is loaded, failed to load, or isn't in the workspace. */
@@ -210,4 +288,25 @@ export function nodeDrill(ws: Workspace, index: ReferenceIndex, workflow: Artifa
 /** The references from task templates that run `workflow` as their `workflow_id`. */
 export function usedBy(index: ReferenceIndex, workflow: ArtifactRef): Reference[] {
   return index.incoming(workflow).filter((r) => r.from.kind === 'task_template' && r.pointer === '/workflow_id')
+}
+
+export interface StepJump {
+  open: Extract<OpenTarget, { screen: 'workflow' }>
+  targetId: string
+  crossBundle: boolean
+}
+
+/** The workflow a step template links to: its first loaded workflow reference, in pointer order; null when it links none. */
+export function stepJump(ws: Workspace, index: ReferenceIndex, step: Artifact): StepJump | null {
+  for (const reference of index.outgoing(step.ref)) {
+    const link = linkState(ws, reference)
+    if (link.state === 'resolved' && link.open?.screen === 'workflow') {
+      return {
+        open: link.open,
+        targetId: reference.targetId,
+        crossBundle: link.open.ref.bundle !== step.ref.bundle,
+      }
+    }
+  }
+  return null
 }

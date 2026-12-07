@@ -181,7 +181,7 @@ describe('AT-6: keyboard only', () => {
 
     for (let i = 0; i < 30 && !macro.contains(document.activeElement); i++) await user.tab()
     expect(document.activeElement).toBe(node(macro, 'START start'))
-    await user.keyboard('{ArrowDown}')
+    await user.keyboard('{ArrowRight}')
     expect(document.activeElement).toBe(node(macro, 'TASK review_application'))
 
     // First Enter selects (#2's rule).
@@ -274,7 +274,7 @@ describe('AT-N2: dangling links inside a task are marked, the rest works', () =>
     await waitForNodes(taskCanvas, 'TASK officer_draw')
     expect(drawnNodes(taskCanvas)).toHaveLength(3)
     expect(trail()).toMatch(
-      trailPattern(['tnsw', 'npqs-visual-sample-draw-at-site', 'npqs-visual-sample-draw-at-site']),
+      trailPattern(['tnsw', 'npqs-visual-sample-draw-at-site', 'task:npqs-visual-sample-draw-at-site']),
     )
   })
 })

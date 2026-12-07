@@ -27,6 +27,7 @@ import {
 } from '@/test/acceptance/canvasApp'
 import { crumbButton, findTaskPanel, openTaskButton } from '@/test/acceptance/drilldownApp'
 import { WF } from '@/test/acceptance/fixtureFiles'
+import { turnOnEdit } from '@/test/acceptance/editMode'
 import {
   clearSelection,
   commitField,
@@ -277,7 +278,7 @@ describe('AT-12: unsaved edits are not lost by navigation', () => {
       await user.click(crumbButton('npqs'))
       ask = await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })
       await user.click(within(ask).getByRole('button', { name: 'Discard changes' }))
-      expect(await screen.findByRole('button', { name: 'npqs_visual_sample_draw' })).toBeInTheDocument()
+      await waitFor(() => expect(workflowButton('npqs_visual_sample_draw')).toBeInTheDocument())
       expect(screen.queryByRole('region', { name: 'Workflow canvas' })).toBeNull()
       expect(calls).toHaveLength(0)
       expect(store.files()).toEqual(files)
@@ -423,6 +424,8 @@ describe('AT-N6: a workflow that didn’t load can’t be edited', () => {
       const alert = await screen.findByRole('alert', {}, { timeout: 3000 })
       expect(textOf(alert).length).toBeGreaterThan(0)
       expect(textOf(document.body)).toContain(REVIEW_WF)
+      // Even with Edit pressed, nothing can be edited.
+      turnOnEdit()
       expect(screen.queryByRole('region', { name: 'Palette' })).toBeNull()
       expect(screen.queryByRole('toolbar', { name: 'Workflow editing' })).toBeNull()
       expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
@@ -573,6 +576,8 @@ describe('AT-D12: the task view edits the same session', () => {
       await clearSelection(user, canvas, 'TASK officer_form')
       await user.click(openTaskButton())
       await findTaskPanel()
+      // Edit mode is per view; the task view's unsaved session shows once Edit is on.
+      turnOnEdit()
       const taskCanvas = await findCanvas()
       await waitForNodes(taskCanvas, 'TASK officer_form')
       expect(drawnNodes(taskCanvas).map((n) => n.getAttribute('aria-label'))).toContain('TASK officer_form')

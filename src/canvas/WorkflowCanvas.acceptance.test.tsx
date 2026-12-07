@@ -22,6 +22,7 @@ import {
   workflowButton,
   workflowDefinition,
 } from '@/test/acceptance/canvasApp'
+import { trail } from '@/test/acceptance/drilldownApp'
 
 const WF = 'npqs/npqs_visual_sample_draw/workflow.json'
 const LAYOUT = 'npqs/npqs_visual_sample_draw/.layout/workflow.layout'
@@ -59,14 +60,14 @@ describe('AT-1: open a macro workflow', () => {
     expect(edge(canvas, 'edge e2').getAttribute('data-source')).toBe('review_application')
     expect(edge(canvas, 'edge e2').getAttribute('data-target')).toBe('end')
 
-    expect(node(canvas, 'TASK review_application')).toHaveTextContent('npqs-visual-sample-draw--review')
+    expect(node(canvas, 'TASK review_application')).toHaveTextContent('review_application')
 
     const nav = breadcrumb()
-    expect(textOf(nav)).toMatch(/^npqs\s*›\s*npqs_visual_sample_draw$/)
-    expect(within(nav).getByText('npqs_visual_sample_draw').closest('[aria-current="page"]')).not.toBeNull()
+    expect(trail()).toMatch(/^npqs\s*›\s*npqs_visual_sample_draw$/)
+    expect(nav.querySelector('[data-crumb="npqs_visual_sample_draw"] [aria-current="page"]')).not.toBeNull()
 
     await user.click(within(nav).getByRole('button', { name: 'npqs' }))
-    expect(await screen.findByRole('button', { name: 'npqs_visual_sample_draw' })).toBeInTheDocument()
+    await waitFor(() => expect(workflowButton('npqs_visual_sample_draw')).toBeInTheDocument())
     expect(screen.queryByRole('region', { name: 'Workflow canvas' })).not.toBeInTheDocument()
   })
 })
@@ -202,7 +203,7 @@ describe('AT-9: keyboard only', () => {
     for (let i = 0; i < 30 && !canvas.contains(document.activeElement); i++) await user.tab()
     expect(document.activeElement).toBe(node(canvas, 'START start'))
 
-    await user.keyboard('{ArrowDown}')
+    await user.keyboard('{ArrowRight}')
     expect(document.activeElement).toBe(node(canvas, 'TASK review_application'))
 
     await user.keyboard('{Enter}')

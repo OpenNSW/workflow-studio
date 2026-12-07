@@ -94,23 +94,14 @@ describe('TaskView', () => {
     expect(canvas()).not.toBeInTheDocument()
   })
 
-  it('keeps the same task panel element when the workflow’s layout finishes loading', async () => {
+  it('shows the Task tab’s panel, then the canvas once the workflow’s layout has loaded, and again after a tab switch', async () => {
     await setup()
-    const panel = screen.getByRole('complementary', { name: 'Task' })
-    expect(screen.getByText('Loading layout…')).toBeInTheDocument()
+    expect(screen.getByRole('complementary', { name: 'Task' })).toBeInTheDocument()
     expect(await screen.findByRole('region', { name: 'Workflow canvas' })).toBeInTheDocument()
-    expect(screen.queryByText('Loading layout…')).not.toBeInTheDocument()
-    expect(screen.getByRole('complementary', { name: 'Task' })).toBe(panel)
-    expect(panel.isConnected).toBe(true)
-  })
-
-  it('takes the panel out of the page while another tab shows, and puts the same element back', async () => {
-    await setup()
-    const panel = screen.getByRole('complementary', { name: 'Task' })
-    await screen.findByRole('region', { name: 'Workflow canvas' })
+    expect(screen.getByRole('complementary', { name: 'Task' })).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('tab', { name: 'Selection' }))
     expect(screen.queryByRole('complementary', { name: 'Task' })).not.toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('tab', { name: 'Task' }))
-    expect(screen.getByRole('complementary', { name: 'Task' })).toBe(panel)
+    expect(screen.getByRole('complementary', { name: 'Task' })).toBeInTheDocument()
   })
 })

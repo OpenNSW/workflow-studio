@@ -9,6 +9,7 @@ import { waitFor, within } from '@testing-library/react'
 import { node } from './canvasApp'
 import { findStepSection, openReviewTask } from './drilldownApp'
 import { pressSave } from './editorApp'
+import { turnOnEdit } from './editMode'
 import { changedLines, fixtureFiles, prettierJson } from './fixtureFiles'
 import { copyFixtureWorkspace, listFiles, makeTempHome, readText, startApi, writeFiles } from './localApi'
 import {
@@ -112,9 +113,10 @@ describe('AT-4: one plugin field edit changes one line', () => {
     'AT-4: api_call’s path set to …/v2 and saved: only notify_decision.json, one changed line',
     async () => {
       const { root, before, listed, user, canvas } = await openReviewOnDisk()
+      turnOnEdit()
       await user.click(node(canvas, 'TASK api_call'))
       const section = await findStepSection()
-      await user.click(within(section).getByRole('button', { name: 'Edit step template' }))
+      await user.click(await within(section).findByRole('button', { name: 'Edit step template' }))
       const form = await findEditor('Step template', 'npqs-sample-draw--notify-decision')
       const props = within(form).getByRole('group', { name: 'plugin_properties' })
       await commitText(user, pluginField(props, 'path'), '/api/v1/callbacks/{callbackToken}/v2')

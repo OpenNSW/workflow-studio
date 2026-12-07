@@ -16,6 +16,7 @@ import {
 } from '@/test/acceptance/canvasApp'
 import { MANIFEST } from '@/test/acceptance/fixtureFiles'
 import { spyStore } from '@/test/acceptance/spyStore'
+import { turnOnEdit } from '@/test/acceptance/editMode'
 import { writtenPaths, writtenText } from '@/test/acceptance/editorApp'
 
 const NEW_WF = 'npqs/npqs-new-flow/workflow.json'
@@ -27,7 +28,8 @@ describe('AT-6: create a workflow', () => {
     const { store, calls } = spyStore(inner)
     const { user } = await renderOpenedApp(store, 'npqs')
 
-    await user.click(screen.getByRole('button', { name: 'New workflow' }))
+    turnOnEdit()
+    await user.click(await screen.findByRole('button', { name: 'New workflow' }))
     const dialog = await screen.findByRole('dialog')
     await user.selectOptions(within(dialog).getByLabelText('Bundle'), 'npqs')
     await user.type(within(dialog).getByLabelText('Workflow id'), 'npqs-new-flow')
@@ -66,7 +68,7 @@ describe('AT-6: create a workflow', () => {
     await waitForNodes(canvas, 'START start')
     expect(drawnNodes(canvas).map((n) => n.getAttribute('aria-label'))).toEqual(['START start', 'END end'])
     expect(drawnEdges(canvas).map((e) => e.getAttribute('aria-label'))).toEqual(['edge e1'])
-    await waitFor(() => expect(textOf(inspector())).toMatch(/level\W*task\W*\(?pinned\)?/i))
+    await waitFor(() => expect(textOf(inspector())).toMatch(/level\W*task(?: workflow)?\W*\(?pinned\)?/i))
     expect(textOf(inspector())).toContain(NEW_WF)
   }, 30_000)
 })

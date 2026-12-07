@@ -60,6 +60,9 @@ export function WorkflowEdgeView({ id, data, selected, markerEnd }: EdgeProps<Wo
                 fill="var(--color-panel-solid)"
                 stroke={selected ? 'var(--accent-9)' : 'var(--gray-7)'}
               />
+              {selected && (
+                <rect x={-pillWidth / 2} y={-10} width={pillWidth} height={20} rx={10} fill="var(--accent-a3)" />
+              )}
               <text textAnchor="middle" dominantBaseline="central" fontSize={11} fill="var(--gray-12)">
                 {shown}
               </text>

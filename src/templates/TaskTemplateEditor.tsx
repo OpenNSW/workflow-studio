@@ -1,3 +1,4 @@
+import { useFieldsLocked } from '@/ui/fieldLock'
 import { Switch, Text } from '@radix-ui/themes'
 import { isJsonObject } from '@/domain/artifacts/parse'
 import type { Artifact } from '@/domain/artifacts/types'
@@ -27,6 +28,7 @@ const text = (value: JsonValue | undefined): string => (typeof value === 'string
  * Members this editor doesn't model are edited as JSON.
  */
 export function TaskTemplateEditor({ workspace, artifact, draft }: EditorProps) {
+  const locked = useFieldsLocked()
   const { draft: value, loaded, edit } = draft
   const bundle = artifact.ref.bundle
   const field = (key: string) => getAt(value, [key])
@@ -39,7 +41,7 @@ export function TaskTemplateEditor({ workspace, artifact, draft }: EditorProps) 
   return (
     <div className="flex flex-col gap-5">
       <Labelled title="Id" name="id" hint="The id names the artifact in the manifest; it isn't edited here.">
-        <Text size="2" className="font-mono break-all">
+        <Text size="2" className="font-mono [overflow-wrap:anywhere]">
           {text(field('id'))}
         </Text>
       </Labelled>
@@ -67,6 +69,7 @@ export function TaskTemplateEditor({ workspace, artifact, draft }: EditorProps) 
       >
         <Switch
           aria-label="claimable"
+          disabled={locked}
           checked={claimable === true}
           onCheckedChange={(on) => edit((v) => setSwitch(v, ['claimable'], on, loaded))}
         />

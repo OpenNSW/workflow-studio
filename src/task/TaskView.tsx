@@ -1,5 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { useMemo, type ReactNode } from 'react'
 import { Callout, Text } from '@radix-ui/themes'
 import { ExclamationTriangleIcon } from '@radix-ui/react-icons'
 import { linkState, notFoundMessage, referenceAt, targetOf, type OpenTarget } from '@/domain/drilldown'
@@ -37,29 +36,26 @@ export interface TaskViewProps {
   onWorkspaceChange?: (update: (current: Workspace) => Workspace) => void
 }
 
-function Problem({ children, alert = false }: { children: ReactNode; alert?: boolean }) {
+function Problem({
+  children,
+  alert = false,
+  color = alert ? 'red' : 'amber',
+}: {
+  children: ReactNode
+  alert?: boolean
+  /** Red for what can't load, amber for what only warns. */
+  color?: 'red' | 'amber'
+}) {
   return (
-    <Callout.Root color={alert ? 'red' : 'amber'} size="1" role={alert ? 'alert' : undefined}>
+    <Callout.Root color={color} size="1" role={alert ? 'alert' : undefined}>
       <Callout.Icon>
         <ExclamationTriangleIcon />
       </Callout.Icon>
-      <Callout.Text>{children}</Callout.Text>
+      <Text as="div" size="2" className="min-w-0">
+        {children}
+      </Text>
     </Callout.Root>
   )
-}
-
-/**
- * Where the Task tab's content is shown: a slot that moves `host` into the panel. The content lives in `host`, which the
- * task view keeps whatever the panel does, so the panel remounting (the workflow's layout finishing loading, a tab
- * switch) neither rebuilds the content nor loses what it holds.
- */
-function TaskPanelSlot({ host }: { host: HTMLElement }) {
-  const slot = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    slot.current?.appendChild(host)
-    return () => host.remove()
-  }, [host])
-  return <div ref={slot} />
 }
 
 function Centered({ children }: { children: ReactNode }) {
@@ -87,7 +83,6 @@ export function TaskView({
   onWorkspaceChange,
 }: TaskViewProps) {
   const [shownTab, setShownTab] = usePanelTab(tab, onTabChange, 'task')
-  const host = useMemo(() => document.createElement('div'), [])
   const index = useMemo(() => buildReferenceIndex(workspace), [workspace])
   const template =
     index.resolve(bundle, templateId, 'task_template') ??
@@ -122,20 +117,24 @@ export function TaskView({
   const renderReference = referenceAt(index, template.ref, '/render_config_id')
   const render = renderReference && linkState(workspace, renderReference)
 
-  const panel = createPortal(
+  const panel = (
     <aside aria-label="Task" className="flex flex-col gap-6 p-5">
       <TaskTemplatePanel
         workspace={workspace}
         index={index}
         template={template}
-        onEdit={() => onOpen({ screen: 'template', ref: template.ref }, null)}
+        onEdit={onWorkspaceChange && (() => onOpen({ screen: 'template', ref: template.ref, edit: true }, null))}
+        onOpen={(target) => onOpen(target, null)}
       />
       {render?.state === 'resolved' && (
         <RenderConfigSummary
           workspace={workspace}
           index={index}
           renderConfig={render.artifact}
-          onEdit={() => onOpen({ screen: 'template', ref: render.artifact.ref }, null)}
+          onOpen={(target) => onOpen(target, null)}
+          onEdit={
+            onWorkspaceChange && (() => onOpen({ screen: 'template', ref: render.artifact.ref, edit: true }, null))
+          }
         />
       )}
       {render?.state === 'broken' && (
@@ -143,20 +142,18 @@ export function TaskView({
           <Text size="1" color="gray" weight="medium">
             Render config
           </Text>
-          <Problem>
+          <Problem color="red">
             <LoadErrorNote artifact={render.artifact} />
           </Problem>
         </div>
       )}
-    </aside>,
-    host,
+    </aside>
   )
-  const taskTab: PanelTab = { id: 'task', label: 'Task', content: <TaskPanelSlot host={host} /> }
+  const taskTab: PanelTab = { id: 'task', label: 'Task', content: panel }
 
   if (!workflow) {
     return (
       <>
-        {panel}
         <CanvasShell
           canvas={
             <Centered>
@@ -181,7 +178,6 @@ export function TaskView({
   }
   return (
     <>
-      {panel}
       <WorkflowView
         key={workflow.path}
         workspace={workspace}

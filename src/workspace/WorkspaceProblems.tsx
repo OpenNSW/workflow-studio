@@ -25,7 +25,7 @@ function ItemButton({ item, onOpen }: { item: WorkspaceProblemItem; onOpen: (ite
       <button
         type="button"
         onClick={() => onOpen(item)}
-        className={`flex w-full cursor-pointer items-center gap-2 rounded-(--radius-2) border-0 bg-transparent px-2 py-1 text-left font-mono text-(length:--font-size-1) break-all hover:bg-(--accent-a3) ${
+        className={`flex w-full cursor-pointer items-center gap-2 rounded-(--radius-2) border-0 bg-transparent px-2 py-1 text-left font-mono text-(length:--font-size-1) [overflow-wrap:anywhere] hover:bg-(--accent-a3) ${
           item.severity === 'error' ? 'text-(--red-11)' : 'text-(--amber-11)'
         }`}
       >

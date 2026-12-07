@@ -21,6 +21,7 @@ export function isJsonObject(v: unknown): v is JsonObject {
 export function loadErrorFromParse(path: string, error: JsonParseError): LoadError {
   return {
     code: error.code,
+    parser: error.message,
     message: `${path}: ${error.message} (line ${error.line}, column ${error.column})`,
     line: error.line,
     column: error.column,

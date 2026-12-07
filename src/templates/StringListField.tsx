@@ -1,3 +1,4 @@
+import { useFieldsLocked } from '@/ui/fieldLock'
 import { Button, IconButton, Text } from '@radix-ui/themes'
 import { ArrowDownIcon, ArrowUpIcon, Cross2Icon, PlusIcon } from '@radix-ui/react-icons'
 import type { JsonValue } from '@/domain/json/parse'
@@ -22,6 +23,7 @@ const itemText = (item: JsonValue): string => (typeof item === 'string' ? item :
  * until it is edited.
  */
 export function StringListField({ label, value, onChange, title, movable = true }: StringListFieldProps) {
+  const locked = useFieldsLocked()
   const items = value.map(itemText)
   const move = (from: number, to: number): void => {
     const next = [...value]
@@ -61,7 +63,7 @@ export function StringListField({ label, value, onChange, title, movable = true 
                 variant="ghost"
                 color="gray"
                 aria-label={`Move ${label} ${i + 1} up`}
-                disabled={i === 0}
+                disabled={locked || i === 0}
                 onClick={() => move(i, i - 1)}
               >
                 <ArrowUpIcon />
@@ -72,7 +74,7 @@ export function StringListField({ label, value, onChange, title, movable = true 
                 variant="ghost"
                 color="gray"
                 aria-label={`Move ${label} ${i + 1} down`}
-                disabled={i === items.length - 1}
+                disabled={locked || i === items.length - 1}
                 onClick={() => move(i, i + 1)}
               >
                 <ArrowDownIcon />
@@ -80,6 +82,7 @@ export function StringListField({ label, value, onChange, title, movable = true 
             </>
           )}
           <IconButton
+            disabled={locked}
             type="button"
             size="2"
             variant="ghost"
@@ -93,6 +96,7 @@ export function StringListField({ label, value, onChange, title, movable = true 
       ))}
       <div>
         <Button
+          disabled={locked}
           type="button"
           size="1"
           variant="soft"

@@ -150,3 +150,26 @@ describe('assertNever', () => {
     expect(() => assertNever({ screen: 'unknown' } as never)).toThrow('unhandled screen: {"screen":"unknown"}')
   })
 })
+
+describe('breadcrumbTrail ids', () => {
+  const wf = { bundle: 'b', kind: 'workflow' as const, id: 'same', version: '' }
+  const titles = { workflow: () => null, node: () => null }
+  const stack: StudioView[] = [
+    { screen: 'workspace' },
+    { screen: 'workflow', ref: wf },
+    { screen: 'task', bundle: 'b', templateId: 'same', kinds: ['task_template'] },
+    { screen: 'task', bundle: 'b', templateId: 't', kinds: ['task_template'], from: { workflow: wf, nodeId: 'n' } },
+  ]
+
+  it('gives a task opened with no node the id task:<templateId>, so it differs from a workflow with that id', () => {
+    const trail = breadcrumbTrail(stack, titles)
+    expect(trail.map((c) => c.label)).toContain('same')
+    expect(trail[2]).toMatchObject({ label: 'same', id: 'task:same' })
+    expect(trail[1].id).toBeUndefined()
+  })
+
+  it('leaves the id off a task opened from a node and off a trail built without titles', () => {
+    expect(breadcrumbTrail(stack, titles)[3].id).toBeUndefined()
+    for (const crumb of breadcrumbTrail(stack)) expect(Object.keys(crumb).sort()).toEqual(['depth', 'label'])
+  })
+})

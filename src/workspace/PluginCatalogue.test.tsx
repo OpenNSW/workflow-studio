@@ -105,7 +105,7 @@ describe('PluginCatalogue', () => {
     const user = userEvent.setup()
     const onReload = vi.fn(() => Promise.reject(new Error('server down')))
     render(<PluginCatalogue workspace={await workspace()} onReload={onReload} />)
-    await user.click(screen.getByRole('button', { name: 'Reload descriptors' }))
+    await user.click(screen.getByRole('button', { name: 'Reload plugins' }))
     expect(onReload).toHaveBeenCalledOnce()
     expect(await screen.findByRole('alert')).toHaveTextContent('server down')
     expect(screen.getByRole('list', { name: 'Plugins' })).toBeInTheDocument()

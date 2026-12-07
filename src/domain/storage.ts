@@ -44,6 +44,7 @@ export type DomainErrorCode =
   | 'invalid_value'
   | 'format_config_invalid'
   | 'invalid_layout'
+  | 'regions_read_only'
   | 'repeated_path'
   | 'unchained_parts'
   | 'unsettled_workspace'

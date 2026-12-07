@@ -85,7 +85,7 @@ function objectText(members: [string, string][], indent: string): string {
   return `{\n${lines.join(',\n')}\n${indent}}`
 }
 
-/** The `regions` entries to write: modelled ones sorted by split (only splits in `ids`), then the unmodelled ones. */
+/** The `regions` entries to write: modelled ones sorted by split (only splits in `ids`), then the unmodelled ones as they were. */
 function regionEntries(meta: WorkflowEditorMeta, ids: ReadonlySet<string>): JsonValue[] {
   const modelled = [...(meta.regions ?? new Map<string, RegionMeta>()).entries()]
     .filter(([split]) => ids.has(split))
@@ -104,7 +104,8 @@ function regionEntries(meta: WorkflowEditorMeta, ids: ReadonlySet<string>): Json
 
 /**
  * The text of a layout file: `schema`, `level`, `nodes` sorted by id (only ids in `nodeIds`), then the other members
- * sorted by name: unknown ones and `regions`, which holds region names sorted by split.
+ * sorted by name: unknown ones and `regions`, which holds region names sorted by split. A repeated node id or split keeps
+ * its later entries as they were.
  * Written member by member so the order does not depend on how the engine orders integer-like keys.
  */
 export function serializeEditorMeta(meta: WorkflowEditorMeta, nodeIds: readonly string[]): string {
@@ -216,7 +217,7 @@ function readEditorMeta(text: string): { meta: WorkflowEditorMeta } | { error: L
 
 /**
  * Reads a layout file; null when it isn't JSON, isn't an object, has another schema or a non-array `nodes`.
- * Members and node entries the studio doesn't model are kept so a save writes them back. A repeated node id keeps the first.
+ * Members and node entries the studio doesn't model are kept so a save writes them back. A repeated node id or region split keeps the first as the modelled entry and the later ones as they were.
  */
 export function parseEditorMeta(text: string): WorkflowEditorMeta | null {
   const result = readEditorMeta(text)

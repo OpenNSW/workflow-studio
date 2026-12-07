@@ -23,10 +23,12 @@ import {
   waitForNodes,
   textOf,
   type User,
+  workflowButton,
 } from '@/test/acceptance/canvasApp'
 import { crumbButton, openReviewTask, trail, trailPattern } from '@/test/acceptance/drilldownApp'
 import { commitField, showsDirty, toolbarButton } from '@/test/acceptance/editorApp'
 import { spyStore } from '@/test/acceptance/spyStore'
+import { turnOnEdit } from '@/test/acceptance/editMode'
 import { findPanelTab, heldSaves, isSelectedTab, panelTab } from '@/test/acceptance/panelApp'
 
 const UI = 30_000
@@ -120,6 +122,7 @@ describe('AT-2: Back navigates, it doesn’t undo', () => {
       await user.click(node(canvas, 'TASK userform'))
       await waitFor(() => expect(textOf(inspector())).toContain('npqs-visual-sample-draw--officer-review'))
 
+      turnOnEdit()
       const before = centreOf(node(canvas, 'TASK userform'))
       node(canvas, 'TASK userform').focus()
       await user.keyboard(altArrow('ArrowRight'))
@@ -206,7 +209,7 @@ describe('Design: Back during a save', () => {
       expect(push).toHaveBeenCalledTimes(1)
       expect(window.location.href).toBe(macroUrl)
       await user.click(within(ask).getByRole('button', { name: 'Discard changes' }))
-      expect(await screen.findByRole('button', { name: MACRO })).toBeInTheDocument()
+      await waitFor(() => expect(workflowButton(MACRO)).toBeInTheDocument())
       expect(screen.queryByRole('region', { name: 'Workflow canvas' })).toBeNull()
       await waitFor(() => expect(parseStudioUrl(window.location).entries).toEqual([]))
       expect(push).toHaveBeenCalledTimes(1)
@@ -239,7 +242,7 @@ describe('Design: Back during a save', () => {
       act(() => window.history.back())
       await waitFor(() => expect(dialog()).toBeNull())
       act(() => finish('ok'))
-      expect(await screen.findByRole('button', { name: MACRO })).toBeInTheDocument()
+      await waitFor(() => expect(workflowButton(MACRO)).toBeInTheDocument())
       expect(dialog()).toBeNull()
       await waitFor(() => expect(parseStudioUrl(window.location).entries).toEqual([]))
       expect(calls).toHaveLength(1)

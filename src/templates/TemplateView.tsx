@@ -1,3 +1,4 @@
+import { FieldLockContext } from '@/ui/fieldLock'
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, Callout, Heading, Text } from '@radix-ui/themes'
 import { ExclamationTriangleIcon } from '@radix-ui/react-icons'
@@ -17,6 +18,7 @@ import { ProblemsButton } from '@/problems/ProblemsButton'
 import { ProblemsPanel } from '@/problems/ProblemsPanel'
 import { focusProblemField } from '@/problems/focusProblemField'
 import { useProblems } from '@/problems/useProblems'
+import { PathText } from '@/ui/PathText'
 import { RenderConfigEditor } from '@/templates/RenderConfigEditor'
 import { StepTemplateEditor } from '@/templates/StepTemplateEditor'
 import { TaskTemplateEditor, type EditorProps } from '@/templates/TaskTemplateEditor'
@@ -28,6 +30,8 @@ export interface TemplateViewProps {
   target: ArtifactRef
   /** Turns the app's workspace into the one after a save; without it a save still writes, and the app isn't told. */
   onWorkspaceChange?: (update: (current: Workspace) => Workspace) => void
+  /** Shows the file's fields as values that can't be changed, and offers no Save. */
+  readOnly?: boolean
 }
 
 type EditorKind = 'Task template' | 'Step template' | 'Render config'
@@ -78,12 +82,14 @@ function Editing({
   artifact,
   kind,
   onWorkspaceChange,
+  readOnly,
 }: {
   workspace: Workspace
   store: OpenedWorkspace['store']
   artifact: Artifact
   kind: Kind
   onWorkspaceChange: TemplateViewProps['onWorkspaceChange']
+  readOnly: boolean
 }) {
   const drafts = useContext(TemplateDraftsContext)
   const guard = useUnsavedGuardState()
@@ -168,13 +174,13 @@ function Editing({
   })
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (commandKeyAction(event) !== 'save') return
+      if (readOnly || commandKeyAction(event) !== 'save') return
       event.preventDefault()
       void saveNow.current()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [readOnly])
 
   const status = draft.saving ? 'Saving…' : draft.dirty ? 'Unsaved changes' : saved ? 'Saved' : 'No changes'
   const { Editor } = kind
@@ -191,28 +197,30 @@ function Editing({
             <Text size="1" color="gray" weight="medium">
               {kind.label}
             </Text>
-            <Heading as="h2" size="4" className="break-all">
+            <Heading as="h2" size="4" className="[overflow-wrap:anywhere]">
               {artifact.ref.id}
             </Heading>
-            <Text size="1" color="gray" className="break-all">
-              {path}
-            </Text>
+            <PathText path={path} />
           </div>
-          <Text role="status" size="2" color={draft.dirty ? 'amber' : 'gray'}>
-            {status}
-          </Text>
+          {!readOnly && (
+            <Text role="status" size="2" color={draft.dirty ? 'amber' : 'gray'}>
+              {status}
+            </Text>
+          )}
           <ProblemsButton
             counts={found.counts}
             expanded={showProblems}
             onToggle={() => setShowProblems((open) => !open)}
           />
-          <Button
-            type="button"
-            disabled={draft.saving || (!draft.dirty && draft.problems.length === 0)}
-            onClick={() => void saveNow.current()}
-          >
-            Save
-          </Button>
+          {!readOnly && (
+            <Button
+              type="button"
+              disabled={draft.saving || (!draft.dirty && draft.problems.length === 0)}
+              onClick={() => void saveNow.current()}
+            >
+              Save
+            </Button>
+          )}
         </div>
         {showProblems && (
           <div className="border-b border-(--gray-a5)">
@@ -248,7 +256,9 @@ function Editing({
                 .join('; ')}`}
             </Notice>
           )}
-          <Editor workspace={workspace} artifact={artifact} draft={draft} />
+          <FieldLockContext.Provider value={readOnly}>
+            <Editor workspace={workspace} artifact={artifact} draft={draft} />
+          </FieldLockContext.Provider>
         </fieldset>
       </form>
     </FieldCommitContext.Provider>
@@ -256,7 +266,7 @@ function Editing({
 }
 
 /** The editor of a task template, step template or render config, opened from the task view. */
-export function TemplateView({ opened, target, onWorkspaceChange }: TemplateViewProps) {
+export function TemplateView({ opened, target, onWorkspaceChange, readOnly = false }: TemplateViewProps) {
   const { workspace, store } = opened
   const artifact = findArtifact(workspace, target)
   if (artifact === undefined) {
@@ -286,12 +296,14 @@ export function TemplateView({ opened, target, onWorkspaceChange }: TemplateView
   return (
     <div className="h-full overflow-auto">
       <Editing
-        key={artifact.path}
+        // Another mode starts from the file, so a draft that was thrown away on leaving edit mode doesn't show.
+        key={`${artifact.path}:${readOnly}`}
         workspace={workspace}
         store={store}
         artifact={artifact}
         kind={kind}
         onWorkspaceChange={onWorkspaceChange}
+        readOnly={readOnly}
       />
     </div>
   )

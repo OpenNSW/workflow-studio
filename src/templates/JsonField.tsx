@@ -1,3 +1,4 @@
+import { useFieldsLocked } from '@/ui/fieldLock'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Text, TextArea } from '@radix-ui/themes'
 import { jsonEqual, parseJson, type JsonParseError, type JsonValue } from '@/domain/json/parse'
@@ -21,6 +22,7 @@ const textOf = (value: JsonValue | undefined): string => (value === undefined ? 
  * given. A field that unmounts clears its error, so an error never outlives the field it is about.
  */
 export function JsonField({ label, pointer, value, onChange, onError }: JsonFieldProps) {
+  const locked = useFieldsLocked()
   const [text, setText] = useState(textOf(value))
   const [error, setError] = useState<JsonParseError | null>(null)
   const [seen, setSeen] = useState(value)
@@ -61,7 +63,12 @@ export function JsonField({ label, pointer, value, onChange, onError }: JsonFiel
     latest.current = commit
     clearError.current = onError
   })
-  const pending = text !== textOf(value)
+  // The text is uncommitted when it doesn't parse to the value, however it is formatted.
+  const pending = (() => {
+    if (value === undefined) return text.trim() !== ''
+    const parsed = parseJson(text)
+    return !(parsed.ok && jsonEqual(parsed.value, value))
+  })()
   useEffect(() => {
     if (!pending || commitContext === null) return undefined
     commitContext.register(() => latest.current(), error !== null)
@@ -74,6 +81,7 @@ export function JsonField({ label, pointer, value, onChange, onError }: JsonFiel
     <div className="flex min-w-0 flex-col gap-1" data-pointer={pointer}>
       <TextArea
         aria-label={label}
+        readOnly={locked}
         value={text}
         rows={Math.min(14, Math.max(3, text.split('\n').length))}
         spellCheck={false}

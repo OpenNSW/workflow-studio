@@ -23,7 +23,9 @@ describe('WorkspaceScreen New workflow', () => {
 
   it('opens the dialog from its button', async () => {
     await show(FILES, vi.fn())
-    await userEvent.setup().click(screen.getByRole('button', { name: 'New workflow' }))
+    // The header's button and the empty bundle's own.
+    const [header] = screen.getAllByRole('button', { name: 'New workflow' })
+    await userEvent.setup().click(header)
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 

@@ -29,6 +29,7 @@ import {
 } from '@/test/acceptance/canvasApp'
 import { findTaskPanel, openReviewTask, openTaskButton, queryTaskPanel } from '@/test/acceptance/drilldownApp'
 import { spyStore } from '@/test/acceptance/spyStore'
+import { isEditing, turnOnEdit } from '@/test/acceptance/editMode'
 import {
   choosePanelTab,
   findPanelTab,
@@ -68,14 +69,23 @@ describe('AT-3: one panel at 1024×768', () => {
     async () => {
       const { store } = await loadFixture('workspace-npqs')
       const { user } = await renderOpenedApp(store, 'npqs')
-      const { panel, canvas } = await openReviewTask(user)
+      await openReviewTask(user)
+      const tabNames = () =>
+        within(screen.getByRole('tablist'))
+          .getAllByRole('tab')
+          .map((t) => t.textContent?.trim())
+
+      // View mode (the default) has no Add tab; Edit adds it to the same single panel.
+      expect(isEditing()).toBe(false)
+      expect(screen.getAllByRole('tablist')).toHaveLength(1)
+      expect(tabNames()).toEqual(['Task', 'Selection'])
+      turnOnEdit()
+      await waitFor(() => expect(tabNames()).toEqual(['Task', 'Selection', 'Add']))
+      const panel = await findTaskPanel()
+      const canvas = await findCanvas()
 
       expect(screen.getAllByRole('tablist')).toHaveLength(1)
       expect(screen.getAllByRole('separator', { name: 'Resize panel' })).toHaveLength(1)
-      const tabs = within(screen.getByRole('tablist'))
-        .getAllByRole('tab')
-        .map((t) => t.textContent?.trim())
-      expect(tabs).toEqual(['Task', 'Selection', 'Add'])
       expect(isSelectedTab(panelTab('Task'))).toBe(true)
 
       // The Task panel is the Task tab's content, not a column of its own; one tab's content shows at a time.
@@ -109,6 +119,11 @@ describe('AT-3: one panel at 1024×768', () => {
       const { store } = await loadFixture('workspace-npqs')
       const { user } = await renderOpenedApp(store, 'npqs')
       await openWorkflow(user, 'npqs_visual_sample_draw')
+      // View mode (the default) has only the Selection content, so no Add tab.
+      await waitFor(() => expect(screen.getByRole('complementary', { name: 'Inspector' })).toBeInTheDocument())
+      expect(queryPanelTab('Add')).toBeNull()
+      expect(screen.getAllByRole('separator', { name: 'Resize panel' })).toHaveLength(1)
+      turnOnEdit()
       await findPanelTab('Selection')
       const tabs = within(screen.getByRole('tablist'))
         .getAllByRole('tab')
@@ -269,10 +284,14 @@ describe('AT-3: the canvas is never covered by the panel', () => {
     async () => {
       const store = createMemoryStore((await loadFixture('workspace-npqs')).files)
       const { user } = await renderOpenedApp(store, 'npqs')
-      const canvas = await openWorkflow(user, 'npqs_visual_sample_draw')
-      await findCanvas()
+      const viewCanvas = await openWorkflow(user, 'npqs_visual_sample_draw')
+      expect(viewCanvas.closest('[role="tabpanel"]')).toBeNull()
+      // With Edit, the panel has tabs; the canvas is still outside every tab panel.
+      turnOnEdit()
+      const tabpanel = await screen.findByRole('tabpanel', {}, { timeout: 3000 })
+      const canvas = await findCanvas()
       expect(canvas.closest('[role="tabpanel"]')).toBeNull()
-      expect(screen.getByRole('tabpanel')).not.toContainElement(canvas)
+      expect(tabpanel).not.toContainElement(canvas)
     },
     UI,
   )

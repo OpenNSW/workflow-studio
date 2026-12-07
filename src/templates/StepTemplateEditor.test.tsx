@@ -198,6 +198,19 @@ describe('StepTemplateEditor and PluginPropertiesForm', () => {
     expect(saved.extensions.map((e) => e.id)).toEqual(['authz'])
   })
 
+  it('adding an extension keeps a bad properties text in the rows that were there, and Save stays refused', async () => {
+    const { form, user, calls } = await open(three)
+    const b = within(form).getByRole('group', { name: 'Extension 2' })
+    await typeBad(user, within(b).getByRole('textbox', { name: 'properties' }), '{"bad":')
+    await user.click(within(form).getByRole('button', { name: 'Add extension' }))
+    const kept = within(form).getByRole('group', { name: 'Extension 2' })
+    expect(within(kept).getByRole<HTMLTextAreaElement>('textbox', { name: 'properties' }).value).toBe('{"bad":')
+    expect(within(kept).getByText(/line 1, column/)).toBeInTheDocument()
+    expect(within(form).getByRole('group', { name: 'Extension 4' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(calls).toHaveLength(0)
+  })
+
   it('removing b of [a, b, c] while b has a bad properties text leaves c’s properties as they were', async () => {
     const { form, user, calls } = await open(three)
     const b = within(form).getByRole('group', { name: 'Extension 2' })
@@ -216,19 +229,18 @@ describe('StepTemplateEditor and PluginPropertiesForm', () => {
     ])
   })
 
-  it('moving an extension whose row holds an error leaves no error behind', async () => {
+  it('moving an extension whose row holds an error takes the error with it and leaves none in the row it passed', async () => {
     const { form, user, calls } = await open(three)
     const b = within(form).getByRole('group', { name: 'Extension 2' })
     await typeBad(user, within(b).getByRole('textbox', { name: 'properties' }), '{')
     await user.click(within(form).getByRole('button', { name: 'Move extension 2 down' }))
-    const rows = ['Extension 2', 'Extension 3'].map((name) => within(form).getByRole('group', { name }))
-    for (const row of rows) {
-      expect(within(row).queryByText(/line 1, column/)).toBeNull()
-    }
+    const [second, third] = ['Extension 2', 'Extension 3'].map((name) => within(form).getByRole('group', { name }))
+    expect(within(second).queryByText(/line 1, column/)).toBeNull()
+    expect(within(third).getByText(/line 1, column/)).toBeInTheDocument()
+    expect(within(third).getByLabelText('id', { exact: true })).toHaveValue('b')
+    // The text that doesn't parse still blocks a save.
     await user.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(calls).toHaveLength(1))
-    const saved = JSON.parse(calls[0].writes[0].text) as { extensions: { id: string }[] }
-    expect(saved.extensions.map((e) => e.id)).toEqual(['a', 'c', 'b'])
+    expect(calls).toHaveLength(0)
   })
 
   it('changing task_type from an opaque plugin to a described one clears the opaque field’s pending error', async () => {
