@@ -1,5 +1,4 @@
-import type { ReactNode } from 'react'
-import { Badge, Button, Code, Heading, Text } from '@radix-ui/themes'
+import { Badge, Button, Text } from '@radix-ui/themes'
 import type { Artifact } from '@/domain/artifacts/types'
 import type { JsonValue } from '@/domain/json/parse'
 import { referenceAt, type OpenTarget } from '@/domain/drilldown'
@@ -15,10 +14,19 @@ import {
 } from '@/domain/renderSummary'
 import type { Workspace } from '@/domain/workspace'
 import { plainValue } from '@/canvas/fieldValues'
-import { FieldList, OtherFields, Section } from '@/canvas/inspectorParts'
+import {
+  Chips,
+  EnumBadge,
+  FieldList,
+  Mono,
+  OtherFields,
+  PanelObject,
+  Section,
+  type FieldRow,
+} from '@/canvas/inspectorParts'
 import { ArtifactNotices } from '@/task/ArtifactNotices'
 import { ReferenceLink } from '@/task/ReferenceLink'
-import { PathText } from '@/ui/PathText'
+import { ObjectHeader } from '@/ui/ObjectHeader'
 
 export interface RenderConfigSummaryProps {
   workspace: Workspace
@@ -34,11 +42,14 @@ export interface RenderConfigSummaryProps {
 const isRaw = (v: object): v is Raw => 'raw' in v
 
 function Json({ value }: { value: JsonValue | undefined }) {
-  return (
-    <Code variant="ghost" size="2" className="[overflow-wrap:anywhere]">
-      {value === undefined ? 'not set' : plainValue(value)}
-    </Code>
-  )
+  if (value === undefined) {
+    return (
+      <Text size="2" color="gray">
+        not set
+      </Text>
+    )
+  }
+  return <Mono>{plainValue(value)}</Mono>
 }
 
 const otherRows = (other: Member[]) => other.map(([key, value]) => ({ key, json: plainValue(value) }))
@@ -52,7 +63,7 @@ function HandleLine({ handle }: { handle: HandleSummary | Raw }) {
           {plainValue(handle.command)}
         </Badge>
       )}
-      {handle.label !== undefined && <Text size="2">“{plainValue(handle.label)}”</Text>}
+      {handle.label !== undefined && <Text size="2">{plainValue(handle.label)}</Text>}
       {handle.element !== undefined && (
         <Badge variant="soft" color="gray" size="1">
           {plainValue(handle.element)}
@@ -120,38 +131,88 @@ interface Context {
   onOpen?: (t: OpenTarget) => void
 }
 
-function SectionItem({ section, context }: { section: SectionSummary; context: Context }) {
-  const rows: { label: string; hint?: string; value: ReactNode }[] = []
-  if (section.projector !== undefined)
-    rows.push({ label: 'Shows', hint: 'projector', value: <Json value={section.projector} /> })
-  if (section.templateId !== undefined) {
-    rows.push({
-      label: 'Template',
-      hint: 'templateId',
-      value: (
-        <ReferenceLink
-          workspace={context.workspace}
-          reference={referenceAt(context.index, context.renderConfig.ref, `${section.pointer}/templateId`)}
-          value={section.templateId}
-          onOpen={context.onOpen}
-          openButton={false}
-        />
-      ),
-    })
+/** A few words on what a section's closed details hold. */
+function detailWords(section: SectionSummary): string {
+  const words: string[] = []
+  if (section.dataKey !== undefined) words.push('data key')
+  if (section.visibleWhen !== null) words.push('shown when')
+  const handles = section.handles
+  if (handles !== null && !isRaw(handles) && handles.length > 0) {
+    words.push(`${handles.length} ${handles.length === 1 ? 'button' : 'buttons'}`)
   }
-  if (section.dataKey !== undefined)
-    rows.push({ label: 'Data key', hint: 'dataKey', value: <Json value={section.dataKey} /> })
-  if (section.title !== undefined) rows.push({ label: 'title', value: <Json value={section.title} /> })
-  if (section.visibleWhen !== null)
-    rows.push({ label: 'Shown when', hint: 'visible', value: <Visibility when={section.visibleWhen} /> })
-  rows.push({ label: 'Buttons', hint: 'handles', value: <Handles handles={section.handles} /> })
+  if (section.other.length > 0) words.push('other fields')
+  return words.join(' · ')
+}
+
+/**
+ * One section: its title (its key when it has none) and what it shows as a header line, the template it draws on one
+ * line, and the rest closed under Details.
+ */
+function SectionItem({ section, context }: { section: SectionSummary; context: Context }) {
+  const name = typeof section.title === 'string' && section.title !== '' ? section.title : section.key
+  const details: FieldRow[] = []
+  if (section.title !== undefined && typeof section.title !== 'string') {
+    details.push({ label: 'Title', hint: 'title', value: <Json value={section.title} /> })
+  }
+  if (section.dataKey !== undefined) {
+    details.push({ label: 'Data key', hint: 'dataKey', value: <Json value={section.dataKey} /> })
+  }
+  if (section.visibleWhen !== null) {
+    details.push({ label: 'Shown when', hint: 'visible', value: <Visibility when={section.visibleWhen} /> })
+  }
+  details.push({ label: 'Buttons', hint: 'handles', value: <Handles handles={section.handles} /> })
+  const words = detailWords(section)
   return (
-    <li aria-label={section.key} className="flex flex-col gap-2 rounded-(--radius-2) border border-(--gray-a5) p-3">
-      <Text size="2" weight="medium" className="[overflow-wrap:anywhere]">
-        {section.key}
-      </Text>
-      {section.value === undefined ? <FieldList rows={rows} /> : <Json value={section.value} />}
-      <OtherFields fields={otherRows(section.other)} />
+    <li
+      aria-label={section.key}
+      className="flex flex-col gap-2 border-t border-(--gray-a4) py-3 first:border-t-0 first:pt-0"
+    >
+      <span className="flex flex-wrap items-center gap-2">
+        <Text size="2" weight="medium" title={`Section ${section.key}`} className="[overflow-wrap:break-word]">
+          {name}
+        </Text>
+        {section.projector !== undefined && (
+          <Badge variant="soft" color="indigo" size="1" title="Shows (projector)">
+            <span className="sr-only">Shows projector </span>
+            {plainValue(section.projector)}
+          </Badge>
+        )}
+      </span>
+      {section.value !== undefined ? (
+        <Json value={section.value} />
+      ) : (
+        <>
+          {section.templateId !== undefined && (
+            <FieldList
+              rows={[
+                {
+                  label: 'Template',
+                  hint: 'templateId',
+                  value: (
+                    <ReferenceLink
+                      workspace={context.workspace}
+                      index={context.index}
+                      reference={referenceAt(context.index, context.renderConfig.ref, `${section.pointer}/templateId`)}
+                      value={section.templateId}
+                      onOpen={context.onOpen}
+                      openButton={false}
+                    />
+                  ),
+                },
+              ]}
+            />
+          )}
+          <details className="group">
+            <summary className="cursor-pointer text-(length:--font-size-1) text-(--gray-11)">
+              Details{words === '' ? '' : ` · ${words}`}
+            </summary>
+            <div className="mt-2 flex flex-col gap-2">
+              <FieldList rows={details} />
+              <OtherFields fields={otherRows(section.other)} />
+            </div>
+          </details>
+        </>
+      )}
     </li>
   )
 }
@@ -186,24 +247,20 @@ function StateItem({ state }: { state: StateSummary }) {
 }
 
 function Files({ files }: { files: JsonValue }) {
-  if (!Array.isArray(files)) return <Json value={files} />
-  return (
-    <ul className="m-0 flex list-none flex-col gap-1 p-0">
-      {files.map((file, i) => (
-        <li key={`${i}\0${plainValue(file)}`}>
-          <Json value={file} />
-        </li>
-      ))}
-    </ul>
-  )
+  return <Chips values={files} label="Files" />
 }
 
 function Summary({ summary, context }: { summary: RenderSummary; context: Context }) {
   const { sections, states } = summary
-  const header: { label: string; value: ReactNode }[] = []
-  if (summary.title !== undefined) header.push({ label: 'title', value: <Json value={summary.title} /> })
-  if (summary.type !== undefined) header.push({ label: 'type', value: <Json value={summary.type} /> })
-  if (summary.files !== undefined) header.push({ label: 'files', value: <Files files={summary.files} /> })
+  const header: FieldRow[] = []
+  // A string title is the heading; anything else is shown as written.
+  if (summary.title !== undefined && typeof summary.title !== 'string') {
+    header.push({ label: 'Title', hint: 'title', value: <Json value={summary.title} /> })
+  }
+  if (summary.type !== undefined)
+    header.push({ label: 'Type', hint: 'type', value: <EnumBadge value={summary.type} /> })
+  if (summary.files !== undefined)
+    header.push({ label: 'Files', hint: 'files', value: <Files files={summary.files} /> })
   return (
     <>
       <FieldList rows={header} />
@@ -212,7 +269,7 @@ function Summary({ summary, context }: { summary: RenderSummary; context: Contex
           {isRaw(sections) ? (
             <Json value={sections.raw} />
           ) : (
-            <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            <ul className="m-0 flex list-none flex-col p-0">
               {sections.map((section) => (
                 <SectionItem key={section.key} section={section} context={context} />
               ))}
@@ -246,17 +303,13 @@ export function RenderConfigSummary({ workspace, index, renderConfig, onEdit, on
     model?.kind === 'generic_template' && model.shape === 'render_config'
       ? summarizeRenderConfig(content ?? null)
       : null
+  const title =
+    summary !== null && !isRaw(summary) && typeof summary.title === 'string' && summary.title !== ''
+      ? summary.title
+      : renderConfig.ref.id
   return (
-    <section aria-label="Render config" className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <Text size="1" color="gray" weight="medium">
-          Render config
-        </Text>
-        <Heading as="h2" size="4" className="[overflow-wrap:anywhere]">
-          {renderConfig.ref.id}
-        </Heading>
-        <PathText path={renderConfig.path} copy />
-      </div>
+    <PanelObject label="Render config">
+      <ObjectHeader kind="Render config" title={title} id={renderConfig.ref.id} path={renderConfig.path} />
       <ArtifactNotices artifact={renderConfig} />
       {onEdit && summary !== null && !isRaw(summary) && (
         <div>
@@ -275,6 +328,6 @@ export function RenderConfigSummary({ workspace, index, renderConfig, onEdit, on
       ) : (
         <Summary summary={summary} context={{ workspace, index, renderConfig, onOpen }} />
       )}
-    </section>
+    </PanelObject>
   )
 }

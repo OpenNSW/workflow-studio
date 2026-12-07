@@ -210,12 +210,12 @@ export function SidePanel({ tabs, active, onActiveChange, inert }: SidePanelProp
             role="tabpanel"
             id={`${panelId}-panel-${shown.id}`}
             aria-labelledby={`${panelId}-tab-${shown.id}`}
-            className="min-h-0 flex-1 overflow-y-auto"
+            className="@container min-h-0 flex-1 overflow-y-auto"
           >
             {shown.content}
           </div>
         ) : (
-          <div className="min-h-0 flex-1 overflow-y-auto">{shown.content}</div>
+          <div className="@container min-h-0 flex-1 overflow-y-auto">{shown.content}</div>
         )}
       </div>
     </div>

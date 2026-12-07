@@ -82,3 +82,29 @@ export function artifactTitle(ws: Workspace, index: ReferenceIndex, artifact: Ar
       return ''
   }
 }
+
+/** A form template's `title`, else its schema's `title`, else null. */
+function formTitle(artifact: Artifact): string | null {
+  const model = artifact.model
+  if (model?.kind !== 'generic_template' || model.shape !== 'form' || !isJsonObject(model.value)) return null
+  const { value } = model
+  return nonEmptyText(value.title) ?? (isJsonObject(value.schema) ? nonEmptyText(value.schema.title) : null)
+}
+
+/**
+ * What a link to `artifact` reads, or null when it has no name of its own and the link shows its id: a form's title or
+ * its schema's, else what the workspace list calls it. A task template's title needs `index`.
+ */
+export function linkTitle(ws: Workspace, artifact: Artifact, index?: ReferenceIndex): string | null {
+  const form = formTitle(artifact)
+  if (form !== null) return form
+  const title = index === undefined ? ownTitle(artifact) : artifactTitle(ws, index, artifact)
+  return title === '' ? null : title
+}
+
+/** A workflow's `name` or a render config's `title`; an empty string for anything else. */
+function ownTitle(artifact: Artifact): string {
+  const model = artifact.model
+  if (model?.kind === 'workflow') return nonEmptyText(model.value.name) ?? ''
+  return renderConfigTitle(artifact) ?? ''
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Artifact, WorkflowDefinition } from '@/domain/artifacts/types'
-import { artifactTitle, humanizeId, nodeTitle } from '@/domain/displayNames'
+import { artifactTitle, humanizeId, linkTitle, nodeTitle } from '@/domain/displayNames'
 import { createMemoryStore } from '@/domain/memoryStore'
 import { openWorkspace } from '@/domain/workspace'
 import { buildReferenceIndex } from '@/domain/references'
@@ -142,5 +142,53 @@ describe('artifactTitle', () => {
     for (const id of ['w-unnamed', 'tt-none', 'tt-missing', 'untitled', 'form', 'step', 'broken']) {
       expect(title(id), id).toBe('')
     }
+  })
+})
+
+describe('linkTitle', () => {
+  async function workspace() {
+    const rows = [
+      ['w', 'workflow', 'w.json'],
+      ['tt', 'task_template', 'tt.json'],
+      ['render', 'generic_template', 'render.json'],
+      ['form', 'generic_template', 'form.json'],
+      ['schema-form', 'generic_template', 'sf.json'],
+      ['bare-form', 'generic_template', 'bf.json'],
+      ['step', 'subtask_template', 'step.json'],
+    ]
+    const files = {
+      'b/manifest.json': JSON.stringify({
+        artifacts: rows.map(([id, kind, path]) => ({ id, kind, path, version: '' })),
+      }),
+      'b/w.json': JSON.stringify({ id: 'w', name: 'Export permit', nodes: [], edges: [] }),
+      'b/tt.json': JSON.stringify({ id: 'tt', render_config_id: 'render' }),
+      'b/render.json': JSON.stringify({ title: 'Officer review', sections: {} }),
+      'b/form.json': JSON.stringify({ title: 'Boat note', schema: { type: 'object', title: 'Schema title' } }),
+      'b/sf.json': JSON.stringify({ schema: { type: 'object', title: 'Schema title' } }),
+      'b/bf.json': JSON.stringify({ title: ' ', schema: { type: 'object' } }),
+      'b/step.json': JSON.stringify({ id: 'step', task_type: 'USER_INPUT' }),
+    }
+    const ws = await openWorkspace(createMemoryStore(files))
+    const of = (id: string) => ws.bundles[0].artifacts.find((a) => a.ref.id === id)!
+    return { ws, of }
+  }
+
+  it('is a form’s title, else its schema’s title, else what the workspace list calls the target', async () => {
+    const { ws, of } = await workspace()
+    const index = buildReferenceIndex(ws)
+    expect(linkTitle(ws, of('form'), index)).toBe('Boat note')
+    expect(linkTitle(ws, of('schema-form'), index)).toBe('Schema title')
+    expect(linkTitle(ws, of('w'), index)).toBe('Export permit')
+    expect(linkTitle(ws, of('render'), index)).toBe('Officer review')
+    expect(linkTitle(ws, of('tt'), index)).toBe('Officer review')
+  })
+
+  it('is null for a target with no name of its own, and for a task template without an index', async () => {
+    const { ws, of } = await workspace()
+    const index = buildReferenceIndex(ws)
+    expect(linkTitle(ws, of('bare-form'), index)).toBeNull()
+    expect(linkTitle(ws, of('step'), index)).toBeNull()
+    expect(linkTitle(ws, of('tt'))).toBeNull()
+    expect(linkTitle(ws, of('w'))).toBe('Export permit')
   })
 })

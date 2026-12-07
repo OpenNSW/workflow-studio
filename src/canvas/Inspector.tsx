@@ -73,6 +73,8 @@ export function Inspector({
           }
         : undefined
   const opensSomething = primary !== undefined || (drill?.kind === 'workflow' && drill.open !== null)
+  const nodeName = (i: number) => titles.get(i) ?? graph.nodeAt(i)?.label ?? ''
+  const edgeTitle = (source: number, target: number) => `${nodeName(source)} → ${nodeName(target)}`
   const workflowName = typeof definition.name === 'string' && definition.name !== '' ? definition.name : null
   return (
     <aside aria-label="Inspector" className="flex flex-col gap-4 p-5 pt-0">
@@ -85,10 +87,21 @@ export function Inspector({
           hint={opensSomething ? 'Double-click or press Enter to open' : undefined}
           onClose={() => onSelect(null)}
         />
-      ) : edge || dangling ? (
-        <PanelHeader kind="Edge" title={(edge ?? dangling)?.id || '(no id)'} onClose={() => onSelect(null)} />
+      ) : edge ? (
+        <PanelHeader
+          kind="Edge"
+          title={edgeTitle(edge.source, edge.target)}
+          id={edge.id || undefined}
+          onClose={() => onSelect(null)}
+        />
+      ) : dangling ? (
+        <PanelHeader kind="Edge" title={dangling.id || '(no id)'} onClose={() => onSelect(null)} />
       ) : (
-        <PanelHeader kind="Workflow" title={workflowName ?? artifact.ref.id} />
+        <PanelHeader
+          kind="Workflow"
+          title={workflowName ?? artifact.ref.id}
+          id={workflowName === null ? undefined : artifact.ref.id}
+        />
       )}
       {node ? (
         <NodeDetails
@@ -104,9 +117,9 @@ export function Inspector({
           edit={edit}
         />
       ) : edge ? (
-        <EdgeDetails edge={edge} graph={graph} onSelect={onSelect} edit={edit} />
+        <EdgeDetails edge={edge} graph={graph} titles={titles} onSelect={onSelect} edit={edit} />
       ) : dangling ? (
-        <DanglingEdgeDetails edge={dangling} graph={graph} onSelect={onSelect} edit={edit} />
+        <DanglingEdgeDetails edge={dangling} graph={graph} titles={titles} onSelect={onSelect} edit={edit} />
       ) : (
         <WorkflowDetails
           workspace={workspace}

@@ -53,9 +53,9 @@ describe('AT-1: open a task from a macro TASK node', () => {
     const text = textOf(template)
     expect(text).toContain('npqs-visual-sample-draw--review')
     expect(text).toMatch(labelled('type', 'APPLICATION'))
-    expect(text).toMatch(labelled('claimable', 'true'))
+    expect(text).toMatch(labelled('claimable', 'yes'))
     expect(text).toMatch(labelled('roles', 'officer'))
-    expect(text).toMatch(labelled('workflow_id', 'npqs-visual-sample-draw--review-workflow'))
+    expect(text).toMatch(/\bworkflow_id\b[^]*\bnpqs-visual-sample-draw--review-workflow\b/)
     expect(text).toMatch(labelled('render_config_id', 'npqs-visual-sample-draw--review:render'))
     // Both links resolve to their files.
     expect(text).toMatch(
@@ -108,7 +108,7 @@ describe('AT-4: render config summary', () => {
 
     const summary = within(panel).getByRole('region', { name: 'Render config' })
     const text = textOf(summary)
-    expect(text).toMatch(labelled('title', MACRO_NAME))
+    expect(within(summary).getByRole('heading', { name: MACRO_NAME })).toBeInTheDocument()
     expect(text).toContain('submission.attachments[*].attachment_file_url')
 
     const keys = ['submission_view', 'review_form', 'status_message']
@@ -118,7 +118,7 @@ describe('AT-4: render config summary', () => {
 
     const [submission, review, status] = sections.map((s) => textOf(s))
     expect(submission).toContain('FORM')
-    expect(submission).toMatch(labelled('templateId', 'npqs-apply-phyto-cert--officer-view-form'))
+    expect(submission).toMatch(/\btemplateId\b[^]*\bnpqs-apply-phyto-cert--officer-view-form\b/)
     expect(submission).toMatch(/resolved[^]*npqs\/npqs_application_review\/userinput_jsonform\.json/)
     expect(submission).toMatch(labelled('dataKey', 'submission'))
     expect(submission).toMatch(/no handles/i)

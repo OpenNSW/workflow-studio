@@ -27,13 +27,13 @@ describe('StepInspector', () => {
   it('shows the plugin, its fields with their links and requirements, and what the plugin doesn’t declare', async () => {
     const panel = await setup()
     const text = panel.textContent ?? ''
-    expect(text).toContain('b/st.json')
+    expect(within(panel).getByRole('button', { name: 'Copy path b/st.json' })).toHaveAttribute('title', 'b/st.json')
     expect(text).toContain('USER_INPUT')
     expect(text).toContain('suspends')
     expect(text).toContain('out')
     const field = within(panel).getByText('user_jsonforms_id').closest('li')
     expect(field?.textContent).toMatch(/resolved\s*·\s*generic_template\s*·\s*b\/form\.json/)
-    expect(field?.textContent).toContain('optional')
+    expect(field?.textContent).not.toContain('optional')
     expect(text).toContain('Not described by the plugin')
     expect(text).toContain('stray')
   })
@@ -43,7 +43,9 @@ describe('StepInspector', () => {
     const method = within(panel).getByText('method').closest('li')
     expect(method?.textContent).toContain('absent')
     expect(method?.textContent).toContain('default: POST')
-    expect(method?.textContent).toContain('optional')
+    // An optional field the file leaves out waits behind "Show all fields".
+    expect(method).not.toBeVisible()
+    expect(method).toHaveAttribute('data-unset')
     expect(within(panel).getByText('service_id').closest('li')?.textContent).toContain('required')
   })
 

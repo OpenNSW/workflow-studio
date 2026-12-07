@@ -1,14 +1,15 @@
-import { Button, Code, Heading, Text } from '@radix-ui/themes'
+import { Button, Text } from '@radix-ui/themes'
 import { isJsonObject } from '@/domain/artifacts/parse'
 import type { Artifact } from '@/domain/artifacts/types'
+import { artifactTitle } from '@/domain/displayNames'
 import { referenceAt, type OpenTarget } from '@/domain/drilldown'
 import type { ReferenceIndex } from '@/domain/references'
 import type { Workspace } from '@/domain/workspace'
 import { otherFields, plainValue } from '@/canvas/fieldValues'
-import { FieldList, OtherFields } from '@/canvas/inspectorParts'
+import { Chips, EnumBadge, FieldList, NotSet, OtherFields, PanelObject, RawValue } from '@/canvas/inspectorParts'
 import { ArtifactNotices } from '@/task/ArtifactNotices'
 import { ReferenceLink } from '@/task/ReferenceLink'
-import { PathText } from '@/ui/PathText'
+import { ObjectHeader } from '@/ui/ObjectHeader'
 
 export interface TaskTemplatePanelProps {
   workspace: Workspace
@@ -17,42 +18,30 @@ export interface TaskTemplatePanelProps {
   template: Artifact
   /** Without it the panel has no edit button. */
   onEdit?: () => void
-  /** Makes the ids of the workflow and render config links. */
+  /** Makes the workflow and render config links open what they name. */
   onOpen?: (t: OpenTarget) => void
 }
 
 const MODELLED = ['id', 'type', 'claimable', 'read', 'workflow_id', 'render_config_id']
 
-function Value({ value }: { value: unknown }) {
-  return (
-    <Code variant="ghost" className="[overflow-wrap:anywhere]">
-      {plainValue(value)}
-    </Code>
-  )
+function Claimable({ value }: { value: unknown }) {
+  if (typeof value !== 'boolean') return <RawValue value={value} />
+  return <Text size="2">{value ? 'Yes' : 'No'}</Text>
 }
 
-function Roles({ roles }: { roles: unknown }) {
-  if (!Array.isArray(roles)) return <Value value={roles} />
-  if (roles.length === 0) return <Text color="gray">none</Text>
-  return (
-    <ul className="m-0 flex list-none flex-col gap-1 p-0">
-      {roles.map((role: unknown, i) => (
-        <li key={`${i}\0${plainValue(role)}`}>
-          <Value value={role} />
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-/** A task template's own fields: its type, who may read it, its workflow and render config links. */
+/**
+ * A task template's own fields: its type, who may read it, its workflow and render config links. Its heading is the
+ * title of its render config when that has one.
+ */
 export function TaskTemplatePanel({ workspace, index, template, onEdit, onOpen }: TaskTemplatePanelProps) {
   const value = template.model?.kind === 'task_template' ? template.model.value : null
   if (value === null) return null
   const read = isJsonObject(value.read) ? value.read : null
-  const link = (pointer: string, member: unknown) => (
+  const link = (pointer: string, member: unknown, byId = false) => (
     <ReferenceLink
+      byId={byId}
       workspace={workspace}
+      index={index}
       reference={referenceAt(index, template.ref, pointer)}
       value={member}
       onOpen={onOpen}
@@ -65,17 +54,10 @@ export function TaskTemplatePanel({ workspace, index, template, onEdit, onOpen }
     ...readRest,
     ...(value.read !== undefined && read === null ? [{ key: 'read', json: plainValue(value.read) }] : []),
   ]
+  const title = artifactTitle(workspace, index, template) || template.ref.id
   return (
-    <section aria-label="Task template" className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <Text size="1" color="gray" weight="medium">
-          Task template
-        </Text>
-        <Heading as="h2" size="4" className="[overflow-wrap:anywhere]">
-          {template.ref.id}
-        </Heading>
-        <PathText path={template.path} copy />
-      </div>
+    <PanelObject label="Task template">
+      <ObjectHeader kind="Task template" title={title} id={template.ref.id} path={template.path} />
       <ArtifactNotices artifact={template} />
       {onEdit && (
         <div>
@@ -86,30 +68,38 @@ export function TaskTemplatePanel({ workspace, index, template, onEdit, onOpen }
       )}
       <FieldList
         rows={[
-          { label: 'ID', hint: 'id', value: <Value value={value.id} /> },
+          // The file's own id, when it isn't the id the workspace knows it by.
+          ...(value.id === template.ref.id
+            ? []
+            : [{ label: 'File id', hint: 'id', value: <RawValue value={value.id} /> }]),
           {
             label: 'Type',
             hint: 'type',
-            value: value.type === undefined ? <Text color="gray">not set</Text> : <Value value={value.type} />,
+            value: value.type === undefined ? <NotSet /> : <EnumBadge value={value.type} />,
+            unset: value.type === undefined,
           },
           {
             label: 'Claimable',
             hint: 'claimable',
-            value:
-              value.claimable === undefined ? <Text color="gray">not set</Text> : <Value value={value.claimable} />,
+            value: value.claimable === undefined ? <NotSet /> : <Claimable value={value.claimable} />,
+            unset: value.claimable === undefined,
           },
-          ...(read === null || read.roles === undefined
-            ? []
-            : [{ label: 'Roles', hint: 'read.roles', value: <Roles roles={read.roles} /> }]),
+          {
+            label: 'Roles',
+            hint: 'read.roles',
+            value: read === null || read.roles === undefined ? <NotSet /> : <Chips values={read.roles} label="Roles" />,
+            unset: read === null || read.roles === undefined,
+          },
           { label: 'Workflow', hint: 'workflow_id', value: link('/workflow_id', value.workflow_id) },
           {
             label: 'Render config',
             hint: 'render_config_id',
-            value: link('/render_config_id', value.render_config_id),
+            // The render config's title is this panel's heading already.
+            value: link('/render_config_id', value.render_config_id, true),
           },
         ]}
       />
       <OtherFields fields={rest} />
-    </section>
+    </PanelObject>
   )
 }

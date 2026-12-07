@@ -379,7 +379,7 @@ describe('AT-D1: a template that breaks a core parse rule opens, shows the probl
       const original = JSON.parse(files[TEMPLATE]) as { read: { roles: string[] } }
       expect(saved).toEqual({ ...original, read: { ...original.read, roles: ['officer'] } })
       expect(Object.keys(saved)).toEqual(Object.keys(original))
-      expect(store.files()[TEMPLATE]).toBe(writtenText(calls[0], TEMPLATE))
+      await waitFor(() => expect(store.files()[TEMPLATE]).toBe(writtenText(calls[0], TEMPLATE)))
     },
     UI,
   )

@@ -49,7 +49,7 @@ describe('ReferenceLink to a form', () => {
     expect(onOpen.mock.lastCall?.[0]).toMatchObject({ ref: { kind: 'generic_template', id: FORM } })
   })
 
-  it('makes the form id itself a link to the form screen', async () => {
+  it('makes the form’s title a link to the form screen, with the id in its description', async () => {
     const { workspace, reference } = await formLink()
     const onOpen = vi.fn()
     render(
@@ -57,7 +57,9 @@ describe('ReferenceLink to a form', () => {
         <ReferenceLink workspace={workspace} reference={reference} value={FORM} onOpen={onOpen} />
       </Theme>,
     )
-    await userEvent.setup().click(screen.getByRole('button', { name: FORM }))
+    const link = screen.getByRole('button', { name: 'Record Sample Drawn At Site (Visual Inspection)' })
+    expect(link).toHaveAccessibleDescription(new RegExp(`^${FORM} · resolved · generic_template`))
+    await userEvent.setup().click(link)
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ screen: 'template' }))
   })
 

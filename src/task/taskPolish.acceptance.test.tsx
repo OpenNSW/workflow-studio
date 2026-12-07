@@ -30,10 +30,12 @@ const UI = 20_000
 const labelsIn = (container: HTMLElement): string[] =>
   [...container.querySelectorAll<HTMLElement>('.rt-DataListLabel')].map((l) => textOf(l))
 
-/** The one element whose `title` is `path` and whose text is the path itself (PathText). */
+/** The one element whose `title` is `path` and whose text (PathText) or accessible name (a file button) holds it. */
 function pathElement(container: HTMLElement, path: string): HTMLElement {
   const found = [...container.querySelectorAll<HTMLElement>('[title]')].filter(
-    (el) => el.getAttribute('title') === path && (el.textContent ?? '').trim() === path,
+    (el) =>
+      el.getAttribute('title') === path &&
+      ((el.textContent ?? '').trim() === path || (el.getAttribute('aria-label') ?? '').includes(path)),
   )
   expect(found.length, `an element titled ${path} that shows it`).toBeGreaterThanOrEqual(1)
   return found[0]
@@ -44,14 +46,14 @@ const renderRegion = (panel: HTMLElement): HTMLElement => within(panel).getByRol
 
 describe('F6: human labels with key hints, link chips and closed Other fields', () => {
   it(
-    'F6: the task template lists ID, Type, Claimable, Roles, Workflow and Render config, each with its key',
+    'F6: the task template shows its id in its header and lists Type, Claimable, Roles, Workflow and Render config, each with its key',
     async () => {
       const { store } = await loadFixture('workspace-npqs')
       const { user } = await renderOpenedApp(store, 'npqs')
       const { panel } = await openReviewTask(user)
       const labels = labelsIn(taskRegion(panel))
+      expect(within(taskRegion(panel)).getByRole('button', { name: `Copy id ${TEMPLATE_ID}` })).toBeInTheDocument()
       for (const expected of [
-        /^ID\W+id$/,
         /^Type\W+type$/,
         /^Claimable\W+claimable$/,
         /^Roles\b/,

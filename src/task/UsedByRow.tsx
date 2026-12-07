@@ -1,8 +1,9 @@
-import { Button, Code, Link } from '@radix-ui/themes'
+import { useId } from 'react'
+import { Button, Link, Text } from '@radix-ui/themes'
 import { taskTarget, type OpenTarget } from '@/domain/drilldown'
 import type { Reference } from '@/domain/references'
-import { PathText } from '@/ui/PathText'
 import { findArtifact, type Workspace } from '@/domain/workspace'
+import { breakable } from '@/ui/breakable'
 
 export interface UsedByRowProps {
   workspace: Workspace
@@ -11,30 +12,39 @@ export interface UsedByRowProps {
   onOpen?: (t: OpenTarget) => void
 }
 
-/** One task template that runs the workflow, with its path and a button that opens the task. */
+/**
+ * One task template that runs the workflow, on one line: its id, which opens its editor, and a button that opens the
+ * task. Its path is in the tooltip and the id's accessible description.
+ */
 export function UsedByRow({ workspace, reference, onOpen }: UsedByRowProps) {
+  const descriptionId = useId()
   const { from } = reference
   const template = findArtifact(workspace, from)
+  const id = <span className="font-mono text-[0.95em] [overflow-wrap:break-word]">{breakable(from.id)}</span>
+  const described = template ? { title: template.path, 'aria-describedby': descriptionId } : {}
   return (
-    <span className="flex flex-col items-start gap-1">
+    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
       {onOpen && template ? (
-        <Link asChild>
+        <Link asChild size="2">
           <button
             type="button"
+            {...described}
             onClick={() => onOpen({ screen: 'template', ref: from })}
-            className="cursor-pointer border-0 bg-transparent p-0 text-left"
+            className="min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left"
           >
-            <Code variant="ghost" className="[overflow-wrap:anywhere]">
-              {from.id}
-            </Code>
+            {id}
           </button>
         </Link>
       ) : (
-        <Code variant="ghost" className="[overflow-wrap:anywhere]">
-          {from.id}
-        </Code>
+        <Text size="2" {...described} className="min-w-0">
+          {id}
+        </Text>
       )}
-      {template && <PathText path={template.path} />}
+      {template && (
+        <span id={descriptionId} className="sr-only">
+          {template.path}
+        </span>
+      )}
       {onOpen && (
         <Button
           size="1"

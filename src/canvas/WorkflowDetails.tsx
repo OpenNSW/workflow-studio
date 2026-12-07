@@ -1,10 +1,10 @@
-import { Badge, Code } from '@radix-ui/themes'
+import { Badge, Text } from '@radix-ui/themes'
 import type { Artifact, ArtifactRef, WorkflowDefinition } from '@/domain/artifacts/types'
 import { usedBy, type OpenTarget } from '@/domain/drilldown'
 import type { ReferenceIndex } from '@/domain/references'
 import type { Workspace } from '@/domain/workspace'
 import type { WorkflowGraph } from '@/canvas/graph/workflowGraph'
-import { FieldList, OtherFields, Section } from '@/canvas/inspectorParts'
+import { FieldList, Mono, OtherFields, Section } from '@/canvas/inspectorParts'
 import type { InspectorEditApi } from '@/canvas/inspector/editApi'
 import { WorkflowEditFields } from '@/canvas/inspector/WorkflowEditFields'
 import { otherFields } from '@/canvas/fieldValues'
@@ -56,15 +56,14 @@ export function WorkflowDetails({
       {edit && <WorkflowEditFields definition={definition} edit={edit} />}
       <FieldList
         rows={[
-          { label: 'ID', value: <Code variant="ghost">{artifact.ref.id}</Code> },
-          ...(edit || name === null ? [] : [{ label: 'Name', value: name }]),
-          { label: 'Path', value: <PathText path={artifact.path} copy /> },
-          { label: 'Bundle', value: artifact.ref.bundle },
+          ...(name === null ? [{ label: 'ID', value: <Mono>{artifact.ref.id}</Mono> }] : []),
+          { label: 'File', value: <PathText path={artifact.path} copy /> },
+          { label: 'Bundle', value: <Mono>{artifact.ref.bundle}</Mono> },
           {
             label: 'Level',
             value: (
               <span className="inline-flex items-center gap-2">
-                {LEVEL_WORDS[level.level] ?? level.level}
+                <Text size="2">{LEVEL_WORDS[level.level] ?? level.level}</Text>
                 <Badge color={level.pinned ? 'indigo' : 'gray'} variant="soft" size="1">
                   {levelBadge(level.level, level.pinned)}
                 </Badge>

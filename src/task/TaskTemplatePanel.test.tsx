@@ -24,7 +24,7 @@ describe('TaskTemplatePanel', () => {
     const panel = await setup()
     const text = panel.textContent ?? ''
     expect(text).toContain('APPLICATION')
-    expect(text).toContain('true')
+    expect(text).toContain('Yes')
     expect(within(panel).getByText('officer')).toBeInTheDocument()
     expect(text).toMatch(/resolved\s*·\s*workflow\s*·\s*b\/task_wf\.json/)
     expect(text).toMatch(/resolved\s*·\s*generic_template\s*·\s*b\/render\.json/)
@@ -69,7 +69,7 @@ describe('TaskTemplatePanel warnings', () => {
     const panel = await setup((files) => {
       files['b/tt.json'] = JSON.stringify({ id: 'file-id', workflow_id: 'task-wf' })
     })
-    expect(within(panel).getByText('file-id')).toBeInTheDocument()
+    expect(within(panel).getByText('file-id').closest('.rt-DataListItem')).toHaveTextContent(/^File id/)
     const { workspace } = await taskWorkspace((files) => {
       files['b/tt.json'] = JSON.stringify({ id: 'file-id', workflow_id: 'task-wf' })
     })
@@ -113,5 +113,40 @@ describe('TaskTemplatePanel edit', () => {
     })
     expect(panel).toHaveTextContent('/read/roles/1')
     expect(panel).toHaveTextContent('TNSW would refuse this file')
+  })
+})
+
+describe('TaskTemplatePanel layout', () => {
+  it('heads the panel with its render config’s title, shows its id once, and its path only in a tooltip', async () => {
+    const panel = await setup()
+    const heading = within(panel).getByRole('heading', { name: 'Render' })
+    expect(heading.querySelector('code')).toBeNull()
+    expect(within(panel).getAllByText('tt')).toHaveLength(1)
+    expect(panel.textContent).not.toContain('b/tt.json')
+    expect(within(panel).getByRole('button', { name: 'Copy path b/tt.json' })).toHaveAttribute('title', 'b/tt.json')
+  })
+
+  it('labels rows in words, keeps keys off screen, and shows the type as a badge and the roles as chips', async () => {
+    const panel = await setup()
+    const labels = [...panel.querySelectorAll('.rt-DataListLabel')]
+    expect(labels.map((l) => l.getAttribute('title'))).toContain('Render config · JSON key: render_config_id')
+    expect(within(panel).getByText('APPLICATION')).toHaveClass('rt-Badge')
+    expect(within(within(panel).getByRole('list', { name: 'Roles' })).getByText('officer')).toBeInTheDocument()
+  })
+
+  it('links the render config by id, as its title is the heading already', async () => {
+    const panel = await setup()
+    const row = within(panel).getByText('Render config').closest('.rt-DataListItem') as HTMLElement
+    expect(within(row).getByText('tt:render')).toBeInTheDocument()
+  })
+
+  it('hides the empty type and claimable until "Show all fields"', async () => {
+    const panel = await setup((files) => {
+      files['b/tt.json'] = JSON.stringify({ id: 'tt', workflow_id: 'task-wf', render_config_id: 'tt:render' })
+    })
+    const claimable = within(panel).getByText('Claimable').closest('.rt-DataListItem')
+    expect(claimable).not.toBeVisible()
+    await userEvent.setup().click(within(panel).getByRole('button', { name: 'Show all fields (3 empty)' }))
+    expect(claimable).toBeVisible()
   })
 })

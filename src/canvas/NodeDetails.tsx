@@ -1,4 +1,4 @@
-import { Button, Code, Text } from '@radix-ui/themes'
+import { Button, Text } from '@radix-ui/themes'
 import type { Artifact } from '@/domain/artifacts/types'
 import { linkState, nodeDrill, referenceAt, type NodeDrill, type OpenTarget } from '@/domain/drilldown'
 import type { ReferenceIndex } from '@/domain/references'
@@ -6,7 +6,14 @@ import type { Workspace } from '@/domain/workspace'
 import { isJsonObject } from '@/domain/artifacts/parse'
 import type { CanvasSelection } from '@/canvas/graph/selection'
 import type { GraphNode, WorkflowGraph } from '@/canvas/graph/workflowGraph'
-import { FieldList, MappingTable as ReadOnlyMappingTable, OtherFields, Section } from '@/canvas/inspectorParts'
+import {
+  EnumBadge,
+  FieldList,
+  MappingTable as ReadOnlyMappingTable,
+  Mono,
+  OtherFields,
+  Section,
+} from '@/canvas/inspectorParts'
 import type { InspectorEditApi } from '@/canvas/inspector/editApi'
 import { MappingTable } from '@/canvas/inspector/MappingTable'
 import { NodeEditFields } from '@/canvas/inspector/NodeEditFields'
@@ -50,6 +57,9 @@ function Target({
     <span className="flex flex-col items-start gap-2">
       <ReferenceLink
         workspace={workspace}
+        index={index}
+        // The node's heading already shows its task's title.
+        byId
         reference={reference}
         value={node.taskTemplateId}
         onOpen={onOpen}
@@ -190,11 +200,10 @@ export function NodeDetails({
       {node.kind === 'GATEWAY' && <Branches node={node} graph={graph} titles={titles} onSelect={onSelect} />}
       <FieldList
         rows={[
-          { label: 'type', value: <Code variant="ghost">{node.type || '(no type)'}</Code> },
+          { label: 'Type', hint: 'type', value: <EnumBadge value={node.type || '(no type)'} /> },
           ...(node.gatewayType === null
             ? []
-            : [{ label: 'gateway_type', value: <Code variant="ghost">{node.gatewayType}</Code> }]),
-          ...(!edit && typeof entry.name === 'string' ? [{ label: 'name', value: entry.name }] : []),
+            : [{ label: 'Branch type', hint: 'gateway_type', value: <EnumBadge value={node.gatewayType} /> }]),
           ...(node.taskTemplateId === null
             ? []
             : [
@@ -235,11 +244,7 @@ export function NodeDetails({
             <FieldList
               rows={Object.keys(block).map((field) => ({
                 label: field,
-                value: (
-                  <Code variant="ghost" className="[overflow-wrap:anywhere]">
-                    {plainValue(block[field])}
-                  </Code>
-                ),
+                value: <Mono>{plainValue(block[field])}</Mono>,
               }))}
             />
           </Section>
@@ -247,13 +252,15 @@ export function NodeDetails({
       })}
       <OtherFields fields={otherFields(entry, shown)} />
       {step !== null && (
-        <StepInspector
-          workspace={workspace}
-          index={index}
-          step={step}
-          onOpen={onOpen}
-          onEdit={edit && onOpen ? () => onOpen({ screen: 'template', ref: step.ref, edit: true }) : undefined}
-        />
+        <div className="border-t border-(--gray-a4) pt-5">
+          <StepInspector
+            workspace={workspace}
+            index={index}
+            step={step}
+            onOpen={onOpen}
+            onEdit={edit && onOpen ? () => onOpen({ screen: 'template', ref: step.ref, edit: true }) : undefined}
+          />
+        </div>
       )}
     </>
   )

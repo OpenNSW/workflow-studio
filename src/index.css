@@ -14,3 +14,22 @@
   outline: 2px solid var(--focus-8);
   outline-offset: 4px;
 }
+
+/*
+ * A panel's field list: each label above its value while the panel is narrow, and a compact label column beside the
+ * values once the panel has room for both.
+ */
+.studio-fields.rt-DataListRoot {
+  gap: var(--space-3);
+}
+.studio-fields > .rt-DataListItem {
+  gap: 2px;
+}
+@container (min-width: 360px) {
+  .studio-fields > .rt-DataListItem:not([hidden]) {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    column-gap: var(--space-3);
+    align-items: baseline;
+  }
+}

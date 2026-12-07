@@ -133,6 +133,17 @@ export function previewRenderState(summary: RenderSummary, state: string): Rende
   return { ok: true, sections: [...ordered, ...rest].map((s) => previewSection(s, legal)) }
 }
 
+/**
+ * The states worth previewing: those where at least one section shows, and those core fails to render, so the failure
+ * stays in sight. Keeps the order of `states`.
+ */
+export function previewStates(summary: RenderSummary, states: readonly string[]): string[] {
+  return states.filter((state) => {
+    const preview = previewRenderState(summary, state)
+    return !preview.ok || preview.sections.length > 0
+  })
+}
+
 /** `CORE_PROJECTORS`, then the other projectors the workspace's render configs use, sorted. */
 export function projectorChoices(ws: Workspace): string[] {
   const others = new Set<string>()

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { EyeOpenIcon } from '@radix-ui/react-icons'
 import { Button, Popover, Text } from '@radix-ui/themes'
 import { isJsonObject } from '@/domain/artifacts/parse'
 import type { Artifact } from '@/domain/artifacts/types'
@@ -26,7 +27,7 @@ function PreviewBody({ workspace, artifact }: Omit<FormPreviewPopoverProps, 'onO
 }
 
 /**
- * A "Preview" button beside a link to a form, which draws the form in a popover as the trader would see it, without
+ * A "Preview form" button beside a link to a form, which draws the form in a popover as the trader would see it, without
  * leaving the screen. What is typed into it is never saved.
  */
 export function FormPreviewPopover({ workspace, artifact, onOpen }: FormPreviewPopoverProps) {
@@ -37,7 +38,8 @@ export function FormPreviewPopover({ workspace, artifact, onOpen }: FormPreviewP
     <Popover.Root>
       <Popover.Trigger>
         <Button type="button" size="1" variant="soft" aria-label={`Preview form ${id}`}>
-          Preview
+          <EyeOpenIcon aria-hidden="true" />
+          Preview form
         </Button>
       </Popover.Trigger>
       <Popover.Content

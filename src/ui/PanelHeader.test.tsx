@@ -40,16 +40,20 @@ describe('PanelHeader', () => {
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
     show({ id: 'n2_1_lab_testing' })
     expect(screen.getByText('n2_1_lab_testing')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Copy id' }))
+    await user.click(screen.getByRole('button', { name: 'Copy id n2_1_lab_testing' }))
     expect(writeText).toHaveBeenCalledWith('n2_1_lab_testing')
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Copy id' })).toHaveAttribute('title', 'Copied'))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Copy id n2_1_lab_testing' })).toHaveAttribute('title', 'Copied'),
+    )
   })
 
-  it('stays as it was when the clipboard refuses', async () => {
+  it('says the copy failed when the clipboard refuses', async () => {
     const user = userEvent.setup()
     vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'))
     show({ id: 'x' })
-    await user.click(screen.getByRole('button', { name: 'Copy id' }))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Copy id' })).toHaveAttribute('title', 'Copy id'))
+    await user.click(screen.getByRole('button', { name: 'Copy id x' }))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Copy id x' })).toHaveAttribute('title', 'Copy failed'),
+    )
   })
 })

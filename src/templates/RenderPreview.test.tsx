@@ -86,7 +86,7 @@ describe('RenderPreview', () => {
 
   it('shows markdown as written', async () => {
     const { preview } = await show(config({ m: { projector: 'MARKDOWN', templateId: MARKDOWN } }))
-    expect(within(preview).getByRole('article', { name: 'm' })).toHaveTextContent(/not run/)
+    expect(within(preview).getByRole('article', { name: 'm' })).toHaveTextContent(/aren’t filled in/)
   })
 
   it('says why a section cannot be drawn', async () => {
@@ -111,8 +111,20 @@ describe('RenderPreview', () => {
     expect(preview).toHaveTextContent('core fails to render this state')
   })
 
-  it('says when no section is visible', async () => {
+  it('says when no section is visible in any state, with no state to choose', async () => {
     const { preview } = await show(config({}))
-    expect(preview).toHaveTextContent('No section is visible')
+    expect(preview).toHaveTextContent('No section is visible in any state')
+    expect(within(preview).queryByLabelText('Preview state')).toBeNull()
+  })
+
+  it('offers only the states where a section shows', async () => {
+    const { preview } = await show(config({ b: { projector: 'RAW', visibleWhen: { states: ['COMPLETED'] } } }), [
+      'PENDING_USER',
+      'COMPLETED',
+      'CANCELLED',
+    ])
+    const select = within(preview).getByLabelText<HTMLSelectElement>('Preview state')
+    expect([...select.options].map((o) => o.value)).toEqual(['COMPLETED'])
+    expect(within(preview).getByRole('article', { name: 'b' })).toBeInTheDocument()
   })
 })

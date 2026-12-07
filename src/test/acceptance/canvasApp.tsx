@@ -155,12 +155,16 @@ export function centreOf(el: Element): { x: number; y: number } {
 
 /**
  * The element's text nodes joined with spaces and white space collapsed, so a label and its value in separate elements
- * (`<dt>Nodes</dt><dd>3</dd>`) read as "Nodes 3".
+ * (`<dt>Nodes</dt><dd>3</dd>`) read as "Nodes 3". Text either side of a `<wbr>` stays one word.
  */
 export function textOf(el: Element): string {
   const walker = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT)
   const parts: string[] = []
-  for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) parts.push(n.nodeValue ?? '')
+  for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) {
+    // A <wbr> is a line-break opportunity inside a word, not a gap between words.
+    if (n.previousSibling?.nodeName === 'WBR' && parts.length > 0) parts[parts.length - 1] += n.nodeValue ?? ''
+    else parts.push(n.nodeValue ?? '')
+  }
   return parts.join(' ').replace(/\s+/g, ' ').trim()
 }
 

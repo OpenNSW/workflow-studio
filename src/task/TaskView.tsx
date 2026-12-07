@@ -118,7 +118,7 @@ export function TaskView({
   const render = renderReference && linkState(workspace, renderReference)
 
   const panel = (
-    <aside aria-label="Task" className="flex flex-col gap-6 p-5">
+    <aside aria-label="Task" className="flex flex-col gap-5 p-5">
       <TaskTemplatePanel
         workspace={workspace}
         index={index}
