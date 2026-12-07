@@ -28,3 +28,8 @@ export function isSearchKey(e: KeyLike, target: EventTarget | null): boolean {
   if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey) && !e.shiftKey) return true
   return e.key === '/' && !e.metaKey && !e.ctrlKey && !isTextEntry(target)
 }
+
+/** True for "?", which opens the keyboard shortcuts, when the focus isn't on something the user types into. */
+export function isHelpKey(e: KeyLike, target: EventTarget | null): boolean {
+  return e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey && !isTextEntry(target)
+}
