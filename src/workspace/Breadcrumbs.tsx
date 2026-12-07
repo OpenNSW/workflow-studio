@@ -3,10 +3,14 @@ import { Button, Text } from '@radix-ui/themes'
 
 export interface Crumb {
   label: string
+  /** Without it, a crumb that isn't the last is plain text. */
   onActivate?: () => void
 }
 
-/** The path to the current screen. Every crumb but the last goes back to its screen; the last marks the current one. */
+/**
+ * The path to the current screen. Every crumb but the last that has an `onActivate` goes back to its screen; the last
+ * marks the current one.
+ */
 export function Breadcrumbs({ crumbs }: { crumbs: Crumb[] }) {
   return (
     <nav aria-label="Breadcrumb">
@@ -23,6 +27,10 @@ export function Breadcrumbs({ crumbs }: { crumbs: Crumb[] }) {
               <li>
                 {last ? (
                   <Text size="2" weight="medium" aria-current="page">
+                    {crumb.label}
+                  </Text>
+                ) : crumb.onActivate === undefined ? (
+                  <Text size="2" color="gray">
                     {crumb.label}
                   </Text>
                 ) : (

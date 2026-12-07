@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { backTo, openView, type StudioView } from '@/workspace/viewStack'
+import {
+  assertNever,
+  backTo,
+  breadcrumbTrail,
+  openView,
+  setSelection,
+  viewFor,
+  viewKey,
+  type StudioView,
+} from '@/workspace/viewStack'
 
 const workspace: StudioView = { screen: 'workspace' }
 const workflow: StudioView = { screen: 'workflow', ref: { bundle: 'b', kind: 'workflow', id: 'w', version: '' } }
@@ -20,5 +29,118 @@ describe('viewStack', () => {
     expect(backTo([workspace, workflow], -3)).toEqual([workspace])
     expect(backTo([workspace, workflow], 9)).toEqual([workspace, workflow])
     expect(backTo([], 0)).toEqual([])
+  })
+})
+
+const ref = (bundle: string, id: string) => ({ bundle, kind: 'workflow', id, version: '' })
+
+describe('viewFor', () => {
+  it('builds a task or workflow view and records the origin only when there is one', () => {
+    const from = { workflow: ref('b', 'w'), nodeId: 'n' }
+    const task = { screen: 'task' as const, bundle: 'b', templateId: 't', kinds: ['task_template' as const] }
+    expect(viewFor(task, from)).toEqual({ ...task, from })
+    expect(viewFor(task, null)).toEqual(task)
+    expect(viewFor({ screen: 'workflow', ref: ref('b', 'x') }, from)).toEqual({
+      screen: 'workflow',
+      ref: ref('b', 'x'),
+      from,
+    })
+  })
+})
+
+describe('setSelection', () => {
+  const selection = { element: 'node' as const, index: 0, id: 'a' }
+
+  it('sets the selection of one view and leaves the others', () => {
+    const stack: StudioView[] = [workspace, workflow, workflow]
+    const next = setSelection(stack, 2, selection)
+    expect(next[1]).toBe(workflow)
+    expect(next[2]).toEqual({ ...workflow, selection })
+    expect(stack[2]).toBe(workflow)
+  })
+
+  it('clears a selection with null', () => {
+    expect(setSelection([workspace, { ...workflow, selection }], 1, null)[1]).toMatchObject({ selection: null })
+  })
+
+  it('changes nothing for the workspace view or a depth past the end', () => {
+    expect(setSelection([workspace, workflow], 0, selection)).toEqual([workspace, workflow])
+    expect(setSelection([workspace, workflow], 5, selection)).toEqual([workspace, workflow])
+  })
+})
+
+describe('breadcrumbTrail', () => {
+  it('is empty on the workspace screen', () => {
+    expect(breadcrumbTrail([workspace])).toEqual([])
+  })
+
+  it('starts with the first view’s bundle, which goes back to the workspace', () => {
+    expect(breadcrumbTrail([workspace, { screen: 'workflow', ref: ref('b', 'w') }])).toEqual([
+      { label: 'b', depth: 0 },
+      { label: 'w', depth: 1 },
+    ])
+  })
+
+  it('labels a task by the node it was opened from, or by its template when opened directly', () => {
+    const task = { screen: 'task' as const, bundle: 'b', templateId: 't', kinds: ['task_template' as const] }
+    const from = { workflow: ref('b', 'w'), nodeId: 'n' }
+    expect(breadcrumbTrail([workspace, { screen: 'workflow', ref: ref('b', 'w') }, { ...task, from }]).at(-1)).toEqual({
+      label: 'n (t)',
+      depth: 2,
+    })
+    expect(breadcrumbTrail([workspace, { screen: 'workflow', ref: ref('b', 'w') }, task]).at(-1)).toEqual({
+      label: 't',
+      depth: 2,
+    })
+  })
+
+  it('adds the origin node of a workflow and a plain label where the bundle changes', () => {
+    const stack: StudioView[] = [
+      workspace,
+      { screen: 'workflow', ref: ref('a', 'w') },
+      { screen: 'workflow', ref: ref('z', 'x'), from: { workflow: ref('a', 'w'), nodeId: 'n' } },
+    ]
+    expect(breadcrumbTrail(stack)).toEqual([
+      { label: 'a', depth: 0 },
+      { label: 'w', depth: 1 },
+      { label: 'n', depth: 1 },
+      { label: 'z', depth: null },
+      { label: 'x', depth: 2 },
+    ])
+  })
+
+  it('adds no bundle label while the bundle stays the same', () => {
+    const stack: StudioView[] = [
+      workspace,
+      { screen: 'workflow', ref: ref('a', 'w') },
+      { screen: 'workflow', ref: ref('a', 'x'), from: { workflow: ref('a', 'w'), nodeId: 'n' } },
+    ]
+    expect(breadcrumbTrail(stack).map((c) => c.label)).toEqual(['a', 'w', 'n', 'x'])
+  })
+})
+
+describe('viewKey', () => {
+  it('names what a view shows, whatever its place in the stack or selection', () => {
+    const task = { screen: 'task' as const, bundle: 'b', templateId: 't', kinds: ['task_template' as const] }
+    expect(viewKey(workspace)).toBe('workspace')
+    expect(viewKey(task)).toBe('task:b/t')
+    expect(viewKey({ ...task, from: { workflow: ref('b', 'w'), nodeId: 'n' } })).toBe(viewKey(task))
+    expect(viewKey(workflow)).toBe('workflow:b/w/')
+  })
+
+  it('tells apart views of different artifacts, versions and kinds', () => {
+    const keys = [
+      viewKey({ screen: 'workflow', ref: ref('b', 'w') }),
+      viewKey({ screen: 'workflow', ref: ref('b', 'x') }),
+      viewKey({ screen: 'workflow', ref: { ...ref('b', 'w'), version: '2' } }),
+      viewKey({ screen: 'task', bundle: 'b', templateId: 'w', kinds: [] }),
+    ]
+    expect(new Set(keys).size).toBe(4)
+  })
+})
+
+describe('assertNever', () => {
+  it('throws, naming the value, when a case slipped through', () => {
+    expect(() => assertNever({ screen: 'unknown' } as never)).toThrow('unhandled screen: {"screen":"unknown"}')
   })
 })

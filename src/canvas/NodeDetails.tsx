@@ -1,10 +1,14 @@
-import { Badge, Code, Heading, Text } from '@radix-ui/themes'
-import type { Artifact, ArtifactKind } from '@/domain/artifacts/types'
+import { Button, Code, Heading, Text } from '@radix-ui/themes'
+import type { Artifact } from '@/domain/artifacts/types'
+import { linkState, nodeDrill, referenceAt, type NodeDrill, type OpenTarget } from '@/domain/drilldown'
 import type { ReferenceIndex } from '@/domain/references'
+import type { Workspace } from '@/domain/workspace'
 import { isJsonObject } from '@/domain/artifacts/parse'
 import type { GraphNode } from '@/canvas/graph/workflowGraph'
 import { FieldList, MappingTable, OtherFields, Section } from '@/canvas/inspectorParts'
 import { otherFields, plainValue } from '@/canvas/fieldValues'
+import { ReferenceLink } from '@/task/ReferenceLink'
+import { StepInspector } from '@/task/StepInspector'
 
 const CONFIG_BLOCKS = ['split_task', 'timer', 'signaling', 'batch_gateway', 'batch_join', 'parallel_join']
 
@@ -12,38 +16,78 @@ function nonEmptyObject(value: unknown): Record<string, unknown> | null {
   return isJsonObject(value) && Object.keys(value).length > 0 ? value : null
 }
 
-function TaskTemplate({ artifact, node, index }: { artifact: Artifact; node: GraphNode; index: ReferenceIndex }) {
-  const pointer = `/nodes/${node.index}/task_template_id`
-  const reference = index.outgoing(artifact.ref).find((r) => r.pointer === pointer)
-  const target = reference?.target
-  const found = target ? index.resolve(target.bundle, target.id, target.kind as ArtifactKind) : undefined
+/** The template or workflow a node names, and what opening the node leads to. */
+function Target({
+  workspace,
+  artifact,
+  node,
+  index,
+  drill,
+  onOpen,
+}: {
+  workspace: Workspace
+  artifact: Artifact
+  node: GraphNode
+  index: ReferenceIndex
+  drill: NodeDrill
+  onOpen?: (t: OpenTarget) => void
+}) {
+  const reference = referenceAt(index, artifact.ref, `/nodes/${node.index}/task_template_id`)
+  // A resolved link carries its own button; one that failed to load has none, so the node offers it.
+  const brokenWorkflow =
+    drill.kind === 'workflow' && drill.open !== null && reference !== undefined
+      ? linkState(workspace, reference).state === 'broken'
+        ? drill.open
+        : null
+      : null
   return (
-    <span className="flex flex-col items-start gap-1">
-      <Code variant="ghost" className="break-all">
-        {node.taskTemplateId}
-      </Code>
-      {reference !== undefined &&
-        (found ? (
-          <span className="flex flex-col items-start gap-1">
-            <Badge color="green" variant="soft" size="1">
-              {found.ref.kind}
-            </Badge>
-            <Text size="1" color="gray" className="break-all">
-              {found.path}
-            </Text>
-          </span>
-        ) : (
-          <Badge color="amber" variant="soft" size="1">
-            not found
-          </Badge>
-        ))}
+    <span className="flex flex-col items-start gap-2">
+      <ReferenceLink
+        workspace={workspace}
+        reference={reference}
+        value={node.taskTemplateId}
+        onOpen={drill.kind === 'workflow' ? onOpen : undefined}
+      />
+      {onOpen && drill.kind === 'task' && (
+        <Button
+          size="1"
+          variant="soft"
+          aria-label={`Open task ${drill.reference.targetId}`}
+          onClick={() => onOpen(drill.open)}
+        >
+          Open task
+        </Button>
+      )}
+      {onOpen && brokenWorkflow && (
+        <Button
+          size="1"
+          variant="soft"
+          aria-label={`Open workflow ${reference?.targetId ?? ''}`}
+          onClick={() => onOpen(brokenWorkflow)}
+        >
+          Open workflow
+        </Button>
+      )}
     </span>
   )
 }
 
 /** A node: its identity, the task template it starts, its mappings, its config blocks and what else the file holds. */
-export function NodeDetails({ artifact, node, index }: { artifact: Artifact; node: GraphNode; index: ReferenceIndex }) {
+export function NodeDetails({
+  workspace,
+  artifact,
+  node,
+  index,
+  onOpen,
+}: {
+  workspace: Workspace
+  artifact: Artifact
+  node: GraphNode
+  index: ReferenceIndex
+  onOpen?: (t: OpenTarget) => void
+}) {
   const entry = node.node
+  const drill = nodeDrill(workspace, index, artifact, node.index)
   const input = nonEmptyObject(entry.input_mapping)
   const output = nonEmptyObject(entry.output_mapping)
   const blocks = CONFIG_BLOCKS.filter((key) => nonEmptyObject(entry[key]) !== null)
@@ -80,11 +124,25 @@ export function NodeDetails({ artifact, node, index }: { artifact: Artifact; nod
             : [
                 {
                   label: 'task_template_id',
-                  value: <TaskTemplate artifact={artifact} node={node} index={index} />,
+                  value: (
+                    <Target
+                      workspace={workspace}
+                      artifact={artifact}
+                      node={node}
+                      index={index}
+                      drill={drill}
+                      onOpen={onOpen}
+                    />
+                  ),
                 },
               ]),
         ]}
       />
+      {drill.kind === 'runtime' && (
+        <Text size="2" color="gray">
+          The workflows this split starts are known only at run time.
+        </Text>
+      )}
       {input !== null && <MappingTable title="Input mapping" mapping={input} />}
       {output !== null && <MappingTable title="Output mapping" mapping={output} />}
       {blocks.map((key) => {
@@ -105,6 +163,9 @@ export function NodeDetails({ artifact, node, index }: { artifact: Artifact; nod
         )
       })}
       <OtherFields fields={otherFields(entry, shown)} />
+      {drill.kind === 'step' && drill.step !== null && (
+        <StepInspector workspace={workspace} index={index} step={drill.step} onOpen={onOpen} />
+      )}
     </>
   )
 }

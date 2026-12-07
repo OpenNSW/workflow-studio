@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest'
+import { render, screen, within } from '@testing-library/react'
+import { Theme } from '@radix-ui/themes'
+import type { Artifact } from '@/domain/artifacts/types'
+import { buildReferenceIndex } from '@/domain/references'
+import { findArtifact } from '@/domain/workspace'
+import { RenderConfigSummary } from '@/task/RenderConfigSummary'
+import { taskWorkspace } from '@/test/taskWorkspace'
+
+async function setup(config?: object, id = 'tt:render') {
+  const { workspace } = await taskWorkspace((files) => {
+    if (config !== undefined) files['b/render.json'] = JSON.stringify(config)
+  })
+  const renderConfig = findArtifact(workspace, { bundle: 'b', kind: 'generic_template', id }) as Artifact
+  render(
+    <Theme>
+      <RenderConfigSummary workspace={workspace} index={buildReferenceIndex(workspace)} renderConfig={renderConfig} />
+    </Theme>,
+  )
+  return screen.getByRole('region', { name: 'Render config' })
+}
+
+describe('RenderConfigSummary', () => {
+  it('shows the title and a section with its linked template', async () => {
+    const panel = await setup()
+    expect(panel.textContent).toContain('Render')
+    const section = within(panel).getByRole('listitem', { name: 'main' })
+    expect(section.textContent).toContain('FORM')
+    expect(section.textContent).toContain('resolved as a generic_template at b/form.json')
+    expect(section.textContent).toContain('no handles')
+  })
+
+  it('shows files, visibility, handles and states', async () => {
+    const panel = await setup({
+      id: 'tt:render',
+      files: ['a.b', 'c'],
+      sections: {
+        s: {
+          templateId: 'nope',
+          visibleWhen: { states: ['A'], requireDataKey: 'k', requireClaim: 'role:x', extra: 1 },
+          handles: [{ command: 'go', label: 'Go', element: 'primary_action', tip: 'x' }, 'odd'],
+        },
+      },
+      states: { A: { actions: [{ command: 'go' }, 4], order: { $ref: '#/layouts/l' } }, B: 7 },
+    })
+    const text = panel.textContent ?? ''
+    expect(text).toContain('a.b')
+    expect(text).toContain('not found: template nope in bundle b')
+    expect(text).toContain('visible in: ["A"]')
+    expect(text).toContain('needs data key')
+    expect(text).toContain('needs claim')
+    expect(text).toContain('“Go”')
+    expect(text).toContain('primary_action')
+    expect(text).toContain('odd')
+    expect(text).toContain('actions')
+    expect(text).toContain('order {"$ref": "#/layouts/l"}')
+    expect(within(panel).getByText('B')).toBeInTheDocument()
+  })
+
+  it('shows sections, states and files of the wrong shape as JSON', async () => {
+    const panel = await setup({ files: 'x', sections: 'all', states: [1] })
+    expect(panel.textContent).toContain('all')
+    expect(panel.textContent).toContain('[1]')
+  })
+
+  it('shows a section that is not an object, and a visibleWhen or handles of the wrong shape, as JSON', async () => {
+    const panel = await setup({ sections: { s: 5, t: { visibleWhen: 'always', handles: 'all' } } })
+    expect(within(panel).getByRole('listitem', { name: 's' }).textContent).toContain('5')
+    expect(within(panel).getByRole('listitem', { name: 't' }).textContent).toContain('always')
+  })
+
+  it('says a generic template that isn’t a render config is not one, and shows it as JSON', async () => {
+    const panel = await setup(undefined, 'tt:form')
+    expect(panel.textContent).toContain('tt:form is not a render config')
+    expect(panel.textContent).toContain('{"type": "object"}')
+    expect(within(panel).queryByRole('listitem')).not.toBeInTheDocument()
+  })
+})
+
+describe('RenderConfigSummary warnings', () => {
+  it('shows the warnings of the render config file', async () => {
+    const panel = await setup({ id: 'another-id', sections: {} })
+    expect(panel.textContent).toContain('another-id')
+  })
+})

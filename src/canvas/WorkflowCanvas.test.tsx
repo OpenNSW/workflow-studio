@@ -28,10 +28,12 @@ function Harness({
   onActivate,
   onSelectSpy,
   initial = null,
+  autoFocus,
 }: {
   onActivate?: (s: Chosen) => void
   onSelectSpy?: (s: CanvasSelection) => void
   initial?: CanvasSelection
+  autoFocus?: boolean
 }) {
   const [selection, setSelection] = useState<CanvasSelection>(initial)
   return (
@@ -46,6 +48,7 @@ function Harness({
             setSelection(s)
           }}
           onActivate={onActivate}
+          autoFocus={autoFocus}
         />
       </div>
     </Theme>
@@ -177,5 +180,68 @@ describe('WorkflowCanvas pointer', () => {
     )
     expect(stops).toHaveLength(1)
     expect(stops[0]).toBe(screen.getByLabelText('START start', { selector: '[data-x]' }))
+  })
+})
+
+describe('WorkflowCanvas double-click and focus', () => {
+  it('selects a node and activates it on double-click', async () => {
+    const onActivate = vi.fn()
+    const onSelectSpy = vi.fn()
+    render(<Harness onActivate={onActivate} onSelectSpy={onSelectSpy} />)
+    await canvas()
+    await userEvent.setup().dblClick(work())
+    const chosen = { element: 'node', index: 1, id: 'work' }
+    expect(onSelectSpy).toHaveBeenLastCalledWith(chosen)
+    expect(onActivate).toHaveBeenCalledOnce()
+    expect(onActivate).toHaveBeenCalledWith(chosen)
+  })
+
+  it('does nothing more than select on double-click without onActivate', async () => {
+    const onSelectSpy = vi.fn()
+    render(<Harness onSelectSpy={onSelectSpy} />)
+    await canvas()
+    await userEvent.setup().dblClick(work())
+    expect(onSelectSpy).toHaveBeenLastCalledWith({ element: 'node', index: 1, id: 'work' })
+  })
+
+  it('moves focus into the canvas on mount with autoFocus', async () => {
+    render(<Harness autoFocus />)
+    const region = await canvas()
+    await waitFor(() => expect(region.contains(document.activeElement)).toBe(true))
+  })
+
+  it('leaves focus alone without autoFocus', async () => {
+    render(<Harness />)
+    const region = await canvas()
+    expect(region.contains(document.activeElement)).toBe(false)
+  })
+
+  it('starts the roving focus at the selection', async () => {
+    render(<Harness initial={{ element: 'node', index: 2, id: 'end' }} autoFocus />)
+    await canvas()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('END end', { selector: '[data-x]' })))
+  })
+
+  it('focuses once per mount: a later change in the nodes leaves focus where it is', async () => {
+    const bigger = buildWorkflowGraph({
+      ...definition,
+      nodes: [...definition.nodes, { id: 'extra', type: 'END' }],
+    })
+    const view = (g: typeof graph) => (
+      <Theme>
+        <button>elsewhere</button>
+        <div style={{ width: 800, height: 600 }}>
+          <WorkflowCanvas graph={g} layout={layoutWorkflow(g)} selection={null} onSelect={vi.fn()} autoFocus />
+        </div>
+      </Theme>
+    )
+    const { rerender } = render(view(graph))
+    const region = await canvas()
+    await waitFor(() => expect(region.contains(document.activeElement)).toBe(true))
+    const outside = screen.getByRole('button', { name: 'elsewhere' })
+    outside.focus()
+    rerender(view(bigger))
+    await screen.findByLabelText('END extra', { selector: '[data-x]' })
+    expect(document.activeElement).toBe(outside)
   })
 })
