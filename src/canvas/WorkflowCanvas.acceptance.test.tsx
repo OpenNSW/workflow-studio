@@ -12,6 +12,7 @@ import {
   drawnNodes,
   edge,
   edgeTexts,
+  expandAll,
   inspector,
   loadFixture,
   node,
@@ -78,7 +79,7 @@ describe('AT-2: every node type is drawn', () => {
     const { user } = await renderOpenedApp(store, 'tnsw')
 
     const canvas = await openWorkflow(user, 'sltb-blendsheet-approval')
-    await waitForNodes(canvas, 'SIGNALING customs_1_emit_cusdec')
+    await expandAll(user, canvas, 'SIGNALING customs_1_emit_cusdec')
 
     expect(drawnNodes(canvas)).toHaveLength(41)
     expect(drawnEdges(canvas)).toHaveLength(48)
@@ -105,7 +106,7 @@ describe('AT-D2: PARALLEL_SPLIT edges carry no order number on the canvas', () =
     const definition = workflowDefinition(workspace, 'tnsw', 'sltb-blendsheet-approval')
     const { user } = await renderOpenedApp(store, 'tnsw')
     const canvas = await openWorkflow(user, 'sltb-blendsheet-approval')
-    await waitForNodes(canvas, 'GATEWAY customs_post_cdn_fork')
+    await expandAll(user, canvas, 'GATEWAY customs_post_cdn_fork')
 
     const parallel = drawnEdges(canvas).filter((e) => e.getAttribute('data-source') === 'customs_post_cdn_fork')
     expect(parallel.length).toBeGreaterThan(1)
@@ -224,7 +225,7 @@ describe('AT-10: the largest real workflow opens', () => {
     const { store } = await loadFixture('workspace-tnsw-macros')
     const { user } = await renderOpenedApp(store, 'tnsw')
     const canvas = await openWorkflow(user, 'npqs-export-phytosanitary-reg')
-    await waitForNodes(canvas, 'GATEWAY lab_result_split')
+    await expandAll(user, canvas, 'GATEWAY lab_result_split')
 
     expect(drawnNodes(canvas)).toHaveLength(80)
     expect(drawnEdges(canvas)).toHaveLength(111)

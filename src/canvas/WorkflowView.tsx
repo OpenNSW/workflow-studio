@@ -12,12 +12,12 @@ import { ProblemsPanel } from '@/problems/ProblemsPanel'
 import { useProblems } from '@/problems/useProblems'
 import type { WorkspaceStore } from '@/domain/storage'
 import type { Workspace } from '@/domain/workspace'
-import { layoutOrFallback } from '@/canvas/graph/layout'
+import { layoutOrFallback, type Size } from '@/canvas/graph/layout'
 import { reconcileShown, type CanvasSelection, type Chosen } from '@/canvas/graph/selection'
 import { buildWorkflowGraph, type WorkflowGraph } from '@/canvas/graph/workflowGraph'
 import { activateNode } from '@/canvas/activateNode'
 import { CanvasShell, ShellContent, ShellHost } from '@/canvas/CanvasShell'
-import { useRegions } from '@/canvas/useRegions'
+import { blockPanel, useBlocks } from '@/canvas/useBlocks'
 import { usePanelTab } from '@/canvas/usePanelTab'
 import type { PanelTab, PanelTabId } from '@/ui/SidePanel'
 import { CanvasErrorBoundary } from '@/canvas/CanvasErrorBoundary'
@@ -256,8 +256,6 @@ function ReadOnlyWorkflow({
   onTabChange: (t: PanelTabId) => void
 }) {
   const path = artifact.path
-  const regions = useRegions(definition, workspaceRoot, path, names)
-  const placed = useMemo(() => layoutOrFallback(graph, stored, regions.collapse), [graph, stored, regions.collapse])
   const index = useMemo(
     () => buildReferenceIndex(workspace, new Map<string, 'macro' | 'task'>(pin ? [[path, pin]] : [])),
     [workspace, pin, path],
@@ -266,6 +264,9 @@ function ReadOnlyWorkflow({
     () => new Map(graph.nodes.map((n) => [n.index, nodeTitle(workspace, index, artifact, n.index)])),
     [graph, workspace, index, artifact],
   )
+  const [canvasSize, setCanvasSize] = useState<Size | null>(null)
+  const blocks = useBlocks(graph, definition, workspaceRoot, path, titles, names, canvasSize)
+  const placed = useMemo(() => layoutOrFallback(graph, stored, blocks.collapse), [graph, stored, blocks.collapse])
   const pins = useMemo(() => new Map<string, 'macro' | 'task'>(pin ? [[path, pin]] : []), [pin, path])
   const scope = useMemo(
     () => (shownBy === undefined ? [artifact.ref] : (ctx: ValidationContext) => taskScope(ctx, shownBy)),
@@ -297,28 +298,26 @@ function ReadOnlyWorkflow({
         ]
       : []
   const activate = onOpen ? (chosen: Chosen) => activateNode(workspace, index, artifact, chosen, onOpen) : undefined
-  const regionAt = (nodeIndex: number) => {
-    const region = regions.regions.find((r) => r.split === nodeIndex)
-    const label = regions.labels.get(nodeIndex)
-    if (region === undefined || label === undefined) return null
-    return { ...label, collapsed: regions.collapsed.has(nodeIndex), onToggle: () => toggleRegion(nodeIndex) }
-  }
+  const regionAt = (nodeIndex: number) => blockPanel(blocks, nodeIndex, titles, toggleBlock)
   /** A node a region is about to hide can't stay selected, so the inspector goes back to the workflow; the tab stays. */
   const clearSelectionIn = (members: readonly number[]) => {
     if (selection?.element !== 'node' || !members.includes(selection.index)) return
     onSelect(null)
     onTabChange(tab)
   }
-  const toggleRegion = (split: number) => {
-    if (!regions.collapsed.has(split)) {
-      clearSelectionIn(regions.regions.find((r) => r.split === split)?.members ?? [])
-    }
-    regions.toggle(split)
+  const toggleBlock = (block: number) => {
+    if (!blocks.collapsed.has(block)) clearSelectionIn(blocks.blocks[block].members)
+    blocks.toggle(block)
+  }
+  const toggleBox = (entry: number) => {
+    const block = blocks.blockAt(entry)
+    if (block !== null) toggleBlock(block.id)
   }
   const collapseAll = () => {
-    clearSelectionIn(regions.regions.flatMap((r) => r.members))
-    regions.collapseAll()
+    clearSelectionIn(blocks.regionMembers)
+    blocks.collapseRegions()
   }
+  const overview = () => clearSelectionIn(blocks.overview())
   const failure = placed.failure
   const allNotices =
     failure === null ? (
@@ -348,12 +347,17 @@ function ReadOnlyWorkflow({
               autoFocus={autoFocus}
               focusRequest={focusRequest}
               titles={titles}
-              regions={regions.labels}
+              regions={blocks.labels}
               markers={found.markers}
-              onExpandRegion={toggleRegion}
+              onExpandRegion={toggleBox}
               onCollapseAll={collapseAll}
-              onExpandAll={regions.expandAll}
-              onReveal={regions.reveal}
+              canCollapseRegions={blocks.blocks.some((b) => b.region !== null && !blocks.collapsed.has(b.id))}
+              onExpandAll={blocks.expandAll}
+              onOverview={blocks.atOverview || !blocks.hasOverview ? undefined : overview}
+              onViewportSize={setCanvasSize}
+              holdOpening={canvasSize === null}
+              overview={blocks.atOverview && blocks.hasOverview}
+              onReveal={blocks.reveal}
             />
           </CanvasErrorBoundary>
         ),

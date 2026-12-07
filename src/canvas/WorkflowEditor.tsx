@@ -15,7 +15,7 @@ import type { ArtifactEdit } from '@/domain/validation/overlay'
 import type { Problem } from '@/domain/validation/problem'
 import { taskScope } from '@/domain/validation/validate'
 import { commandKeyAction, isTextEntry, type EditKeyAction } from '@/canvas/graph/editKeys'
-import { layoutOrFallback, type WorkflowLayout } from '@/canvas/graph/layout'
+import { layoutOrFallback, type Size, type WorkflowLayout } from '@/canvas/graph/layout'
 import { freeSpot, snapAway } from '@/canvas/graph/placement'
 import {
   focusOrder,
@@ -39,7 +39,8 @@ import { RefusalNotice } from '@/problems/RefusalNotice'
 import { focusProblemField } from '@/problems/focusProblemField'
 import { useProblems } from '@/problems/useProblems'
 import { WorkflowCanvas, type CanvasEditHandlers } from '@/canvas/WorkflowCanvas'
-import { useRegions } from '@/canvas/useRegions'
+import { blockPanel, useBlocks } from '@/canvas/useBlocks'
+import { REGION_SCALE, REGION_TONE } from '@/canvas/regionStyle'
 import { useWorkflowEditor } from '@/canvas/useWorkflowEditor'
 import type { FieldCommitApi, Refusal } from '@/ui/fieldCommitContext'
 import type { PanelTab, PanelTabId } from '@/ui/SidePanel'
@@ -112,12 +113,6 @@ export function WorkflowEditor({
   const { state } = editor
   const path = artifact.path
   const graph = useMemo(() => buildWorkflowGraph(state.definition), [state.definition])
-  const regions = useRegions(state.definition, workspaceRoot, path, state.regionNames)
-  const placed = useMemo(
-    () => layoutOrFallback(graph, editor.positionsForView, regions.collapse),
-    [graph, editor.positionsForView, regions.collapse],
-  )
-  const layout: WorkflowLayout = placed.layout
   const selection = reconcileShown(graph, given)
   // The editor asks for focus itself after an add, a delete or a problem; a request from the caller replaces it.
   const [focusRequest, setFocusRequest] = useState<Chosen | null>(requested ?? null)
@@ -170,6 +165,13 @@ export function WorkflowEditor({
     () => new Map(graph.nodes.map((n) => [n.index, nodeTitle(preview, index, shown, n.index)])),
     [graph, preview, index, shown],
   )
+  const [canvasSize, setCanvasSize] = useState<Size | null>(null)
+  const blocks = useBlocks(graph, state.definition, workspaceRoot, path, titles, state.regionNames, canvasSize)
+  const placed = useMemo(
+    () => layoutOrFallback(graph, editor.positionsForView, blocks.collapse),
+    [graph, editor.positionsForView, blocks.collapse],
+  )
+  const layout: WorkflowLayout = placed.layout
   const groups = useMemo(
     () => paletteFor(workspace, artifact.ref.bundle, level),
     [workspace, artifact.ref.bundle, level],
@@ -300,17 +302,23 @@ export function WorkflowEditor({
     onSelectionChange(null)
     onTabChange(tab)
   }
-  function toggleRegion(split: number): void {
+  function toggleBlock(block: number): void {
     endMoveRun()
-    if (!regions.collapsed.has(split)) {
-      clearSelectionIn(regions.regions.find((r) => r.split === split)?.members ?? [])
-    }
-    regions.toggle(split)
+    if (!blocks.collapsed.has(block)) clearSelectionIn(blocks.blocks[block].members)
+    blocks.toggle(block)
+  }
+  function toggleBox(entry: number): void {
+    const block = blocks.blockAt(entry)
+    if (block !== null) toggleBlock(block.id)
   }
   function collapseAll(): void {
     endMoveRun()
-    clearSelectionIn(regions.regions.flatMap((r) => r.members))
-    regions.collapseAll()
+    clearSelectionIn(blocks.regionMembers)
+    blocks.collapseRegions()
+  }
+  function overview(): void {
+    endMoveRun()
+    clearSelectionIn(blocks.overview())
   }
 
   function onEditKey(action: EditKeyAction, target: Chosen): void {
@@ -368,11 +376,7 @@ export function WorkflowEditor({
   }
 
   const activate = onOpen ? (chosen: Chosen) => activateNode(preview, index, shown, chosen, onOpen) : undefined
-  const regionAt = (nodeIndex: number) => {
-    const label = regions.labels.get(nodeIndex)
-    if (label === undefined) return null
-    return { ...label, collapsed: regions.collapsed.has(nodeIndex), onToggle: () => toggleRegion(nodeIndex) }
-  }
+  const regionAt = (nodeIndex: number) => blockPanel(blocks, nodeIndex, titles, toggleBlock)
 
   /** The element a problem in this workflow is at: its node or edge, else the entry its pointer names. */
   function elementOf(problem: Problem): Chosen | null {
@@ -503,11 +507,11 @@ export function WorkflowEditor({
       content: (
         <>
           {layout.collapsedView && (
-            <div className="m-3 flex flex-col items-start gap-2 rounded-(--radius-3) bg-(--amber-3) p-3">
-              <Text size="2" color="amber">
+            <div className={`m-3 flex flex-col items-start gap-2 rounded-(--radius-3) ${REGION_TONE.notice} p-3`}>
+              <Text size="2" color={REGION_SCALE}>
                 {GEOMETRY_HINT}
               </Text>
-              <Button size="1" variant="soft" color="amber" onClick={() => regions.expandAll()}>
+              <Button size="1" variant="soft" color={REGION_SCALE} onClick={() => blocks.expandAll()}>
                 Expand all regions
               </Button>
             </div>
@@ -535,12 +539,17 @@ export function WorkflowEditor({
               edit={editor.saving ? undefined : edit}
               focusRequest={focusRequest}
               titles={titles}
-              regions={regions.labels}
+              regions={blocks.labels}
               markers={found.markers}
-              onExpandRegion={toggleRegion}
+              onExpandRegion={toggleBox}
               onCollapseAll={collapseAll}
-              onExpandAll={regions.expandAll}
-              onReveal={regions.reveal}
+              canCollapseRegions={blocks.blocks.some((b) => b.region !== null && !blocks.collapsed.has(b.id))}
+              onExpandAll={blocks.expandAll}
+              onOverview={blocks.atOverview || !blocks.hasOverview ? undefined : overview}
+              onViewportSize={setCanvasSize}
+              holdOpening={canvasSize === null}
+              overview={blocks.atOverview && blocks.hasOverview}
+              onReveal={blocks.reveal}
               geometryHint={GEOMETRY_HINT}
             />
           </CanvasErrorBoundary>

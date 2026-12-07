@@ -1,7 +1,7 @@
 import { BaseEdge, useStore, type EdgeProps } from '@xyflow/react'
 import { routePath } from '@/canvas/graph/format'
 import { BADGE_RADIUS, LOW_DETAIL_ZOOM, labelShape } from '@/canvas/graph/layout'
-import { DIMMED_OPACITY, EDGE_COLOR, markerDescriptionId, type WorkflowFlowEdge } from '@/canvas/canvasModel'
+import { EDGE_COLOR, markerDescriptionId, type WorkflowFlowEdge } from '@/canvas/canvasModel'
 
 function ordinal(n: number): string {
   const tens = n % 100
@@ -13,13 +13,13 @@ function ordinal(n: number): string {
 export function WorkflowEdgeView({ id, data, selected, markerEnd }: EdgeProps<WorkflowFlowEdge>) {
   const lowDetail = useStore((s) => s.transform[2] < LOW_DETAIL_ZOOM)
   if (!data) return null
-  const { route, order, orderOf, condition, title, path, marker, dangling } = data
+  const { route, order, orderOf, condition, title, path, dimmed, stands, marker, dangling } = data
   const shape = labelShape(condition, order)
   const shown = shape?.text ?? null
   const pillWidth = shape?.pillWidth ?? 0
   const badgeX = shape?.badgeX ?? 0
   return (
-    <g style={path === 'off' ? { opacity: DIMMED_OPACITY } : undefined}>
+    <g style={path === 'off' ? { opacity: dimmed } : undefined}>
       <BaseEdge
         id={id}
         path={routePath(route.points)}
@@ -31,7 +31,11 @@ export function WorkflowEdgeView({ id, data, selected, markerEnd }: EdgeProps<Wo
           strokeDasharray: route.kind === 'back' || dangling ? '6 4' : undefined,
         }}
       />
-      {condition === null ? <title>{title}</title> : <title data-title="condition">{condition}</title>}
+      {condition === null || stands > 1 ? (
+        <title>{stands > 1 ? `${condition}: ${title}` : title}</title>
+      ) : (
+        <title data-title="condition">{condition}</title>
+      )}
       {marker !== null && <desc id={markerDescriptionId(id)}>{marker.description}</desc>}
       {marker !== null && (
         <g

@@ -121,3 +121,14 @@ export function conditionSummary(condition: string): string {
   }
   return shortenCondition(text, CONDITION_SUMMARY_MAX)
 }
+
+/**
+ * The variable and the summarised value of a condition's first comparison (`x == 'a' && …` is `x` and `a`), or null when
+ * the condition doesn't start with a comparison the canvas summarises.
+ */
+export function leadingComparison(condition: string): { variable: string; value: string } | null {
+  const first = splitLogical(condition)[0]
+  const value = summarizeComparison(first)
+  const variable = /^[\w.?]+/.exec(first)?.[0]
+  return value === null || variable === undefined ? null : { variable, value }
+}

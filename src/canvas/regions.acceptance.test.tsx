@@ -53,6 +53,7 @@ const layoutText = (v: unknown): string => `${JSON.stringify(v, null, 2)}\n`
 async function openMacro(layout?: unknown): Promise<EditableApp> {
   return openEditable('workspace-tnsw-macros', 'tnsw', MACRO, {
     firstNode: 'GATEWAY lab_result_split',
+    expandAll: true,
     edit: layout === undefined ? undefined : (files) => (files[LAYOUT] = layoutText(layout)),
   })
 }

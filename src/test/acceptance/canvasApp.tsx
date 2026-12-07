@@ -4,6 +4,7 @@ import { expect, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App } from '@/App'
+import { writeView } from '@/app/collapsedRegions'
 import type { OpenedWorkspace, StudioClient } from '@/client/studioClient'
 import { createMemoryStore, type MemoryStore } from '@/domain/memoryStore'
 import { findArtifact, openWorkspace, type Workspace } from '@/domain/workspace'
@@ -107,6 +108,26 @@ export function drawnEdges(canvas: HTMLElement): Element[] {
 /** Waits until the canvas has drawn at least one node (the layout file is read first). */
 export async function waitForNodes(canvas: HTMLElement, name: string): Promise<HTMLElement> {
   return within(canvas).findByLabelText(name, { exact: true }, { timeout: 3000 })
+}
+
+/**
+ * Presses "Expand all" in the canvas tools, as a viewer does to see every node of a large workflow that opened as an
+ * overview, then waits for the node named `shown` to be drawn.
+ */
+export async function expandAll(user: User, canvas: HTMLElement, shown: string): Promise<HTMLElement> {
+  const tools = within(canvas).getByRole('toolbar', { name: 'Canvas tools' })
+  await user.click(
+    await within(tools).findByRole('button', { name: 'Expand all collapsed regions' }, { timeout: 3000 }),
+  )
+  return waitForNodes(canvas, shown)
+}
+
+/**
+ * Remembers that this viewer chose to see every node of the workflow at `workflowPath`, as "Expand all" does, so it opens
+ * fully expanded, with the opening viewport of a workflow that isn't an overview.
+ */
+export function rememberExpanded(workflowPath: string): void {
+  writeView(ROOT, workflowPath, new Set())
 }
 
 /** The one drawn node with this accessible name. */

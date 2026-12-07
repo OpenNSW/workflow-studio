@@ -11,6 +11,7 @@ import {
   centreOf,
   drawnNodes,
   edge,
+  expandAll,
   findCanvas,
   inspector,
   labelled,
@@ -53,7 +54,7 @@ async function openBigMacro(): Promise<{ user: User; canvas: HTMLElement }> {
   const { store } = await loadFixture('workspace-tnsw-macros')
   const { user } = await renderOpenedApp(store, 'tnsw')
   const canvas = await openWorkflow(user, BIG_MACRO)
-  await waitForNodes(canvas, 'TASK n2_1_lab_testing')
+  await expandAll(user, canvas, 'TASK n2_1_lab_testing')
   return { user, canvas }
 }
 
@@ -109,7 +110,7 @@ describe('F2a: spatial arrow keys', () => {
       restoreLayout = sizeLayout(WIDTH, HEIGHT)
       const { user } = await renderOpenedApp(store, 'tnsw')
       const canvas = await openWorkflow(user, BIG_MACRO)
-      await waitForNodes(canvas, 'TASK n2_1_lab_testing')
+      await expandAll(user, canvas, 'TASK n2_1_lab_testing')
       const definition = workflowDefinition(workspace, 'tnsw', BIG_MACRO)
       const targets = new Set(definition.edges.filter((e) => e.source_id === 'route_split').map((e) => e.target_id))
       const drawn = drawnNodes(canvas)

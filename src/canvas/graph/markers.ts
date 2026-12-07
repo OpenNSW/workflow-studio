@@ -90,8 +90,9 @@ export function rollUpMarkers(
     let split: number | undefined
     if (key.startsWith('n')) split = layout.regionOf.get(at)
     else if (key.startsWith('e') && !layout.routes.has(at)) {
+      // An edge that isn't drawn lies inside a box or is drawn as another edge into or out of one.
       const edge = graph.edgeAt(at)
-      split = edge === undefined ? undefined : layout.regionOf.get(edge.source)
+      split = edge === undefined ? undefined : (layout.regionOf.get(edge.source) ?? layout.regionOf.get(edge.target))
     }
     if (split === undefined) {
       out.set(key, m)

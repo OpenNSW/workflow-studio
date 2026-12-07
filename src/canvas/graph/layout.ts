@@ -25,6 +25,12 @@ export const LOW_DETAIL_ZOOM = 0.35
 /** The lowest zoom at which the canvas opens or fits a workflow; below it node titles are hard to read. */
 export const READABLE_ZOOM = 0.75
 
+/**
+ * The lowest zoom at which the overview a workflow opens as (its blocks collapsed to fit the canvas) is shown whole; its
+ * boxes' titles stay legible there.
+ */
+export const OVERVIEW_ZOOM = 0.5
+
 /** The factor one press of a zoom control applies. */
 export const ZOOM_STEP = 1.5
 
@@ -64,9 +70,15 @@ export interface RegionBox {
   height: 72
 }
 
-/** The regions of a workflow and which of them are drawn as one box; entries are split node indices. */
+/** A part of a workflow that can be drawn as one box: its first node, its members and the group that holds it. */
+export type CollapseGroup = Pick<WorkflowRegion, 'split' | 'members' | 'parent'>
+
+/**
+ * The groups of a workflow that can be drawn as one box and which of them are; both are keyed by the group's first node,
+ * `split`, so no two groups that are collapsed together may share it.
+ */
 export interface Collapse {
-  regions: readonly WorkflowRegion[]
+  regions: readonly CollapseGroup[]
   collapsed: ReadonlySet<number>
 }
 
@@ -98,6 +110,13 @@ export interface WorkflowLayout {
   regionOf: ReadonlyMap<number, number>
   /** True when a collapsed region changed the layout: stored centres are ignored. */
   collapsedView: boolean
+  /**
+   * Edges drawn as one: for each drawn edge that stands for others between the same node and region box, every edge it
+   * stands for, itself first, in file order.
+   */
+  merged: ReadonlyMap<number, readonly number[]>
+  /** For each edge another one stands for, the drawn edge. */
+  mergedInto: ReadonlyMap<number, number>
 }
 
 export interface Size {
@@ -699,10 +718,15 @@ interface DisplayGraph {
   regionBoxIndices: ReadonlyMap<number, number>
   hidden: ReadonlySet<number>
   regionOf: ReadonlyMap<number, number>
+  merged: ReadonlyMap<number, readonly number[]>
+  mergedInto: ReadonlyMap<number, number>
 }
 
+/** The label of an edge that stands for `count` edges. */
+export const mergedLabel = (count: number): string => `${count} edges`
+
 /** The outermost collapsed regions: those no other collapsed region holds. */
-function outermostCollapsed(collapse: Collapse): WorkflowRegion[] {
+function outermostCollapsed(collapse: Collapse): CollapseGroup[] {
   const effective = collapse.regions.filter((r) => collapse.collapsed.has(r.split))
   const splits = new Set(effective.map((r) => r.split))
   const bySplit = new Map(collapse.regions.map((r) => [r.split, r]))
@@ -716,7 +740,8 @@ function outermostCollapsed(collapse: Collapse): WorkflowRegion[] {
 
 /**
  * The graph a collapsed view draws: the visible nodes and one pseudo node per outermost collapsed region. An edge with
- * an end inside a region is drawn to or from its box; an edge with both ends in one region is left out.
+ * an end inside a region is drawn to or from its box; an edge with both ends in one region is left out. Edges with the
+ * same drawn ends, one of them a box, are drawn as the first of them, labelled with how many there are.
  */
 function displayGraph(graph: WorkflowGraph, collapse: Collapse): DisplayGraph | null {
   const outer = outermostCollapsed(collapse)
@@ -745,11 +770,26 @@ function displayGraph(graph: WorkflowGraph, collapse: Collapse): DisplayGraph | 
   }
   const end = (index: number): number => (boxOf.has(index) ? regionKey(boxOf.get(index) as number) : index)
   const edges: GraphEdge[] = []
+  const byEnds = new Map<string, number>()
+  const merged = new Map<number, number[]>()
+  const mergedInto = new Map<number, number>()
   for (const e of graph.edges) {
     const source = end(e.source)
     const target = end(e.target)
     if (source === target) continue
+    const ends = `${source} ${target}`
+    const first = byEnds.get(ends)
+    if (first !== undefined && (source < 0 || target < 0)) {
+      merged.set(first, [...(merged.get(first) ?? [first]), e.index])
+      mergedInto.set(e.index, first)
+      continue
+    }
+    byEnds.set(ends, e.index)
     edges.push({ ...e, source, target })
+  }
+  for (let k = 0; k < edges.length; k++) {
+    const all = merged.get(edges[k].index)
+    if (all !== undefined) edges[k] = { ...edges[k], condition: mergedLabel(all.length), order: null }
   }
   const byIndex = new Map(nodes.map((n) => [n.index, n]))
   const display: WorkflowGraph = {
@@ -766,6 +806,8 @@ function displayGraph(graph: WorkflowGraph, collapse: Collapse): DisplayGraph | 
     regionBoxIndices: new Map(outer.map((r) => [r.split, regionKey(r.split)])),
     hidden,
     regionOf: boxOf,
+    merged,
+    mergedInto,
   }
 }
 
@@ -836,6 +878,8 @@ export function layoutWorkflow(
     hidden: display?.hidden ?? new Set(),
     regionOf: display?.regionOf ?? new Map(),
     collapsedView: display !== null,
+    merged: display?.merged ?? new Map(),
+    mergedInto: display?.mergedInto ?? new Map(),
   }
 }
 
@@ -872,6 +916,20 @@ export function fitViewport(layout: WorkflowLayout, size: Size): { x: number; y:
   const { minX, minY, maxX, maxY } = layout.bounds
   const zoom = Math.min(Math.max(fitZoom(layout, size), CANVAS_MIN_ZOOM), FIT_MAX_ZOOM)
   return { x: (size.width - (minX + maxX) * zoom) / 2, y: (size.height - (minY + maxY) * zoom) / 2, zoom }
+}
+
+/**
+ * Where the canvas opens an overview in a container of `size`: the whole layout, centred, at the fit zoom clamped to
+ * `OVERVIEW_ZOOM`…1; a layout too wide for that starts at the left edge, so the flow's start shows. Null for a container
+ * with no area.
+ */
+export function overviewViewport(layout: WorkflowLayout, size: Size): { x: number; y: number; zoom: number } | null {
+  if (size.width <= 0 || size.height <= 0) return null
+  const { minX, minY, maxX, maxY } = layout.bounds
+  const zoom = Math.min(Math.max(fitZoom(layout, size), OVERVIEW_ZOOM), FIT_MAX_ZOOM)
+  const centred = (size.width - (minX + maxX) * zoom) / 2
+  const x = (maxX - minX) * zoom > size.width ? OPENING_MARGIN - minX * zoom : centred
+  return { x, y: (size.height - (minY + maxY) * zoom) / 2, zoom }
 }
 
 /**
