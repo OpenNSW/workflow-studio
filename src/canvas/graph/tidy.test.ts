@@ -5,6 +5,7 @@ import {
   RUN_CLEARANCE,
   alignNear,
   clearStraightRuns,
+  straightenChains,
   tidyCentres,
   type TidyBox,
   type TidyEdge,
@@ -127,6 +128,71 @@ describe('clearStraightRuns', () => {
     expect(e.y).toBe(f.y)
     expect(a.y - (c.y + c.height / 2)).toBeGreaterThanOrEqual(RUN_CLEARANCE)
     expect(g.y - g.height / 2 - e.y).toBeGreaterThanOrEqual(RUN_CLEARANCE)
+  })
+})
+
+describe('straightenChains', () => {
+  it('levels a node with its only source when that source has no other edge out, however far apart', () => {
+    // The task → "Replacement Sent" gateway shape: one edge out, one edge in, 70 px apart.
+    const task = box(0, 0, 70)
+    const gateway = box(1, 400, 0, 200, 64)
+    const boxes = byIndex([task, gateway])
+    straightenChains(boxes, [link(0, 1)])
+    expect(gateway.y).toBe(task.y)
+  })
+
+  it('makes one branch of a split straight: the one leading the longest chain', () => {
+    const split = box(0, 0, 0, 200, 64)
+    const short = box(1, 400, 160)
+    const long = box(2, 400, -80)
+    const next = box(3, 800, -80)
+    const boxes = byIndex([split, short, long, next])
+    straightenChains(boxes, [link(0, 1), link(0, 2), link(2, 3)])
+    expect(long.y).toBe(split.y)
+    expect(next.y).toBe(split.y)
+    expect(short.y).toBe(160)
+  })
+
+  it('makes one edge into a join straight', () => {
+    const p = box(0, 400, -100)
+    const r = box(1, 0, 100)
+    const q = box(2, 400, 100)
+    const join = box(3, 800, 0, 200, 64)
+    const boxes = byIndex([p, r, q, join])
+    straightenChains(boxes, [link(0, 3), link(1, 2), link(2, 3)])
+    expect(join.y).toBe(q.y)
+    expect(r.y).toBe(q.y)
+  })
+
+  it('moves no box past another in its column, and leaves no box crowded', () => {
+    const s = box(0, 0, 0)
+    const between = box(1, 400, 100)
+    const t = box(2, 400, 200)
+    const boxes = byIndex([s, between, t])
+    straightenChains(boxes, [link(0, 2)])
+    expect(t.y).toBeGreaterThan(between.y)
+    expect(s.y).toBe(t.y)
+  })
+
+  it('makes no edge level with a box between its ends on the same line', () => {
+    // u → m → v and u → v: levelling v with m would put m on u → v's line.
+    const u = box(0, 0, 0)
+    const m = box(1, 400, 0)
+    const v = box(2, 800, 50)
+    const boxes = byIndex([u, m, v])
+    straightenChains(boxes, [link(0, 1), link(1, 2), link(0, 2)])
+    expect(v.y).toBe(50)
+    expect(m.y).toBe(0)
+  })
+
+  it('leaves straight edges straight', () => {
+    const a = box(0, 0, 0)
+    const b = box(1, 400, 0)
+    const c = box(2, 800, 90)
+    const boxes = byIndex([a, b, c])
+    straightenChains(boxes, [link(0, 1), link(1, 2)])
+    expect(a.y).toBe(b.y)
+    expect(c.y).toBe(b.y)
   })
 })
 

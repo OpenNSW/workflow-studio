@@ -371,23 +371,34 @@ describe('labels on edges that join one target', () => {
 })
 
 describe('lanes for labelled edges that join one target', () => {
-  it('sltb-blendsheet-approval: two joiners run on nested lanes and step onto the join’s line FAN before it', async () => {
+  it('sltb-blendsheet-approval: the joiners run on nested lanes and step onto the join’s line FAN before it', async () => {
     const { workspace } = await loadFixture('workspace-tnsw-macros')
     const graph = buildWorkflowGraph(workflowDefinition(workspace, 'tnsw', 'sltb-blendsheet-approval'))
     const layout = layoutWorkflow(graph)
     const join = boxOf(layout, 'sltb_approval_join')
     const step = { x: join.x - join.width / 2 - FAN, y: join.y }
-    const lanes = ['e_tasting_approve', 'e_lab_pass'].map((id) => pointsOf(graph, layout, id))
-    for (const lane of lanes) {
+    const lanes = ['e_no_tasting', 'e_tasting_approve', 'e_lab_pass', 'e_lab_fee_partial'].map((id) =>
+      pointsOf(graph, layout, id),
+    )
+    // Each turns later than the one before and runs PARALLEL_GAP further from the line, so none crosses another.
+    lanes.forEach((lane, k) => {
       expect(lane).toHaveLength(6)
       expect(lane[4]).toEqual(step)
-    }
-    // The one that turns later runs further from the line, so neither crosses the other.
-    const [first, second] = lanes
-    expect(first[2].x).toBeLessThan(second[2].x)
-    expect(join.y - first[3].y).toBe(PARALLEL_GAP)
-    expect(join.y - second[3].y).toBe(2 * PARALLEL_GAP)
+      expect(Math.abs(join.y - lane[3].y)).toBe((k + 1) * PARALLEL_GAP)
+      if (k > 0) expect(lane[2].x).toBeGreaterThan(lanes[k - 1][2].x)
+    })
     expect(labelProblems(graph, layout)).toEqual([])
+  })
+})
+
+describe('straight edges where they can be', () => {
+  it('npqs-export-phytosanitary-reg: the transmit → "Replacement Sent" chain and the fee-paid branch are straight', async () => {
+    const { workspace } = await loadFixture('workspace-tnsw-macros')
+    const graph = buildWorkflowGraph(workflowDefinition(workspace, 'tnsw', 'npqs-export-phytosanitary-reg'))
+    const layout = layoutWorkflow(graph)
+    for (const id of ['e_replacement_sent', 'e_next_action_replacement_paid', 'e_replacement_paid']) {
+      expect(pointsOf(graph, layout, id), id).toHaveLength(2)
+    }
   })
 })
 

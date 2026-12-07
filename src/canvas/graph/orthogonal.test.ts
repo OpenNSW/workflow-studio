@@ -354,3 +354,22 @@ describe('parallelLane', () => {
     expect(parallelLane(base, 32, [box(1, 200, 40, 100, 30)])).toBeNull()
   })
 })
+
+describe('routeAround: searched routes', () => {
+  it('turns a fanning route next to its source rather than running along the line first', () => {
+    // A box straddles the source's line and the target is level with it beyond: the search could turn anywhere
+    // before the box; a fanning route turns FAN from the source.
+    const blocker = box(1, 300, 0, 100, 60)
+    const route = routeAround({ x: 0, y: 0 }, { x: 600, y: 0 }, [blocker], 'source')
+    expect(isClear(route, [blocker])).toBe(true)
+    expect(route[1]).toEqual({ x: FAN, y: 0 })
+  })
+
+  it('keeps a searched run clear of boxes by room for a label where there is room', () => {
+    const blocker = box(1, 300, 0, 100, 60)
+    const route = routeAround({ x: 0, y: 0 }, { x: 600, y: 0 }, [blocker], 'source')
+    const run = route.find((p, i) => i > 0 && p.y !== 0 && route[i + 1]?.y === p.y)
+    expect(run).toBeDefined()
+    expect(Math.abs(run!.y) - 30).toBeGreaterThanOrEqual(10)
+  })
+})

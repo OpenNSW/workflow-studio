@@ -10,6 +10,8 @@ export const LEAD = 16
 export const ARRIVAL = 24
 /** How far from its source a fanning route turns, and from its target a joining route turns. */
 export const FAN = 40
+/** How far a searched route keeps from boxes where it can: half a label's height, so a label on it clears them. */
+const KEEP = 11
 /** Segments shorter than this inside a route are jogs that `straighten` takes out. */
 export const JOG = 12
 /** The first search window: boxes farther than this from the two ends are ignored until the search fails. */
@@ -107,8 +109,17 @@ class Heap<T> {
 
 const unique = (values: number[]): number[] => [...new Set(values)].sort((a, b) => a - b)
 
-/** The cheapest axis-aligned path over the grid of box edges; null when the grid holds none. */
-function search(from: Point, to: Point, obstacles: Rect[], endEast: boolean): Point[] | null {
+/**
+ * The cheapest axis-aligned path over the grid of box edges that keeps `keep` away from every box (touching at `keep`
+ * 0); null when the grid holds none.
+ */
+function search(from: Point, to: Point, obstacles: Rect[], endEast: boolean, keep: number): Point[] | null {
+  const blocks = obstacles.map((r) => ({
+    left: r.left - keep,
+    right: r.right + keep,
+    top: r.top - keep,
+    bottom: r.bottom + keep,
+  }))
   const xs = unique([from.x, to.x, ...obstacles.flatMap((r) => [r.left - MARGIN, r.right + MARGIN])])
   const ys = unique([from.y, to.y, ...obstacles.flatMap((r) => [r.top - MARGIN, r.bottom + MARGIN])])
   const xi = new Map(xs.map((x, i) => [x, i]))
@@ -148,7 +159,7 @@ function search(from: Point, to: Point, obstacles: Rect[], endEast: boolean): Po
       if (nx < 0 || ny < 0 || nx >= xs.length || ny >= ys.length) return
       const a = { x: xs[cur.x], y: ys[cur.y] }
       const b = { x: xs[nx], y: ys[ny] }
-      if (obstacles.some((r) => crosses(a, b, r))) return
+      if (blocks.some((r) => crosses(a, b, r))) return
       const g = cur.g + Math.abs(b.x - a.x) + Math.abs(b.y - a.y) + (d === cur.d ? 0 : BEND_COST)
       const next = key(nx, ny, d)
       if (g >= (cost.get(next) ?? Infinity)) return
@@ -166,16 +177,16 @@ export function isClear(points: Point[], boxes: NodeBox[]): boolean {
 }
 
 /**
- * The cheapest axis-aligned route from `from` to `to` that avoids every box, found on the grid of box edges. The search
- * window widens until a route clear of every box turns up; the last window holds them all. Null when none exists.
- * The route arrives heading east unless `endEast` is false.
+ * The cheapest axis-aligned route from `from` to `to` that avoids every box, and keeps `keep` away from each, found on
+ * the grid of box edges. The search window widens until a route clear of every box turns up; the last window holds
+ * them all. Null when none exists. The route arrives heading east unless `endEast` is false.
  */
-export function searchRoute(from: Point, to: Point, boxes: NodeBox[], endEast = true): Point[] | null {
+export function searchRoute(from: Point, to: Point, boxes: NodeBox[], endEast = true, keep = 0): Point[] | null {
   const obstacles = boxes.map(rectOf)
   for (let reach = WINDOW; ; reach *= 4) {
     const everything = reach >= extent(obstacles, from, to)
     const near = everything ? obstacles : obstacles.filter((r) => inWindow(r, from, to, reach))
-    const found = search(from, to, near, endEast)
+    const found = search(from, to, near, endEast, keep)
     if (found !== null && clear(found, obstacles)) return found
     if (everything) return null
   }
@@ -214,12 +225,39 @@ export function routeAround(from: Point, to: Point, boxes: NodeBox[], bendAt: Be
     if (clear(points, obstacles)) return points
   }
   if (roomy) {
-    const between = searchRoute({ x: from.x + LEAD, y: from.y }, { x: to.x - ARRIVAL, y: to.y }, boxes, false)
-    const stubbed = between === null ? null : straighten(simplify([from, ...between, to]), boxes)
-    if (stubbed !== null && clear(stubbed, obstacles)) return stubbed
+    const a = { x: from.x + LEAD, y: from.y }
+    const b = { x: to.x - ARRIVAL, y: to.y }
+    // Between the stubs a route keeps clear of boxes by room for a label on it where it can, else by nothing.
+    for (const keep of [KEEP, 0]) {
+      const between = searchRoute(a, b, boxes, false, keep)
+      const stubbed = between === null ? null : straighten(simplify([from, ...between, to]), boxes)
+      if (stubbed !== null && clear(stubbed, obstacles)) return slideTurn(stubbed, bendAt, obstacles)
+    }
   }
   const found = searchRoute(from, to, boxes)
-  return found !== null ? straighten(found, boxes) : simplify([from, { x: mid, y: from.y }, { x: mid, y: to.y }, to])
+  return found !== null
+    ? slideTurn(straighten(found, boxes), bendAt, obstacles)
+    : simplify([from, { x: mid, y: from.y }, { x: mid, y: to.y }, to])
+}
+
+/**
+ * A searched route with its first vertical segment moved to `FAN` from the source when `bendAt` is the source, or its
+ * last to `FAN` before the target when it is the target, where that stays clear. The search finds routes of equal
+ * length that turn anywhere along a run; turning next to the source keeps a fanning route off its siblings' run.
+ */
+function slideTurn(points: Point[], bendAt: BendAt, obstacles: Rect[]): Point[] {
+  const n = points.length
+  if (n < 4 || bendAt === 'middle') return points
+  const k = bendAt === 'source' ? 1 : n - 3
+  const [before, a, b, after] = [points[k - 1], points[k], points[k + 1], points[k + 2]]
+  if (a.x !== b.x || before.y !== a.y || b.y !== after.y) return points
+  const x = bendAt === 'source' ? points[0].x + FAN : points[n - 1].x - FAN
+  // Both horizontal neighbours keep their direction, so the route never doubles back.
+  if (Math.sign(x - before.x) !== Math.sign(a.x - before.x) || Math.sign(after.x - x) !== Math.sign(after.x - b.x)) {
+    return points
+  }
+  const moved = points.map((p, i) => (i === k || i === k + 1 ? { x, y: p.y } : p))
+  return clear(moved, obstacles) ? moved : points
 }
 
 /**
