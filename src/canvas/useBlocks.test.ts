@@ -188,10 +188,10 @@ describe('useBlocks with the canvas’s size', () => {
     expect(shown([...result.current.collapsed])).toBeLessThanOrEqual(VIEW_BUDGET)
   })
 
-  it('opens a workflow that fits the canvas at the readable zoom fully expanded', () => {
+  it('opens a workflow of at most the budget fully expanded, however small the canvas', () => {
     const graph = buildWorkflowGraph(small)
     const { result } = renderHook(() =>
-      useBlocks(graph, small, ROOT, PATH, new Map(), undefined, { width: 3000, height: 1000 }),
+      useBlocks(graph, small, ROOT, PATH, new Map(), undefined, { width: 200, height: 100 }),
     )
     expect(result.current.collapsed.size).toBe(0)
     expect(result.current.hasOverview).toBe(false)

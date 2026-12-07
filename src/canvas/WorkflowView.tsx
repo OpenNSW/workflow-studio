@@ -356,6 +356,7 @@ function ReadOnlyWorkflow({
               onOverview={blocks.atOverview || !blocks.hasOverview ? undefined : overview}
               onViewportSize={setCanvasSize}
               holdOpening={canvasSize === null}
+              overview={blocks.atOverview && blocks.hasOverview}
               onReveal={blocks.reveal}
             />
           </CanvasErrorBoundary>

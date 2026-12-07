@@ -367,10 +367,10 @@ export function overviewCut(blocks: readonly WorkflowBlock[], nodeCount: number,
 export const OVERVIEW_FLOOR = 5
 
 /**
- * The blocks the canvas collapses when a workflow opens in a view `fits` judges: none when the whole workflow fits;
- * else the outermost blocks, with the largest opened again while the view still fits and shows at most `budget` boxes,
- * and opened regardless of fit until it shows `floor` boxes. A view that doesn't fit even with the outermost blocks
- * collapsed keeps them collapsed, unless the workflow has at most `budget` nodes: then it opens fully expanded.
+ * The blocks the canvas collapses when a workflow opens in a view `fits` judges: none when the workflow has at most
+ * `budget` nodes or fits whole; else the outermost blocks, with the largest opened again while the view still fits and
+ * shows at most `budget` boxes, and opened regardless of fit until it shows `floor` boxes. A view that doesn't fit even
+ * with the outermost blocks collapsed keeps them collapsed.
  */
 export function fittingCut(
   blocks: readonly WorkflowBlock[],
@@ -378,11 +378,8 @@ export function fittingCut(
   fits: FitsView,
   { budget = VIEW_BUDGET, floor = OVERVIEW_FLOOR }: { budget?: number; floor?: number } = {},
 ): number[] {
-  if (fits([])) return []
-  const cut = greedyCut(blocks, overviewTops(blocks, nodeCount), nodeCount, { budget, floor, fits })
-  // Folding up a workflow within the budget is worth it only when that makes it fit.
-  if (nodeCount <= budget && !fits(cut)) return []
-  return cut.sort((a, b) => a - b)
+  if (nodeCount <= budget || fits([])) return []
+  return greedyCut(blocks, overviewTops(blocks, nodeCount), nodeCount, { budget, floor, fits }).sort((a, b) => a - b)
 }
 
 /**

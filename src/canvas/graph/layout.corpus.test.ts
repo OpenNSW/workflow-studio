@@ -5,11 +5,19 @@ import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createMemoryStore } from '@/domain/memoryStore'
 import { openWorkspace } from '@/domain/workspace'
-import { labelReach, layoutWorkflow, type NodeBox, type Point } from '@/canvas/graph/layout'
+import {
+  OVERVIEW_ZOOM,
+  fitZoom,
+  labelReach,
+  layoutWorkflow,
+  overviewViewport,
+  type NodeBox,
+  type Point,
+} from '@/canvas/graph/layout'
 import { ARRIVAL, JOG, simplify } from '@/canvas/graph/orthogonal'
 import { buildWorkflowGraph } from '@/canvas/graph/workflowGraph'
 import { VIEW_BUDGET, findBlocks, outermostCollapsed, overviewCut, visibleCount } from '@/domain/workflowBlocks'
-import { viewportCut } from '@/canvas/graph/overview'
+import { collapseOf, viewportCut } from '@/canvas/graph/overview'
 
 const CORPUS_ROOT = process.env.STUDIO_CORPUS ? resolve(process.env.STUDIO_CORPUS) : null
 
@@ -98,7 +106,8 @@ describe.skipIf(CORPUS_ROOT === null)('layoutWorkflow over the full artifacts re
       const definition = artifact.model.value
       const blocks = findBlocks(definition)
       const began = performance.now()
-      const cut = viewportCut(buildWorkflowGraph(definition), blocks, canvas)
+      const graph = buildWorkflowGraph(definition)
+      const cut = viewportCut(graph, blocks, canvas)
       const took = performance.now() - began
       const shown = visibleCount(blocks, new Set(cut), definition.nodes.length)
       if (
@@ -110,9 +119,14 @@ describe.skipIf(CORPUS_ROOT === null)('layoutWorkflow over the full artifacts re
       ) {
         failures.push(`${artifact.path}: ${shown} boxes`)
       }
+      if (definition.nodes.length <= VIEW_BUDGET && cut.length > 0)
+        failures.push(`${artifact.path}: small but collapsed`)
       if (cut.length > 0) {
+        const layout = layoutWorkflow(graph, new Map(), collapseOf(blocks, new Set(cut)))
+        const zoom = overviewViewport(layout, canvas)?.zoom ?? 0
+        const whole = fitZoom(layout, canvas) >= OVERVIEW_ZOOM ? 'whole' : 'not whole'
         report.push(
-          `${artifact.path}: ${definition.nodes.length} nodes, ${shown} boxes on open (${cut.length} collapsed, ${took.toFixed(0)} ms)`,
+          `${artifact.path}: ${definition.nodes.length} nodes, ${shown} boxes on open (${cut.length} collapsed, ${took.toFixed(0)} ms), opens ${whole} at zoom ${zoom.toFixed(2)}`,
         )
       }
     }

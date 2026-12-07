@@ -31,6 +31,7 @@ import {
   ZOOM_STEP,
   fitViewport,
   openingViewport,
+  overviewViewport,
   readableFitViewport,
   type Size,
   type WorkflowLayout,
@@ -127,6 +128,8 @@ export interface WorkflowCanvasProps {
   onViewportSize?: (size: Size) => void
   /** Keeps the opening viewport back, as while the view the canvas opens with is still being picked for its size. */
   holdOpening?: boolean
+  /** True while the view is the overview the canvas picked to fit, which opens whole at `OVERVIEW_ZOOM` or more. */
+  overview?: boolean
   /** Find node picked a node hidden in a collapsed region: expand what holds it so it is drawn. */
   onReveal?: (nodeIndex: number) => void
   /** The problem marker of each node, edge and region box, by element key. */
@@ -214,6 +217,7 @@ function Canvas({
   onOverview,
   onViewportSize,
   holdOpening,
+  overview,
   onReveal,
   markers,
   geometryHint,
@@ -332,15 +336,28 @@ function Canvas({
 
   useEffect(() => {
     if (opened.current || holdOpening) return
-    // An overview picked to fit the canvas opens whole; one that can't fit opens at the readable zoom from START.
-    const view = openingViewport(graph, layout, { width, height })
+    // The overview the canvas picked to fit opens whole; any other view opens whole when that is readable, else at the
+    // readable zoom from START.
+    const view =
+      overview && layout.collapsedView
+        ? overviewViewport(layout, { width, height })
+        : openingViewport(graph, layout, { width, height })
     if (view === null) return
     opened.current = true
     // A view that opens with something selected, as after a reload, shows it.
     const at = current === null ? null : centreOfElement(layout, current)
     if (at === null) void setViewport(view)
     else void setCenter(at.x, at.y, { zoom: Math.max(view.zoom, READABLE_ZOOM) })
-  }, [graph, layout, width, height, setViewport, setCenter, current, holdOpening])
+  }, [graph, layout, width, height, setViewport, setCenter, current, holdOpening, overview])
+
+  // "Collapse to overview" shows the whole overview once it is laid out.
+  const fitOverview = useRef(false)
+  useEffect(() => {
+    if (!fitOverview.current || !overview || !layout.collapsedView) return
+    fitOverview.current = false
+    const view = overviewViewport(layout, { width, height })
+    if (view !== null) void setViewport(view, { duration: 200 })
+  }, [overview, layout, width, height, setViewport])
 
   // A node Find picked is centred once it is drawn, which is after a region that hid it has expanded.
   useEffect(() => {
@@ -679,7 +696,15 @@ function Canvas({
               Focus
             </Button>
             {onOverview && (
-              <Button size="1" variant="surface" color="gray" onClick={onOverview}>
+              <Button
+                size="1"
+                variant="surface"
+                color="gray"
+                onClick={() => {
+                  fitOverview.current = true
+                  onOverview()
+                }}
+              >
                 Collapse to overview
               </Button>
             )}

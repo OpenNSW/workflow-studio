@@ -316,11 +316,12 @@ describe('fittingCut', () => {
     expect(shown(fittingCut(blocks, n, (cut) => cut.length > 0, { budget: 10 }))).toBeLessThanOrEqual(10)
   })
 
-  it('opens a workflow within the budget fully expanded when no cut makes it fit', () => {
+  it('never collapses a workflow of at most the budget, fitting or not', () => {
     const small = large(10, 3)
     const smallBlocks = findBlocks(small)
+    expect(small.nodes.length).toBeLessThanOrEqual(VIEW_BUDGET)
     expect(fittingCut(smallBlocks, small.nodes.length, () => false)).toEqual([])
-    expect(fittingCut(smallBlocks, small.nodes.length, (cut) => cut.length > 0).length).toBeGreaterThan(0)
+    expect(fittingCut(smallBlocks, small.nodes.length, (cut) => cut.length > 0)).toEqual([])
   })
 
   it('opens blocks to reach the floor even when nothing collapsed fits', () => {

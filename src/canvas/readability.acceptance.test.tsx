@@ -16,6 +16,7 @@ import {
   loadFixture,
   node,
   openWorkflow,
+  rememberExpanded,
   renderOpenedApp,
   textOf,
   waitForNodes,
@@ -40,9 +41,10 @@ afterEach(() => {
 
 async function openMacro(): Promise<{ user: User; canvas: HTMLElement }> {
   const { store } = await loadFixture('workspace-tnsw-macros')
+  rememberExpanded('tnsw/npqs/npqs_workflow.json')
   const { user } = await renderOpenedApp(store, 'tnsw')
   const canvas = await openWorkflow(user, MACRO)
-  await expandAll(user, canvas, 'TASK n2_1_lab_testing')
+  await waitForNodes(canvas, 'TASK n2_1_lab_testing')
   return { user, canvas }
 }
 

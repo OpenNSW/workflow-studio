@@ -25,6 +25,12 @@ export const LOW_DETAIL_ZOOM = 0.35
 /** The lowest zoom at which the canvas opens or fits a workflow; below it node titles are hard to read. */
 export const READABLE_ZOOM = 0.75
 
+/**
+ * The lowest zoom at which the overview a workflow opens as (its blocks collapsed to fit the canvas) is shown whole; its
+ * boxes' titles stay legible there.
+ */
+export const OVERVIEW_ZOOM = 0.5
+
 /** The factor one press of a zoom control applies. */
 export const ZOOM_STEP = 1.5
 
@@ -910,6 +916,20 @@ export function fitViewport(layout: WorkflowLayout, size: Size): { x: number; y:
   const { minX, minY, maxX, maxY } = layout.bounds
   const zoom = Math.min(Math.max(fitZoom(layout, size), CANVAS_MIN_ZOOM), FIT_MAX_ZOOM)
   return { x: (size.width - (minX + maxX) * zoom) / 2, y: (size.height - (minY + maxY) * zoom) / 2, zoom }
+}
+
+/**
+ * Where the canvas opens an overview in a container of `size`: the whole layout, centred, at the fit zoom clamped to
+ * `OVERVIEW_ZOOM`…1; a layout too wide for that starts at the left edge, so the flow's start shows. Null for a container
+ * with no area.
+ */
+export function overviewViewport(layout: WorkflowLayout, size: Size): { x: number; y: number; zoom: number } | null {
+  if (size.width <= 0 || size.height <= 0) return null
+  const { minX, minY, maxX, maxY } = layout.bounds
+  const zoom = Math.min(Math.max(fitZoom(layout, size), OVERVIEW_ZOOM), FIT_MAX_ZOOM)
+  const centred = (size.width - (minX + maxX) * zoom) / 2
+  const x = (maxX - minX) * zoom > size.width ? OPENING_MARGIN - minX * zoom : centred
+  return { x, y: (size.height - (minY + maxY) * zoom) / 2, zoom }
 }
 
 /**

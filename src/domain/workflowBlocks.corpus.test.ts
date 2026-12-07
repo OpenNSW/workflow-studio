@@ -55,7 +55,7 @@ describe.skipIf(CORPUS_ROOT === null)('blocks over the full artifacts repository
       if (nodeCount > VIEW_BUDGET) {
         const covered = new Set(blocks.filter((b) => b.parent === null).flatMap((b) => b.members)).size
         report.push(
-          `${artifact.path}: ${nodeCount} nodes, ${blocks.length} blocks, ${Math.round((100 * covered) / nodeCount)}% in blocks, ${shown} boxes on open (${cut.length} collapsed)`,
+          `${artifact.path}: ${nodeCount} nodes, ${blocks.length} blocks, ${Math.round((100 * covered) / nodeCount)}% in blocks, ${shown} boxes on open before the canvas size is known (${cut.length} collapsed)`,
         )
       }
     }
