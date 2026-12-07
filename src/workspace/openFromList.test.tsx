@@ -71,14 +71,14 @@ describe('opening templates from the workspace list', () => {
   )
 
   it(
-    'leaves forms and Markdown templates as plain rows under Other files',
+    'leaves Markdown templates as plain rows under Other files',
     async () => {
       const { store } = await loadFixture('workspace-npqs')
       const { user } = await renderOpenedApp(store, 'npqs')
       await user.click(screen.getByRole('tab', { name: /^Other files/ }))
       const panel = screen.getByRole('tabpanel', { name: /^Other files/ })
       expect(within(panel).queryAllByRole('button')).toEqual([])
-      expect(within(panel).getByRole('heading', { level: 4, name: /^Forms/ })).toBeInTheDocument()
+      expect(within(panel).queryByRole('heading', { level: 4, name: /^Forms/ })).toBeNull()
       expect(within(panel).getByRole('heading', { level: 4, name: /^Markdown templates/ })).toBeInTheDocument()
     },
     UI,

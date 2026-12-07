@@ -88,3 +88,27 @@ describe('what a reference id opens', () => {
     expect(missing).not.toHaveProperty('idOpen')
   })
 })
+
+describe('what a form id opens', () => {
+  it('a render config section’s form id opens the form screen', async () => {
+    const { workspace } = await loadFixture('workspace-npqs')
+    const render = findArtifact(workspace, {
+      bundle: 'npqs',
+      kind: 'generic_template',
+      id: 'npqs-visual-sample-draw--review:render',
+      version: '',
+    })!
+    const reference = buildReferenceIndex(workspace)
+      .outgoing(render.ref)
+      .find((r) => r.targetId === 'npqs-visual-sample-draw--officer-draw-form')
+    expect(reference).toBeDefined()
+    expect(linkState(workspace, reference!)).toMatchObject({
+      state: 'resolved',
+      open: null,
+      idOpen: {
+        screen: 'template',
+        ref: { kind: 'generic_template', id: 'npqs-visual-sample-draw--officer-draw-form' },
+      },
+    })
+  })
+})

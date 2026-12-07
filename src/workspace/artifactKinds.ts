@@ -4,7 +4,7 @@ import { processFolder } from '@/workspace/workflowGroups'
 
 /**
  * What the workspace list sorts an artifact under. A generic template is sorted by its shape, because a render config
- * opens in the studio and a form or Markdown template doesn't. A kind the studio doesn't know keeps its own name.
+ * or a form opens in the studio and a Markdown template doesn't. A kind the studio doesn't know keeps its own name.
  */
 export type Category =
   | 'workflow'
@@ -21,9 +21,16 @@ export type Category =
   | `custom:${string}`
 
 /** A tab of a bundle: one per kind the studio opens, and one for every other file. */
-export type KindTab = 'workflow' | 'task_template' | 'subtask_template' | 'render_config' | 'other'
+export type KindTab = 'workflow' | 'task_template' | 'subtask_template' | 'render_config' | 'form' | 'other'
 
-const TAB_ORDER: readonly KindTab[] = ['workflow', 'task_template', 'subtask_template', 'render_config', 'other']
+const TAB_ORDER: readonly KindTab[] = [
+  'workflow',
+  'task_template',
+  'subtask_template',
+  'render_config',
+  'form',
+  'other',
+]
 
 const CATEGORY_ORDER: readonly Category[] = [
   'workflow',
@@ -85,6 +92,7 @@ export function tabOf(category: Category): KindTab {
     case 'task_template':
     case 'subtask_template':
     case 'render_config':
+    case 'form':
       return category
     default:
       return 'other'
@@ -95,7 +103,7 @@ export function tabLabel(tab: KindTab): string {
   return tab === 'other' ? 'Other files' : categoryLabel(tab)
 }
 
-/** Whether the studio has a screen for the artifact: a workflow, a task, a step template or a render config. */
+/** Whether the studio has a screen for the artifact: a workflow, a task, a step template, a render config or a form. */
 export function isOpenable(artifact: Artifact): boolean {
   return tabOf(categoryOf(artifact)) !== 'other'
 }
@@ -103,7 +111,6 @@ export function isOpenable(artifact: Artifact): boolean {
 /** Why a row of this category doesn't open, in one sentence. */
 export function notOpenableReason(category: Category): string {
   switch (category) {
-    case 'form':
     case 'markdown':
       return 'Shown in the preview of the render configs that use it.'
     case 'invalid':

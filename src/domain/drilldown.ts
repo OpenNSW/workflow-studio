@@ -10,7 +10,7 @@ export type OpenTarget =
   /** `kinds` is what was looked for, for the not-found text. */
   | { screen: 'task'; bundle: string; templateId: string; kinds: ArtifactKind[] }
   | { screen: 'workflow'; ref: ArtifactRef }
-  /** The screen of the task template, step template or render config `ref` names; `edit` opens it in edit mode. */
+  /** The screen of the task template, step template, render config or form `ref` names; `edit` opens it in edit mode. */
   | { screen: 'template'; ref: ArtifactRef; edit?: boolean }
 
 export const KIND_LABELS: Record<ArtifactKind, string> = {
@@ -150,7 +150,7 @@ export type LinkState =
       artifact: Artifact
       open: OpenTarget | null
       openLabel: string | null
-      /** What the id itself opens: a workflow on its canvas; a task template, step template or render config in its editor. */
+      /** What the id itself opens: a workflow on its canvas; a task template, step template, render config or form on its screen. */
       idOpen: OpenTarget | null
     }
   | { state: 'broken'; artifact: Artifact }
@@ -158,10 +158,9 @@ export type LinkState =
 
 function resolvedState(reference: Reference, artifact: Artifact): LinkState {
   const { ref } = artifact
+  const shape = artifact.model?.kind === 'generic_template' ? artifact.model.shape : null
   const editable =
-    ref.kind === 'task_template' ||
-    ref.kind === 'subtask_template' ||
-    (artifact.model?.kind === 'generic_template' && artifact.model.shape === 'render_config')
+    ref.kind === 'task_template' || ref.kind === 'subtask_template' || shape === 'render_config' || shape === 'form'
   const idOpen: OpenTarget | null =
     ref.kind === 'workflow' ? { screen: 'workflow', ref } : editable ? { screen: 'template', ref } : null
   if (ref.kind === 'workflow') {

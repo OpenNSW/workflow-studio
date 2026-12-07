@@ -23,7 +23,7 @@ export type StudioView =
       tab?: PanelTabId
       from?: ViewOrigin
     }
-  /** The editor of a task template, step template or render config. */
+  /** The editor of a task template, step template, render config or form. */
   | { screen: 'template'; ref: ArtifactRef }
 
 /** A view with a canvas: a workflow or a task. */

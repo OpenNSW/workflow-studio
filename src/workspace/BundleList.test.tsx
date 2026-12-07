@@ -89,7 +89,14 @@ describe('BundleList kind tabs', () => {
   it('offers a tab per kind with friendly names and counts, Workflows first and selected', async () => {
     render(<BundleList workspace={await twoBundles()} selectedBundle="alpha" />)
     const tabs = screen.getAllByRole('tab').map((t) => t.textContent)
-    expect(tabs).toEqual(['Workflows 1', 'Task templates 1', 'Step templates 1', 'Render configs 1', 'Other files 3'])
+    expect(tabs).toEqual([
+      'Workflows 1',
+      'Task templates 1',
+      'Step templates 1',
+      'Render configs 1',
+      'Forms 1',
+      'Other files 2',
+    ])
     expect(tab(/^Workflows/)).toHaveAttribute('aria-selected', 'true')
     expect(screen.queryByText('task_template')).toBeNull()
     expect(screen.queryByText('subtask_template')).toBeNull()
@@ -109,7 +116,7 @@ describe('BundleList kind tabs', () => {
     expect(tab(/^Workflows/)).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('lists forms, other templates and unknown kinds under Other files by category, with no button', async () => {
+  it('lists other templates and unknown kinds under Other files by category, with no button', async () => {
     const user = userEvent.setup()
     render(<BundleList workspace={await twoBundles()} selectedBundle="alpha" onSelect={vi.fn()} />)
     await user.click(tab(/^Other files/))
@@ -118,11 +125,8 @@ describe('BundleList kind tabs', () => {
       within(panel)
         .getAllByRole('heading', { level: 4 })
         .map((h) => h.textContent),
-    ).toEqual(['Forms 1', 'Other templates 1', 'zzz_custom 1'])
+    ).toEqual(['Other templates 1', 'zzz_custom 1'])
     expect(within(panel).queryAllByRole('button')).toEqual([])
-    const form = screen.getByText('form-1').closest('li')!
-    expect(within(form).getByText('Shown in the preview of the render configs that use it.')).toBeInTheDocument()
-    expect(form.firstElementChild).toHaveAttribute('title', 'Shown in the preview of the render configs that use it.')
   })
 
   it('says so when a bundle has no artifacts, and when there are no bundles', async () => {
@@ -227,7 +231,10 @@ describe('BundleList onSelect', () => {
     await user.click(tab(/^Render configs/))
     await user.click(kindButton('generic_template', 'render-1')!)
     expect(onSelect).toHaveBeenLastCalledWith(workspace.bundles[0].artifacts.find((a) => a.ref.id === 'render-1'))
-    expect(kindButton('generic_template', 'form-1')).toBeNull()
+    await user.click(tab(/^Forms/))
+    await user.click(kindButton('generic_template', 'form-1')!)
+    expect(onSelect).toHaveBeenLastCalledWith(workspace.bundles[0].artifacts.find((a) => a.ref.id === 'form-1'))
+    await user.click(tab(/^Other files/))
     expect(kindButton('generic_template', 'broken')).toBeNull()
     expect(kindButton('zzz_custom', 'odd')).toBeNull()
   })
