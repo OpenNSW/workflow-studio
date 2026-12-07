@@ -8,7 +8,8 @@ import { openWorkspace } from '@/domain/workspace'
 import { labelReach, layoutWorkflow, type NodeBox, type Point } from '@/canvas/graph/layout'
 import { ARRIVAL, JOG, simplify } from '@/canvas/graph/orthogonal'
 import { buildWorkflowGraph } from '@/canvas/graph/workflowGraph'
-import { findBlocks, outermostCollapsed, overviewCut } from '@/domain/workflowBlocks'
+import { VIEW_BUDGET, findBlocks, outermostCollapsed, overviewCut, visibleCount } from '@/domain/workflowBlocks'
+import { viewportCut } from '@/canvas/graph/overview'
 
 const CORPUS_ROOT = process.env.STUDIO_CORPUS ? resolve(process.env.STUDIO_CORPUS) : null
 
@@ -84,6 +85,38 @@ describe.skipIf(CORPUS_ROOT === null)('layoutWorkflow over the full artifacts re
         }
       }
     }
+    expect(failures).toEqual([])
+  }, 300_000)
+
+  it('opens every workflow in a 1440×900 window’s canvas (1040×800) within the budget, and reports the large ones', async () => {
+    const ws = await corpus()
+    const canvas = { width: 1040, height: 800 }
+    const report: string[] = []
+    const failures: string[] = []
+    for (const artifact of ws.bundles.flatMap((b) => b.artifacts)) {
+      if (artifact.model?.kind !== 'workflow') continue
+      const definition = artifact.model.value
+      const blocks = findBlocks(definition)
+      const began = performance.now()
+      const cut = viewportCut(buildWorkflowGraph(definition), blocks, canvas)
+      const took = performance.now() - began
+      const shown = visibleCount(blocks, new Set(cut), definition.nodes.length)
+      if (
+        shown >
+        Math.max(
+          VIEW_BUDGET,
+          visibleCount(blocks, new Set(overviewCut(blocks, definition.nodes.length)), definition.nodes.length),
+        )
+      ) {
+        failures.push(`${artifact.path}: ${shown} boxes`)
+      }
+      if (cut.length > 0) {
+        report.push(
+          `${artifact.path}: ${definition.nodes.length} nodes, ${shown} boxes on open (${cut.length} collapsed, ${took.toFixed(0)} ms)`,
+        )
+      }
+    }
+    console.info(report.join('\n'))
     expect(failures).toEqual([])
   }, 300_000)
 

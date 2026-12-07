@@ -11,7 +11,9 @@ import {
 } from '@/domain/workflowBlocks'
 import type { RegionLabel } from '@/canvas/canvasModel'
 import { blockLabel, type BlockLabel } from '@/canvas/graph/blockLabels'
-import type { Collapse } from '@/canvas/graph/layout'
+import type { Collapse, Size } from '@/canvas/graph/layout'
+import { collapseOf, viewportCut } from '@/canvas/graph/overview'
+import type { WorkflowGraph } from '@/canvas/graph/workflowGraph'
 import type { NodeRegion } from '@/canvas/NodeDetails'
 
 export interface BlocksView {
@@ -33,12 +35,15 @@ export interface BlocksView {
   /** Collapses every paired region. */
   collapseRegions: () => void
   expandAll: () => void
-  /** Goes back to the view the canvas picks for the workflow, forgetting the viewer's choice. */
-  overview: () => void
+  /**
+   * Goes back to the view the canvas picks for the workflow in the canvas's present size, forgetting the viewer's
+   * choice. Returns the nodes the overview hides.
+   */
+  overview: () => readonly number[]
   /** True while the viewer hasn't chosen a view, so the canvas's overview shows. */
   atOverview: boolean
-  /** The nodes the overview hides. */
-  overviewMembers: readonly number[]
+  /** True when the overview picked at open collapses something. */
+  hasOverview: boolean
   /** The nodes of every paired region. */
   regionMembers: readonly number[]
   /** Opens every collapsed block that holds the node, a level at a time, so the node is drawn. */
@@ -47,36 +52,38 @@ export interface BlocksView {
 
 /**
  * The blocks of a workflow and which of them this viewer has collapsed. Until the viewer chooses, the collapsed blocks
- * are the overview the canvas picked when the workflow opened (see `overviewCut`); a choice is kept in browser storage
- * by workspace root and workflow path, by block key, and never written to a file. A stored key that is no longer a block
- * is ignored.
+ * are the overview the canvas picked when the workflow opened: the fewest that let it fit `viewport`, the canvas's size,
+ * at the readable zoom (see `viewportCut`), or, until that size is known, `overviewCut`'s. A choice is kept in browser
+ * storage by workspace root and workflow path, by block key, and never written to a file. A stored key that is no longer
+ * a block is ignored.
  */
 export function useBlocks(
+  graph: WorkflowGraph,
   definition: WorkflowDefinition,
   root: string,
   workflowPath: string,
   titles: ReadonlyMap<number, string>,
   names: ReadonlyMap<string, string> | undefined,
+  viewport: Size | null = null,
 ): BlocksView {
   const [stored, store] = useBlockView(root, workflowPath)
   const blocks = useMemo(() => findBlocks(definition), [definition])
-  const pickOverview = (): ReadonlySet<string> =>
-    new Set(overviewCut(blocks, definition.nodes.length).map((i) => blocks[i].key))
-  // The overview is picked once per workflow opened, so an edit doesn't fold the view up under the author.
+  const pickOverview = (): ReadonlySet<string> => {
+    const cut = viewport === null ? overviewCut(blocks, definition.nodes.length) : viewportCut(graph, blocks, viewport)
+    return new Set(cut.map((i) => blocks[i].key))
+  }
+  // The overview is picked once per workflow opened, and again once the canvas's size is known, so neither an edit nor
+  // a resize folds the view up under the author.
   const viewKey = `${root}\u0000${workflowPath}`
-  const [opened, setOpened] = useState(() => ({ key: viewKey, keys: pickOverview() }))
-  if (opened.key !== viewKey) setOpened({ key: viewKey, keys: pickOverview() })
+  const [opened, setOpened] = useState(() => ({ key: viewKey, sized: viewport !== null, keys: pickOverview() }))
+  if (opened.key !== viewKey || (!opened.sized && viewport !== null)) {
+    setOpened({ key: viewKey, sized: viewport !== null, keys: pickOverview() })
+  }
   const keys = stored ?? (opened.key === viewKey ? opened.keys : pickOverview())
 
   const collapsed = useMemo(() => new Set(blocks.filter((b) => keys.has(b.key)).map((b) => b.id)), [blocks, keys])
   const outer = useMemo(() => outermostCollapsed(blocks, collapsed), [blocks, collapsed])
-  const collapse = useMemo<Collapse>(
-    () => ({
-      regions: outer.map((b) => ({ split: b.entry, members: b.members, parent: null })),
-      collapsed: new Set(outer.map((b) => b.entry)),
-    }),
-    [outer],
-  )
+  const collapse = useMemo<Collapse>(() => collapseOf(blocks, collapsed), [blocks, collapsed])
   const labelOf = (block: WorkflowBlock): BlockLabel => blockLabel(block, definition, titles, names)
   const labels = useMemo(() => {
     const map = new Map<number, RegionLabel>()
@@ -87,10 +94,6 @@ export function useBlocks(
   }, [blocks, outer, definition, titles, names])
 
   const write = (ids: Iterable<number>) => store(new Set([...ids].map((i) => blocks[i].key)))
-  const overviewMembers = useMemo(
-    () => overviewCut(blocks, definition.nodes.length).flatMap((i) => blocks[i].members),
-    [blocks, definition.nodes.length],
-  )
   return {
     blocks,
     collapse,
@@ -110,11 +113,13 @@ export function useBlocks(
     collapseRegions: () => write(blocks.filter((b) => b.region !== null).map((b) => b.id)),
     expandAll: () => write([]),
     overview: () => {
-      setOpened({ key: viewKey, keys: pickOverview() })
+      const picked = pickOverview()
+      setOpened({ key: viewKey, sized: viewport !== null, keys: picked })
       store(null)
+      return blocks.filter((b) => picked.has(b.key)).flatMap((b) => b.members)
     },
     atOverview: stored === null,
-    overviewMembers,
+    hasOverview: opened.keys.size > 0,
     regionMembers: blocks.filter((b) => b.region !== null).flatMap((b) => b.members),
     reveal: (nodeIndex) => write(revealNode(blocks, collapsed, nodeIndex)),
   }

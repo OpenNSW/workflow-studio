@@ -3,6 +3,7 @@ import { act, renderHook } from '@testing-library/react'
 import { readView, writeView } from '@/app/collapsedRegions'
 import type { WorkflowDefinition } from '@/domain/artifacts/types'
 import { VIEW_BUDGET, visibleCount } from '@/domain/workflowBlocks'
+import { buildWorkflowGraph } from '@/canvas/graph/workflowGraph'
 import { blockPanel, useBlocks } from '@/canvas/useBlocks'
 
 const ROOT = '/ws'
@@ -61,14 +62,14 @@ function large(): WorkflowDefinition {
 }
 
 const setup = (definition: WorkflowDefinition, names?: ReadonlyMap<string, string>, path = PATH) =>
-  renderHook(() => useBlocks(definition, ROOT, path, new Map(), names)).result
+  renderHook(() => useBlocks(buildWorkflowGraph(definition), definition, ROOT, path, new Map(), names)).result
 
 describe('useBlocks', () => {
   it('opens a small workflow fully expanded and stores nothing', () => {
     const result = setup(small)
     expect(result.current.collapsed.size).toBe(0)
     expect(result.current.atOverview).toBe(true)
-    expect(result.current.overviewMembers).toEqual([])
+    expect(result.current.hasOverview).toBe(false)
     expect(readView(ROOT, PATH)).toBeNull()
   })
 
@@ -119,8 +120,12 @@ describe('useBlocks', () => {
     const before = [...result.current.collapsed]
     act(() => result.current.expandAll())
     expect(result.current.collapsed.size).toBe(0)
-    act(() => result.current.overview())
+    let hidden: readonly number[] = []
+    act(() => {
+      hidden = result.current.overview()
+    })
     expect([...result.current.collapsed]).toEqual(before)
+    expect(hidden.length).toBeGreaterThan(0)
     expect(result.current.atOverview).toBe(true)
     expect(readView(ROOT, PATH)).toBeNull()
   })
@@ -152,11 +157,43 @@ describe('useBlocks', () => {
 
   it('keeps the overview picked at open while the workflow changes', () => {
     const d = large()
-    const { result, rerender } = renderHook(({ def }) => useBlocks(def, ROOT, PATH, new Map(), undefined), {
-      initialProps: { def: d },
-    })
+    const { result, rerender } = renderHook(
+      ({ def }) => useBlocks(buildWorkflowGraph(def), def, ROOT, PATH, new Map(), undefined),
+      { initialProps: { def: d } },
+    )
     const keys = result.current.blocks.filter((b) => result.current.collapsed.has(b.id)).map((b) => b.key)
     rerender({ def: { ...d, edges: [...d.edges] } })
     expect(result.current.blocks.filter((b) => result.current.collapsed.has(b.id)).map((b) => b.key)).toEqual(keys)
+  })
+})
+
+describe('useBlocks with the canvas’s size', () => {
+  it('picks the overview again once the size is known, and not on a later resize', () => {
+    const d = large()
+    const graph = buildWorkflowGraph(d)
+    const { result, rerender } = renderHook(({ size }) => useBlocks(graph, d, ROOT, PATH, new Map(), undefined, size), {
+      initialProps: { size: null as { width: number; height: number } | null },
+    })
+    const unsized = result.current.collapsed.size
+    expect(unsized).toBeGreaterThan(0)
+    rerender({ size: { width: 400, height: 300 } })
+    const smallCut = [...result.current.collapsed]
+    const shown = (cut: number[]) => visibleCount(result.current.blocks, new Set(cut), d.nodes.length)
+    rerender({ size: { width: 4000, height: 3000 } })
+    expect([...result.current.collapsed]).toEqual(smallCut)
+    act(() => {
+      result.current.overview()
+    })
+    expect(shown([...result.current.collapsed])).toBeGreaterThan(shown(smallCut))
+    expect(shown([...result.current.collapsed])).toBeLessThanOrEqual(VIEW_BUDGET)
+  })
+
+  it('opens a workflow that fits the canvas at the readable zoom fully expanded', () => {
+    const graph = buildWorkflowGraph(small)
+    const { result } = renderHook(() =>
+      useBlocks(graph, small, ROOT, PATH, new Map(), undefined, { width: 3000, height: 1000 }),
+    )
+    expect(result.current.collapsed.size).toBe(0)
+    expect(result.current.hasOverview).toBe(false)
   })
 })

@@ -4,8 +4,10 @@ import {
   AUTO_COLLAPSE_MIN,
   VIEW_BUDGET,
   WHOLE_SHARE,
+  OVERVIEW_FLOOR,
   expandOneLevel,
   findBlocks,
+  fittingCut,
   outermostCollapsed,
   overviewCut,
   revealNode,
@@ -288,5 +290,43 @@ describe('outermostCollapsed, visibleCount, expandOneLevel and revealNode', () =
     const revealed = revealNode(blocks, new Set([holder.id, split.id]), member, 4)
     expect(outermostCollapsed(blocks, revealed).some((b) => b.members.includes(member))).toBe(false)
     expect([...revealNode(blocks, new Set(), member)]).toEqual([])
+  })
+})
+
+describe('fittingCut', () => {
+  const d = large(30, 6)
+  const blocks = findBlocks(d)
+  const n = d.nodes.length
+  const shown = (cut: readonly number[]) => visibleCount(blocks, new Set(cut), n)
+
+  it('collapses nothing when the whole workflow fits', () => {
+    expect(fittingCut(blocks, n, () => true)).toEqual([])
+  })
+
+  it('opens blocks while the view fits, stopping before one that wouldn’t', () => {
+    const roomFor = (boxes: number) => (cut: readonly number[]) => cut.length > 0 && shown(cut) <= boxes
+    const tight = fittingCut(blocks, n, roomFor(8))
+    const roomy = fittingCut(blocks, n, roomFor(14))
+    expect(shown(tight)).toBeLessThanOrEqual(8)
+    expect(shown(roomy)).toBeLessThanOrEqual(14)
+    expect(shown(roomy)).toBeGreaterThan(shown(tight))
+  })
+
+  it('keeps to the budget even when more would fit', () => {
+    expect(shown(fittingCut(blocks, n, (cut) => cut.length > 0, { budget: 10 }))).toBeLessThanOrEqual(10)
+  })
+
+  it('opens a workflow within the budget fully expanded when no cut makes it fit', () => {
+    const small = large(10, 3)
+    const smallBlocks = findBlocks(small)
+    expect(fittingCut(smallBlocks, small.nodes.length, () => false)).toEqual([])
+    expect(fittingCut(smallBlocks, small.nodes.length, (cut) => cut.length > 0).length).toBeGreaterThan(0)
+  })
+
+  it('opens blocks to reach the floor even when nothing collapsed fits', () => {
+    expect(OVERVIEW_FLOOR).toBe(5)
+    const cut = fittingCut(blocks, n, () => false)
+    expect(shown(cut)).toBeGreaterThanOrEqual(Math.min(OVERVIEW_FLOOR, n))
+    expect(shown(fittingCut(blocks, n, () => false, { floor: 0 }))).toBeLessThanOrEqual(shown(cut))
   })
 })

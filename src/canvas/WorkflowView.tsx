@@ -12,7 +12,7 @@ import { ProblemsPanel } from '@/problems/ProblemsPanel'
 import { useProblems } from '@/problems/useProblems'
 import type { WorkspaceStore } from '@/domain/storage'
 import type { Workspace } from '@/domain/workspace'
-import { layoutOrFallback } from '@/canvas/graph/layout'
+import { layoutOrFallback, type Size } from '@/canvas/graph/layout'
 import { reconcileShown, type CanvasSelection, type Chosen } from '@/canvas/graph/selection'
 import { buildWorkflowGraph, type WorkflowGraph } from '@/canvas/graph/workflowGraph'
 import { activateNode } from '@/canvas/activateNode'
@@ -264,7 +264,8 @@ function ReadOnlyWorkflow({
     () => new Map(graph.nodes.map((n) => [n.index, nodeTitle(workspace, index, artifact, n.index)])),
     [graph, workspace, index, artifact],
   )
-  const blocks = useBlocks(definition, workspaceRoot, path, titles, names)
+  const [canvasSize, setCanvasSize] = useState<Size | null>(null)
+  const blocks = useBlocks(graph, definition, workspaceRoot, path, titles, names, canvasSize)
   const placed = useMemo(() => layoutOrFallback(graph, stored, blocks.collapse), [graph, stored, blocks.collapse])
   const pins = useMemo(() => new Map<string, 'macro' | 'task'>(pin ? [[path, pin]] : []), [pin, path])
   const scope = useMemo(
@@ -316,10 +317,7 @@ function ReadOnlyWorkflow({
     clearSelectionIn(blocks.regionMembers)
     blocks.collapseRegions()
   }
-  const overview = () => {
-    clearSelectionIn(blocks.overviewMembers)
-    blocks.overview()
-  }
+  const overview = () => clearSelectionIn(blocks.overview())
   const failure = placed.failure
   const allNotices =
     failure === null ? (
@@ -355,7 +353,9 @@ function ReadOnlyWorkflow({
               onCollapseAll={collapseAll}
               canCollapseRegions={blocks.blocks.some((b) => b.region !== null && !blocks.collapsed.has(b.id))}
               onExpandAll={blocks.expandAll}
-              onOverview={blocks.atOverview || blocks.overviewMembers.length === 0 ? undefined : overview}
+              onOverview={blocks.atOverview || !blocks.hasOverview ? undefined : overview}
+              onViewportSize={setCanvasSize}
+              holdOpening={canvasSize === null}
               onReveal={blocks.reveal}
             />
           </CanvasErrorBoundary>

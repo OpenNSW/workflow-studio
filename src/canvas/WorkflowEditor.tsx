@@ -15,7 +15,7 @@ import type { ArtifactEdit } from '@/domain/validation/overlay'
 import type { Problem } from '@/domain/validation/problem'
 import { taskScope } from '@/domain/validation/validate'
 import { commandKeyAction, isTextEntry, type EditKeyAction } from '@/canvas/graph/editKeys'
-import { layoutOrFallback, type WorkflowLayout } from '@/canvas/graph/layout'
+import { layoutOrFallback, type Size, type WorkflowLayout } from '@/canvas/graph/layout'
 import { freeSpot, snapAway } from '@/canvas/graph/placement'
 import {
   focusOrder,
@@ -165,7 +165,8 @@ export function WorkflowEditor({
     () => new Map(graph.nodes.map((n) => [n.index, nodeTitle(preview, index, shown, n.index)])),
     [graph, preview, index, shown],
   )
-  const blocks = useBlocks(state.definition, workspaceRoot, path, titles, state.regionNames)
+  const [canvasSize, setCanvasSize] = useState<Size | null>(null)
+  const blocks = useBlocks(graph, state.definition, workspaceRoot, path, titles, state.regionNames, canvasSize)
   const placed = useMemo(
     () => layoutOrFallback(graph, editor.positionsForView, blocks.collapse),
     [graph, editor.positionsForView, blocks.collapse],
@@ -317,8 +318,7 @@ export function WorkflowEditor({
   }
   function overview(): void {
     endMoveRun()
-    clearSelectionIn(blocks.overviewMembers)
-    blocks.overview()
+    clearSelectionIn(blocks.overview())
   }
 
   function onEditKey(action: EditKeyAction, target: Chosen): void {
@@ -545,7 +545,9 @@ export function WorkflowEditor({
               onCollapseAll={collapseAll}
               canCollapseRegions={blocks.blocks.some((b) => b.region !== null && !blocks.collapsed.has(b.id))}
               onExpandAll={blocks.expandAll}
-              onOverview={blocks.atOverview || blocks.overviewMembers.length === 0 ? undefined : overview}
+              onOverview={blocks.atOverview || !blocks.hasOverview ? undefined : overview}
+              onViewportSize={setCanvasSize}
+              holdOpening={canvasSize === null}
               onReveal={blocks.reveal}
               geometryHint={GEOMETRY_HINT}
             />

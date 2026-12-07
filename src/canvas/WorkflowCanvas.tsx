@@ -32,6 +32,7 @@ import {
   fitViewport,
   openingViewport,
   readableFitViewport,
+  type Size,
   type WorkflowLayout,
 } from '@/canvas/graph/layout'
 import { neighbourhood, pathThrough } from '@/canvas/graph/paths'
@@ -122,6 +123,10 @@ export interface WorkflowCanvasProps {
   onExpandAll?: () => void
   /** Goes back to the overview the canvas picked; given only when the view isn't it. */
   onOverview?: () => void
+  /** The canvas's size, each time it is known or changes. */
+  onViewportSize?: (size: Size) => void
+  /** Keeps the opening viewport back, as while the view the canvas opens with is still being picked for its size. */
+  holdOpening?: boolean
   /** Find node picked a node hidden in a collapsed region: expand what holds it so it is drawn. */
   onReveal?: (nodeIndex: number) => void
   /** The problem marker of each node, edge and region box, by element key. */
@@ -207,6 +212,8 @@ function Canvas({
   canCollapseRegions,
   onExpandAll,
   onOverview,
+  onViewportSize,
+  holdOpening,
   onReveal,
   markers,
   geometryHint,
@@ -320,7 +327,12 @@ function Canvas({
   })
 
   useEffect(() => {
-    if (opened.current) return
+    if (width > 0 && height > 0) onViewportSize?.({ width, height })
+  }, [width, height, onViewportSize])
+
+  useEffect(() => {
+    if (opened.current || holdOpening) return
+    // An overview picked to fit the canvas opens whole; one that can't fit opens at the readable zoom from START.
     const view = openingViewport(graph, layout, { width, height })
     if (view === null) return
     opened.current = true
@@ -328,7 +340,7 @@ function Canvas({
     const at = current === null ? null : centreOfElement(layout, current)
     if (at === null) void setViewport(view)
     else void setCenter(at.x, at.y, { zoom: Math.max(view.zoom, READABLE_ZOOM) })
-  }, [graph, layout, width, height, setViewport, setCenter, current])
+  }, [graph, layout, width, height, setViewport, setCenter, current, holdOpening])
 
   // A node Find picked is centred once it is drawn, which is after a region that hid it has expanded.
   useEffect(() => {
