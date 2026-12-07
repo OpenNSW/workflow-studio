@@ -1,5 +1,4 @@
 import { isJsonObject } from '@/domain/artifacts/parse'
-import { escapePointer } from '@/domain/json/pointer'
 import type { JsonValue } from '@/domain/json/parse'
 
 type JsonObject = { [k: string]: JsonValue }
@@ -14,19 +13,12 @@ export function readFormTemplate(
   return { schema: value.schema, uiSchema: isJsonObject(ui) ? ui : null }
 }
 
-/** Every `x-*` keyword in the schema, with the property pointer it sits on; no keyword is named. */
-export function customKeywords(schema: JsonValue): { pointer: string; keyword: string }[] {
-  const out: { pointer: string; keyword: string }[] = []
-  const walk = (value: JsonValue, pointer: string): void => {
-    if (Array.isArray(value)) {
-      value.forEach((item, i) => walk(item, `${pointer}/${i}`))
-    } else if (isJsonObject(value)) {
-      for (const [key, member] of Object.entries(value)) {
-        if (key.startsWith('x-')) out.push({ pointer, keyword: key })
-        walk(member, `${pointer}/${escapePointer(key)}`)
-      }
-    }
-  }
-  walk(schema, '')
-  return out
+/** Whether a UI schema asks for a stepper: a root `Categorization` with `options.variant` `"stepper"`. */
+export function isStepperForm(uiSchema: JsonValue | null | undefined): boolean {
+  return (
+    isJsonObject(uiSchema) &&
+    uiSchema.type === 'Categorization' &&
+    isJsonObject(uiSchema.options) &&
+    uiSchema.options.variant === 'stepper'
+  )
 }
