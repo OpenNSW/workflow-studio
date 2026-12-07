@@ -105,8 +105,8 @@ describe('AT-1: the workspace screen lists entry-macro bundles first', () => {
       expect(order()).toEqual(['tnsw', 'cda', 'npqs'])
       // Each is a bundle section with its name as the heading.
       for (const el of document.querySelectorAll('[data-bundle]')) {
-        expect(el.tagName).toBe('DETAILS')
-        expect(el.querySelector('summary')?.textContent).toContain(el.getAttribute('data-bundle'))
+        expect(el.tagName).toBe('BUTTON')
+        expect(el.textContent).toContain(el.getAttribute('data-bundle'))
       }
       expect(screen.getByRole('heading', { level: 2, name: /^tnsw/ })).toBeInTheDocument()
     },

@@ -533,9 +533,9 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
                               s,
                               artifact.ref.kind === 'task_template'
                                 ? viewFor(taskTarget(artifact.ref.bundle, artifact.ref.id), null)
-                                : artifact.ref.kind === 'subtask_template'
-                                  ? { screen: 'template', ref: artifact.ref }
-                                  : { screen: 'workflow', ref: artifact.ref },
+                                : artifact.ref.kind === 'workflow'
+                                  ? { screen: 'workflow', ref: artifact.ref }
+                                  : { screen: 'template', ref: artifact.ref },
                             ),
                           false,
                         )

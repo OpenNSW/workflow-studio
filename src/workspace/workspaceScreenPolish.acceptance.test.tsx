@@ -34,13 +34,18 @@ function workspaceFiles({ breakIt = false, cda = false } = {}): Record<string, s
   return files
 }
 
-const bundleSection = (name: string): HTMLDetailsElement => {
-  const el = document.querySelector<HTMLDetailsElement>(`details[data-bundle="${name}"]`)
+const bundleSection = (name: string): HTMLElement => {
+  const el = document.querySelector<HTMLElement>(`[data-bundle="${name}"]`)
   expect(el, `bundle section ${name}`).not.toBeNull()
   return el!
 }
 
-const summaryOf = (details: HTMLDetailsElement): HTMLElement => details.querySelector('summary')!
+const summaryOf = (bundle: HTMLElement): HTMLElement => bundle
+
+/** Whether the bundle is the one shown beside the rail. */
+const isOpen = (bundle: HTMLElement): boolean => bundle.getAttribute('aria-current') === 'true'
+
+const bundlePanel = (name: string): HTMLElement => document.querySelector<HTMLElement>(`[data-bundle-panel="${name}"]`)!
 
 /** The bundle-list row for the artifact at a path ending in `suffix`. */
 function rowAt(suffix: string): HTMLElement {
@@ -72,7 +77,7 @@ describe('F5: problem counts on each bundle', () => {
     async () => {
       await renderOpenedApp(createMemoryStore(workspaceFiles()), 'npqs')
       const tnsw = bundleSection('tnsw')
-      expect(tnsw.open).toBe(false)
+      expect(isOpen(tnsw)).toBe(false)
       expect(textOf(summaryOf(tnsw))).not.toMatch(/can.t load|warning/)
     },
     UI,
@@ -118,6 +123,7 @@ describe('F12: rows show names and are one button', () => {
     async () => {
       const { store } = await loadFixture('workspace-npqs')
       const { user } = await renderOpenedApp(store, 'npqs')
+      await user.click(screen.getByRole('tab', { name: /^Task templates/ }))
       const rows = screen
         .queryAllByRole('button')
         .filter((b) => b.dataset.artifactKind === 'task_template' && b.dataset.artifactId === TEMPLATE)
@@ -140,15 +146,16 @@ describe('F13: the list state survives a trip to a workflow', () => {
       const { user } = await renderOpenedApp(createMemoryStore(workspaceFiles({ breakIt: true, cda: true })), 'npqs')
 
       const cda = bundleSection('cda')
-      expect(cda.open).toBe(false)
+      expect(isOpen(cda)).toBe(false)
       await user.click(summaryOf(cda))
-      await waitFor(() => expect(bundleSection('cda').open).toBe(true))
+      await waitFor(() => expect(isOpen(bundleSection('cda'))).toBe(true))
       await user.click(screen.getByRole('tab', { name: 'Plugins' }))
       expect(screen.getByRole('tab', { name: 'Plugins' })).toHaveAttribute('aria-selected', 'true')
       Object.defineProperty(window, 'scrollY', { value: 640, configurable: true })
 
       // The problem summary opens the broken workflow while Plugins is shown.
-      const problems = screen.getByRole('region', { name: 'Problems in this workspace' })
+      await user.click(screen.getByRole('button', { name: /^\d+ problems?$/ }))
+      const problems = await screen.findByRole('region', { name: 'Problems in this workspace' })
       await user.click(within(problems).getByRole('button', { name: new RegExp(`\\(workflow ${BROKEN_ID}\\)$`) }))
       await screen.findByRole('alert')
       expect(screen.queryByRole('tab', { name: 'Plugins' })).toBeNull()
@@ -157,7 +164,7 @@ describe('F13: the list state survives a trip to a workflow', () => {
 
       await user.click(crumbButton('tnsw'))
       await waitFor(() => expect(screen.getByRole('tab', { name: 'Plugins' })).toHaveAttribute('aria-selected', 'true'))
-      expect(bundleSection('cda').open).toBe(true)
+      expect(isOpen(bundleSection('cda'))).toBe(true)
       await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 640))
       Reflect.deleteProperty(window, 'scrollY')
     },
@@ -175,7 +182,8 @@ describe('F17: load and open errors in plain words', () => {
       const raw = broken.loadError!.message
       expect(raw).not.toBe('')
 
-      await renderOpenedApp(store, 'npqs')
+      const { user } = await renderOpenedApp(store, 'npqs')
+      await user.click(bundleSection('tnsw'))
       const row = rowAt('npqs/1-apply/workflow.json')
       const sentence = new RegExp(`This file isn${APOS}t valid JSON: [^.]+ \\(line \\d+, column \\d+\\)\\.`)
       expect(textOf(row)).toMatch(sentence)
@@ -219,7 +227,7 @@ describe('F27: tab order on the workspace screen', () => {
     async () => {
       const { store } = await loadFixture('workspace-npqs')
       const { user } = await renderOpenedApp(store, 'npqs')
-      const first = document.querySelector<HTMLElement>('[data-bundle] > summary')
+      const first = document.querySelector<HTMLElement>('[data-bundle]')
       expect(first, 'the first bundle summary').not.toBeNull()
       screen.getByRole('tab', { name: 'Artifacts' }).focus()
       await user.tab()
@@ -265,11 +273,11 @@ describe('F29: an empty bundle offers "New workflow"', () => {
       const { user } = await renderOpenedApp(createMemoryStore(workspaceFiles({ cda: true })), 'npqs')
       const cda = bundleSection('cda')
       await user.click(summaryOf(cda))
-      await waitFor(() => expect(bundleSection('cda').open).toBe(true))
-      expect(textOf(cda)).toContain('This bundle has no artifacts yet.')
-      expect(textOf(cda)).toContain('A workflow is the series of tasks a consignment goes through.')
+      await waitFor(() => expect(isOpen(bundleSection('cda'))).toBe(true))
+      expect(textOf(bundlePanel('cda'))).toContain('This bundle has no artifacts yet.')
+      expect(textOf(bundlePanel('cda'))).toContain('A workflow is the series of tasks a consignment goes through.')
       turnOnEdit()
-      await user.click(await within(bundleSection('cda')).findByRole('button', { name: 'New workflow' }))
+      await user.click(await within(bundlePanel('cda')).findByRole('button', { name: 'New workflow' }))
       const dialog = await screen.findByRole('dialog')
       expect(within(dialog).getByLabelText<HTMLSelectElement>('Bundle').value).toBe('cda')
     },

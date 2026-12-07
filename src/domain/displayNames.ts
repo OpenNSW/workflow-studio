@@ -56,3 +56,29 @@ export function nodeTitle(ws: Workspace, index: ReferenceIndex, workflow: Artifa
   }
   return humanizeId(typeof node.id === 'string' ? node.id : '')
 }
+
+function renderConfigTitle(artifact: Artifact | undefined): string | null {
+  const model = artifact?.model
+  if (model?.kind !== 'generic_template' || model.shape !== 'render_config' || !isJsonObject(model.value)) return null
+  return nonEmptyText(model.value.title)
+}
+
+/**
+ * What the workspace list calls an artifact, or an empty string when it has no name of its own: a workflow's `name`, a
+ * render config's `title`, and for a task template the title of the render config it points at.
+ */
+export function artifactTitle(ws: Workspace, index: ReferenceIndex, artifact: Artifact): string {
+  const model = artifact.model
+  switch (model?.kind) {
+    case 'workflow':
+      return nonEmptyText(model.value.name) ?? ''
+    case 'generic_template':
+      return renderConfigTitle(artifact) ?? ''
+    case 'task_template': {
+      const renderRef = referenceAt(index, artifact.ref, '/render_config_id')
+      return renderRef === undefined ? '' : (renderConfigTitle(targetOf(ws, renderRef)) ?? '')
+    }
+    default:
+      return ''
+  }
+}

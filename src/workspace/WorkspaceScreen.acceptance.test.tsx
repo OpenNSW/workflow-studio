@@ -47,8 +47,8 @@ describe('AT-10: the workspace screen shows bundles and artifacts', () => {
     await waitFor(() => expect(client.open).toHaveBeenCalledWith(`${ROOT}/npqs`))
     expect(await screen.findByText('npqs')).toBeInTheDocument()
 
-    for (const kind of ['workflow', 'task_template', 'subtask_template', 'generic_template']) {
-      expect(screen.getByRole('heading', { name: new RegExp(`^${kind}(\\s|\\(|$)`) })).toBeInTheDocument()
+    for (const kind of ['Workflows', 'Task templates', 'Step templates', 'Other files']) {
+      expect(screen.getByRole('tab', { name: new RegExp(`^${kind}(\\s|\\(|$)`) })).toBeInTheDocument()
     }
 
     for (const a of artifacts) {

@@ -37,17 +37,19 @@ describe('AT-10: problems are visible', () => {
       expect(broken.loadError).toBeTruthy()
 
       const { user } = await renderOpenedApp(store, 'npqs')
-      const tnsw = screen.getByText('tnsw').closest('details')
+      const tnsw = screen.getByText('tnsw').closest('[data-bundle]')
       expect(tnsw, 'the tnsw bundle').not.toBeNull()
-      expect(tnsw!.open).toBe(false)
+      expect(tnsw!.getAttribute('aria-current')).not.toBe('true')
 
+      const chip = screen.getByRole('button', { name: /^\d+ problems?$/ })
+      await user.click(chip)
       const section = await waitFor(() => {
         const s = summary()
         expect(s).not.toBeNull()
         return s!
       })
-      const bundles = screen.getByText('npqs').closest('details')!
-      expect(section.compareDocumentPosition(bundles) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      const bundles = screen.getByText('npqs').closest('[data-bundle]')!
+      expect(chip.compareDocumentPosition(bundles) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(textOf(section)).toMatch(/\b(1|one) artifact failed to load\b/i)
       expect(textOf(section)).not.toContain(broken.loadError!.message)
       const openBroken = within(section).getByRole('button', {

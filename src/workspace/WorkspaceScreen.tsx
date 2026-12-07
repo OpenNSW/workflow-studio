@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Button, Callout, Flex, Heading, Tabs, Text, TextField } from '@radix-ui/themes'
+import { Button, Callout, Flex, Heading, Kbd, Popover, Tabs, Text, TextField } from '@radix-ui/themes'
 import { ExclamationTriangleIcon, InfoCircledIcon, MagnifyingGlassIcon } from '@radix-ui/react-icons'
 import type { Artifact } from '@/domain/artifacts/types'
 import { findArtifact, type Workspace } from '@/domain/workspace'
 import type { OpenedWorkspace, StudioClient } from '@/client/studioClient'
 import { loadLevelPins } from '@/domain/editorMeta'
 import { reloadPlugins } from '@/domain/plugins/catalogue'
-import { workspaceProblems, type WorkspaceProblemItem } from '@/domain/workspaceProblems'
+import { workspaceProblems, type WorkspaceProblemItem, type WorkspaceProblemSummary } from '@/domain/workspaceProblems'
 import { readRecent, rememberRecent } from '@/app/recentWorkspaces'
 import { ErrorDetails } from '@/ui/ErrorDetails'
+import { isSearchKey } from '@/ui/keys'
 import { PathText } from '@/ui/PathText'
 import { BundleList, type RevealRequest } from '@/workspace/BundleList'
 import { creatableBundles } from '@/workspace/creatableBundles'
@@ -53,6 +54,38 @@ function Field({ id, label, hint, children }: { id: string; label: string; hint?
   )
 }
 
+/** A count of what is wrong in the workspace, red when something can't load; it opens the list of problems. */
+function ProblemsChip({
+  summary,
+  onOpen,
+}: {
+  summary: WorkspaceProblemSummary
+  onOpen: (item: WorkspaceProblemItem) => void
+}) {
+  const [open, setOpen] = useState(false)
+  if (summary.items.length === 0) return null
+  const n = summary.items.length
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger>
+        <Button variant="soft" color={summary.errors > 0 ? 'red' : 'amber'}>
+          <ExclamationTriangleIcon />
+          {`${n} ${n === 1 ? 'problem' : 'problems'}`}
+        </Button>
+      </Popover.Trigger>
+      <Popover.Content align="end" width="min(32rem, calc(100vw - 2rem))" maxHeight="70vh">
+        <WorkspaceProblems
+          summary={summary}
+          onOpen={(item) => {
+            setOpen(false)
+            onOpen(item)
+          }}
+        />
+      </Popover.Content>
+    </Popover.Root>
+  )
+}
+
 function WorkspaceView({
   opened,
   onClose,
@@ -71,10 +104,11 @@ function WorkspaceView({
   onListStateChange: (next: WorkspaceListState) => void
 }) {
   const { workspace, store } = opened
-  // `creating` holds the bundle the dialog starts with: the selected one from the header button, the empty one from its own.
+  // `creating` holds the bundle the dialog starts with: the shown one from the header button, the empty one from its own.
   const [creating, setCreating] = useState<{ bundle: string | null } | null>(null)
   const [reveal, setReveal] = useState<RevealRequest | undefined>(undefined)
   const problems = useMemo(() => workspaceProblems(workspace), [workspace])
+  const search = useRef<HTMLInputElement>(null)
   // The page is scrolled back to where it was left, once, when the screen shows again.
   const restoredScroll = useRef(false)
   useEffect(() => {
@@ -82,9 +116,22 @@ function WorkspaceView({
     restoredScroll.current = true
     if (listState.scrollY !== undefined && listState.scrollY > 0) window.scrollTo(0, listState.scrollY)
   }, [listState.scrollY])
+  useEffect(() => {
+    function onKey(event: KeyboardEvent): void {
+      if (event.defaultPrevented || !isSearchKey(event, event.target)) return
+      event.preventDefault()
+      search.current?.focus()
+      search.current?.select()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   function openProblem(item: WorkspaceProblemItem): void {
     if (item.artifact?.ref.kind === 'workflow' && onSelect) onSelect(item.artifact)
-    else setReveal((r) => ({ path: item.path, seq: (r?.seq ?? 0) + 1 }))
+    else {
+      if (listState.tab === 'plugins') onListStateChange({ ...listState, tab: 'artifacts' })
+      setReveal((r) => ({ path: item.path, seq: (r?.seq ?? 0) + 1 }))
+    }
   }
   // The result is kept with the workspace it was read for, so a result for an earlier workspace is never shown.
   const [loaded, setLoaded] = useState<{
@@ -111,19 +158,49 @@ function WorkspaceView({
   const pinError = current?.error ?? null
   return (
     <Flex direction="column" gap="4">
-      <Flex align="center" justify="between" gap="3" wrap="wrap">
-        <Flex direction="column" gap="1" className="min-w-0 flex-1">
-          <Text size="1" color="gray" weight="medium">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex min-w-0 flex-[1_1_12rem] items-center gap-2">
+          <Text size="1" color="gray" weight="medium" className="shrink-0">
             Workspace
           </Text>
-          <PathText path={opened.root} size="2" copy />
-        </Flex>
-        <Flex gap="2">
+          <PathText path={opened.root} size="1" copy />
+        </div>
+        <TextField.Root
+          ref={search}
+          aria-label="Search the workspace"
+          placeholder="Search by name, id or folder"
+          value={listState.query}
+          spellCheck={false}
+          autoComplete="off"
+          className="min-w-56 flex-[2_1_16rem]"
+          onChange={(e) =>
+            onListStateChange({
+              ...listState,
+              query: e.target.value,
+              ...(listState.tab === 'plugins' ? { tab: 'artifacts' as const } : {}),
+            })
+          }
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && listState.query !== '') {
+              e.preventDefault()
+              onListStateChange({ ...listState, query: '' })
+            }
+          }}
+        >
+          <TextField.Slot>
+            <MagnifyingGlassIcon />
+          </TextField.Slot>
+          <TextField.Slot>
+            <Kbd size="1">/</Kbd>
+          </TextField.Slot>
+        </TextField.Root>
+        <Flex gap="2" className="shrink-0">
+          <ProblemsChip summary={problems} onOpen={openProblem} />
           {onCreated && (
             <Button
               variant="soft"
               disabled={workspace.format.error !== null || creatableBundles(workspace).length === 0}
-              onClick={() => setCreating({ bundle: opened.selectedBundle })}
+              onClick={() => setCreating({ bundle: listState.bundle ?? opened.selectedBundle })}
             >
               New workflow
             </Button>
@@ -132,7 +209,7 @@ function WorkspaceView({
             Switch workspace
           </Button>
         </Flex>
-      </Flex>
+      </div>
       {creating !== null && onCreated && (
         <NewWorkflowDialog
           workspace={workspace}
@@ -158,26 +235,13 @@ function WorkspaceView({
           <Callout.Text>Couldn't read level pins: {pinError}. Levels shown are inferred.</Callout.Text>
         </Callout.Root>
       )}
-      <WorkspaceProblems summary={problems} onOpen={openProblem} />
-      <TextField.Root
-        aria-label="Filter workflows"
-        placeholder="Filter workflows by id, name or folder"
-        value={listState.query}
-        spellCheck={false}
-        autoComplete="off"
-        onChange={(e) => onListStateChange({ ...listState, query: e.target.value })}
-      >
-        <TextField.Slot>
-          <MagnifyingGlassIcon />
-        </TextField.Slot>
-      </TextField.Root>
       <Tabs.Root
         value={listState.tab ?? 'artifacts'}
         onValueChange={(value) =>
           onListStateChange({ ...listState, tab: value === 'plugins' ? 'plugins' : 'artifacts' })
         }
       >
-        <Tabs.List>
+        <Tabs.List size="1">
           <Tabs.Trigger value="artifacts" aria-label="Artifacts">
             Artifacts
           </Tabs.Trigger>

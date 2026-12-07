@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Theme } from '@radix-ui/themes'
 import { createMemoryStore } from '@/domain/memoryStore'
 import { openWorkspace, type Workspace } from '@/domain/workspace'
 import { BundleList, type RevealRequest } from '@/workspace/BundleList'
+import { textOf } from '@/test/acceptance/canvasApp'
 import {
   macroFolders,
   filterWorkflows,
@@ -47,7 +48,15 @@ async function workspace(): Promise<Workspace> {
   return openWorkspace(createMemoryStore(files))
 }
 
-function Harness({ ws, reveal }: { ws: Workspace; reveal?: RevealRequest }) {
+function Harness({
+  ws,
+  reveal,
+  onState,
+}: {
+  ws: Workspace
+  reveal?: RevealRequest
+  onState?: (s: WorkspaceListState) => void
+}) {
   const [state, setState] = useState<WorkspaceListState>({ query: '', taskGroupsOpen: new Set() })
   return (
     <Theme>
@@ -57,16 +66,21 @@ function Harness({ ws, reveal }: { ws: Workspace; reveal?: RevealRequest }) {
         selectedBundle="b"
         onSelect={vi.fn()}
         listState={state}
-        onListStateChange={setState}
+        onListStateChange={(next) => {
+          setState(next)
+          onState?.(next)
+        }}
         reveal={reveal}
       />
     </Theme>
   )
 }
 
-/** The row button of the workflow with this id; null when it isn't rendered. */
+/** The row button of the artifact with this id; null when it isn't shown. */
 const rowButton = (id: string): HTMLElement | null =>
   screen.queryAllByRole('button').find((b) => b.dataset.artifactId === id) ?? null
+
+const railButton = (name: string): HTMLElement => document.querySelector<HTMLElement>(`[data-bundle="${name}"]`)!
 
 describe('BundleList macro folders', () => {
   it('groups macro workflows by folder, and keeps task workflows behind a button', async () => {
@@ -76,7 +90,6 @@ describe('BundleList macro folders', () => {
       'Folder beta',
     ])
     const tasks = screen.getByRole('button', { name: 'Show task workflows' })
-    expect(tasks).toHaveTextContent('Show task workflows')
     expect(tasks).toHaveAttribute('aria-expanded', 'false')
     expect(rowButton('t1')).toBeNull()
     await userEvent.setup().click(tasks)
@@ -84,38 +97,120 @@ describe('BundleList macro folders', () => {
     expect(rowButton('t1')).toBeVisible()
   })
 
-  it('filters by id, name and folder, opens the task group and says when nothing matches', async () => {
+  it('keeps macro workflows flat when every folder holds one', async () => {
+    const files: Record<string, string> = {
+      'b/manifest.json': JSON.stringify({
+        artifacts: [
+          { id: 'm1', kind: 'workflow', version: '', path: 'one/w.json' },
+          { id: 'm2', kind: 'workflow', version: '', path: 'two/w.json' },
+        ],
+      }),
+      'b/one/w.json': JSON.stringify({ id: 'm1', nodes: [], edges: [] }),
+      'b/two/w.json': JSON.stringify({ id: 'm2', nodes: [], edges: [] }),
+    }
+    render(<Harness ws={await openWorkspace(createMemoryStore(files))} />)
+    expect(screen.queryAllByRole('group', { name: /^Folder / })).toEqual([])
+    expect(rowButton('m1')).toBeVisible()
+    expect(rowButton('m2')).toBeVisible()
+  })
+})
+
+describe('BundleList search', () => {
+  it('lists hits across bundles and kinds under "bundle · kind" headings, with level tags on workflows', async () => {
+    render(<Harness ws={await workspace()} />)
+    const user = userEvent.setup()
+    await user.type(screen.getByLabelText('query'), 't')
+    const results = screen.getByRole('region', { name: 'Search results' })
+    const headings = within(results)
+      .getAllByRole('heading', { level: 3 })
+      .map((h) => h.textContent)
+    expect(headings).toEqual(['b · Workflows 2', 'b · Task templates 1', 'c · Workflows 1'])
+    expect(textOf(rowButton('t1')!)).toMatch(/\bTask\b/)
+    expect(textOf(rowButton('m3')!)).toMatch(/\bMacro\b/)
+    expect(rowButton('tt')).toBeVisible()
+    expect(screen.queryByRole('tablist')).toBeNull()
+  })
+
+  it('matches every word in the id, title or folder, counts hits in the rail and says when nothing matches', async () => {
     render(<Harness ws={await workspace()} />)
     const user = userEvent.setup()
     await user.type(screen.getByLabelText('query'), 'beta')
-    expect(screen.getByRole('button', { name: 'Show task workflows' })).toBeDisabled()
     expect(rowButton('m3')).toBeVisible()
-    expect(rowButton('m1')).toBeNull()
     expect(rowButton('t1')).toBeVisible()
+    expect(rowButton('m1')).toBeNull()
+    expect(railButton('b')).toHaveTextContent(/2$/)
+    expect(railButton('c')).toHaveTextContent(/0$/)
+    await user.clear(screen.getByLabelText('query'))
+    await user.type(screen.getByLabelText('query'), 'macro m2')
+    expect(rowButton('m2')).toBeVisible()
+    expect(rowButton('m1')).toBeNull()
     await user.clear(screen.getByLabelText('query'))
     await user.type(screen.getByLabelText('query'), 'no such thing')
-    expect(screen.getAllByText('No workflow matches “no such thing”.')).toHaveLength(2)
+    expect(screen.getByText('Nothing matches “no such thing”.')).toBeInTheDocument()
   })
 
-  it('opens another bundle that has a match, and keeps it open after the filter is cleared', async () => {
-    render(<Harness ws={await workspace()} />)
+  it('shows the first rows of a long group and the rest on request', async () => {
+    const rowsOf = Array.from({ length: 30 }, (_, i) => ({
+      id: `s${i}`,
+      kind: 'subtask_template',
+      version: '',
+      path: `s${i}.json`,
+    }))
+    const files: Record<string, string> = { 'b/manifest.json': JSON.stringify({ artifacts: rowsOf }) }
+    for (const r of rowsOf) files[`b/${r.path}`] = JSON.stringify({ id: r.id })
+    render(<Harness ws={await openWorkspace(createMemoryStore(files))} />)
     const user = userEvent.setup()
-    const other = screen.getByText('c').closest('details') as HTMLDetailsElement
-    expect(other.open).toBe(false)
-    await user.type(screen.getByLabelText('query'), 'other')
-    expect(other.open).toBe(true)
-    await user.clear(screen.getByLabelText('query'))
-    expect(other.open).toBe(true)
-    fireEvent.click(within(other).getByText('c'))
+    await user.type(screen.getByLabelText('query'), 's')
+    expect(screen.getAllByRole('button').filter((b) => b.dataset.artifactKind === 'subtask_template')).toHaveLength(25)
+    await user.click(screen.getByRole('button', { name: 'Show all 30' }))
+    expect(screen.getAllByRole('button').filter((b) => b.dataset.artifactKind === 'subtask_template')).toHaveLength(30)
+  })
+})
+
+describe('BundleList list state', () => {
+  it('keeps the chosen bundle and kind tab in the list state, and shows them from it', async () => {
+    const ws = await workspace()
+    const states: WorkspaceListState[] = []
+    const { unmount } = render(<Harness ws={ws} onState={(s) => states.push(s)} />)
+    const user = userEvent.setup()
+    await user.click(railButton('c'))
+    expect(states.at(-1)?.bundle).toBe('c')
+    await user.click(railButton('b'))
+    await user.click(screen.getByRole('tab', { name: /^Task templates/ }))
+    expect(states.at(-1)).toMatchObject({ bundle: 'b', kind: 'task_template' })
+    unmount()
+    render(
+      <Theme>
+        <BundleList workspace={ws} selectedBundle="c" listState={states.at(-1)} onListStateChange={vi.fn()} />
+      </Theme>,
+    )
+    expect(railButton('b')).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('tab', { name: /^Task templates/ })).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('opens the bundle that holds a revealed artifact', async () => {
+  it('falls back to the first tab when the kept kind isn’t in the bundle', async () => {
+    render(
+      <Theme>
+        <BundleList
+          workspace={await workspace()}
+          listState={{ query: '', taskGroupsOpen: new Set(), bundle: 'c', kind: 'task_template' }}
+        />
+      </Theme>,
+    )
+    expect(screen.getByRole('tab', { name: /^Workflows/ })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('reveals an artifact: shows its bundle and tab, clears the search and highlights its row', async () => {
     const ws = await workspace()
-    const { rerender } = render(<Harness ws={ws} />)
-    const other = screen.getByText('c').closest('details') as HTMLDetailsElement
-    expect(other.open).toBe(false)
-    rerender(<Harness ws={ws} reveal={{ path: 'c/other.json', seq: 1 }} />)
-    expect(other.open).toBe(true)
+    const states: WorkspaceListState[] = []
+    const { rerender } = render(<Harness ws={ws} onState={(s) => states.push(s)} />)
+    await userEvent.setup().type(screen.getByLabelText('query'), 'zzz')
+    rerender(<Harness ws={ws} reveal={{ path: 'b/tt.json', seq: 1 }} onState={(s) => states.push(s)} />)
+    expect(states.at(-1)).toMatchObject({ query: '', bundle: 'b', kind: 'task_template' })
+    expect(screen.getByRole('tab', { name: /^Task templates/ })).toHaveAttribute('aria-selected', 'true')
+    expect(document.querySelector('[data-artifact-path="b/tt.json"]')!.className).toContain('accent')
+    rerender(<Harness ws={ws} reveal={{ path: 'c/other.json', seq: 2 }} onState={(s) => states.push(s)} />)
+    expect(railButton('c')).toHaveAttribute('aria-current', 'true')
   })
 })
 

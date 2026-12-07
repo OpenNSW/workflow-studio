@@ -123,13 +123,13 @@ describe('AT-1: two sub-groups under workflow', () => {
     expect(task.count).toBe(1)
     expect(idsIn(task.items, [MACRO, TASK_WF])).toEqual([TASK_WF])
 
-    // Both sit under the workflow heading, macro first, before the next kind's heading.
-    const workflowHeading = kindHeading('workflow')
+    // Both sit under the workflow heading, macro first, in the Workflows tab rather than the next kind's.
+    const workflowHeading = kindHeading('Workflows')
     expect(before(workflowHeading, macro.heading)).toBe(true)
     expect(before(macro.heading, task.heading)).toBe(true)
-    expect(before(task.heading, kindHeading('task_template'))).toBe(true)
+    expect(task.heading.closest('[role="tabpanel"]')).toBe(workflowHeading.closest('[role="tabpanel"]'))
     // The kind heading still counts every workflow.
-    expect(textOf(workflowHeading)).toMatch(/^workflow\s*\(?2\)?$/)
+    expect(textOf(workflowHeading)).toMatch(/^Workflows\s*\(?2\)?$/)
   })
 })
 
@@ -234,7 +234,7 @@ describe('AT-N1: a workflow that fails to load', () => {
     await showScreen(opened)
 
     // AT-10's protected shape: the kind heading starts with the kind and each artifact sits in its own item.
-    expect(kindHeading('workflow')).toBeInTheDocument()
+    expect(kindHeading('Workflows')).toBeInTheDocument()
     for (const a of artifacts) {
       const item = itemOf(screen.getByText(a.ref.id))
       if (a.loadError) expect(item).toHaveTextContent(errorMessage)
