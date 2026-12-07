@@ -5,7 +5,8 @@ import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createMemoryStore } from '@/domain/memoryStore'
 import { openWorkspace } from '@/domain/workspace'
-import { layoutWorkflow, type NodeBox } from '@/canvas/graph/layout'
+import { labelReach, layoutWorkflow, type NodeBox, type Point } from '@/canvas/graph/layout'
+import { ARRIVAL, JOG, simplify } from '@/canvas/graph/orthogonal'
 import { buildWorkflowGraph } from '@/canvas/graph/workflowGraph'
 
 const CORPUS_ROOT = process.env.STUDIO_CORPUS ? resolve(process.env.STUDIO_CORPUS) : null
@@ -19,15 +20,21 @@ function crosses(p: { x: number; y: number }, q: { x: number; y: number }, b: No
   )
 }
 
+async function corpus() {
+  const root = CORPUS_ROOT as string
+  const files: Record<string, string> = {}
+  const tracked = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 })
+    .split('\n')
+    .filter(Boolean)
+  for (const file of tracked) files[file] = readFileSync(join(root, file), 'utf8')
+  return openWorkspace(createMemoryStore(files))
+}
+
+const length = (a: Point, b: Point): number => Math.abs(b.x - a.x) + Math.abs(b.y - a.y)
+
 describe.skipIf(CORPUS_ROOT === null)('layoutWorkflow over the full artifacts repository (STUDIO_CORPUS)', () => {
   it('routes every edge of every workflow without crossing a node box', async () => {
-    const root = CORPUS_ROOT as string
-    const files: Record<string, string> = {}
-    const tracked = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 })
-      .split('\n')
-      .filter(Boolean)
-    for (const file of tracked) files[file] = readFileSync(join(root, file), 'utf8')
-    const ws = await openWorkspace(createMemoryStore(files))
+    const ws = await corpus()
 
     const failures: string[] = []
     let checked = 0
@@ -47,6 +54,61 @@ describe.skipIf(CORPUS_ROOT === null)('layoutWorkflow over the full artifacts re
       }
     }
     expect(checked).toBeGreaterThan(0)
+    expect(failures).toEqual([])
+  }, 300_000)
+
+  it('draws every left-to-right route with no jog and room for its arrowhead', async () => {
+    const ws = await corpus()
+    const failures: string[] = []
+    for (const artifact of ws.bundles.flatMap((b) => b.artifacts)) {
+      if (artifact.model?.kind !== 'workflow') continue
+      const graph = buildWorkflowGraph(artifact.model.value)
+      const layout = layoutWorkflow(graph)
+      for (const e of graph.edges) {
+        const route = layout.routes.get(e.index)
+        if (route === undefined || route.kind !== 'direct') continue
+        const p = simplify(route.points)
+        if (p.length === 2) continue
+        const n = p.length
+        if (p[0].y !== p[1].y || p[n - 2].y !== p[n - 1].y)
+          failures.push(`${artifact.path}: ${e.id} end not horizontal`)
+        if (length(p[n - 2], p[n - 1]) < ARRIVAL) failures.push(`${artifact.path}: ${e.id} arrives too close`)
+        for (let k = 0; k + 1 < n; k++) {
+          if (length(p[k], p[k + 1]) < JOG) failures.push(`${artifact.path}: ${e.id} jogs at ${k}`)
+        }
+      }
+    }
+    expect(failures).toEqual([])
+  }, 300_000)
+
+  it('puts no label on a vertical segment or on another label', async () => {
+    const ws = await corpus()
+    const failures: string[] = []
+    for (const artifact of ws.bundles.flatMap((b) => b.artifacts)) {
+      if (artifact.model?.kind !== 'workflow') continue
+      const graph = buildWorkflowGraph(artifact.model.value)
+      const layout = layoutWorkflow(graph)
+      const pills: { id: string; minX: number; maxX: number; y: number }[] = []
+      for (const e of graph.edges) {
+        const route = layout.routes.get(e.index)
+        if (route === undefined || (e.condition === null && e.order === null)) continue
+        const p = route.points
+        const k = p.findIndex(
+          (q, i) =>
+            i + 1 < p.length && (q.x + p[i + 1].x) / 2 === route.label.x && (q.y + p[i + 1].y) / 2 === route.label.y,
+        )
+        if (k < 0 || p[k].x === p[k + 1].x) failures.push(`${artifact.path}: ${e.id} label off its own horizontal run`)
+        const half = labelReach(e.condition, e.order) ?? 0
+        pills.push({ id: e.id, minX: route.label.x - half, maxX: route.label.x + half, y: route.label.y })
+      }
+      pills.forEach((a, i) =>
+        pills.slice(i + 1).forEach((b) => {
+          if (a.minX < b.maxX && b.minX < a.maxX && Math.abs(a.y - b.y) < 20) {
+            failures.push(`${artifact.path}: ${a.id} and ${b.id} labels overlap`)
+          }
+        }),
+      )
+    }
     expect(failures).toEqual([])
   }, 300_000)
 })

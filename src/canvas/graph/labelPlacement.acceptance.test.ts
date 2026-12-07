@@ -1,9 +1,9 @@
 // Fixture: test/fixtures/acceptance/workspace-tnsw-macros (see SOURCES.md there). The three macros are laid out by the
-// real layout with no layout file. A label's pill is the box the layout reserves for it: as wide as its condition (at
-// most 64 characters of 7 px, plus 14 px) plus 28 px each side for an order badge, and 20 px high.
+// real layout with no layout file. A label's pill is the box the canvas draws for it, as `labelReach` gives it: the
+// condition's summary and its pill, with the order badge, and 20 px high.
 import { describe, expect, it } from 'vitest'
 import { buildWorkflowGraph, type GraphEdge } from '@/canvas/graph/workflowGraph'
-import { layoutWorkflow, type Point, type WorkflowLayout } from '@/canvas/graph/layout'
+import { labelReach, layoutWorkflow, type Point, type WorkflowLayout } from '@/canvas/graph/layout'
 import { loadFixture, workflowDefinition } from '@/test/acceptance/canvasApp'
 
 const MACROS = ['npqs-export-phytosanitary-reg', 'trade-export', 'sltb-blendsheet-approval'] as const
@@ -20,9 +20,7 @@ interface Rect {
 const LABEL_HEIGHT = 20
 
 function reach(e: GraphEdge): number | null {
-  if (e.condition === null && e.order === null) return null
-  const pill = e.condition === null ? 0 : Math.min(64, Array.from(e.condition).length) * 7 + 14
-  return pill / 2 + (e.order === null ? 0 : 28)
+  return labelReach(e.condition, e.order)
 }
 
 const rectAt = (p: Point, half: number): Rect => ({

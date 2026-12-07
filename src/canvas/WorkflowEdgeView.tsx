@@ -1,10 +1,7 @@
 import { BaseEdge, useStore, type EdgeProps } from '@xyflow/react'
-import { conditionSummary, routePath } from '@/canvas/graph/format'
-import { LOW_DETAIL_ZOOM } from '@/canvas/graph/layout'
+import { routePath } from '@/canvas/graph/format'
+import { BADGE_RADIUS, LOW_DETAIL_ZOOM, labelShape } from '@/canvas/graph/layout'
 import { DIMMED_OPACITY, EDGE_COLOR, markerDescriptionId, type WorkflowFlowEdge } from '@/canvas/canvasModel'
-
-const CHAR_WIDTH = 6.4
-const BADGE_RADIUS = 10
 
 function ordinal(n: number): string {
   const tens = n % 100
@@ -17,9 +14,10 @@ export function WorkflowEdgeView({ id, data, selected, markerEnd }: EdgeProps<Wo
   const lowDetail = useStore((s) => s.transform[2] < LOW_DETAIL_ZOOM)
   if (!data) return null
   const { route, order, orderOf, condition, title, path, marker, dangling } = data
-  const shown = condition === null ? null : conditionSummary(condition)
-  const pillWidth = shown === null ? 0 : Array.from(shown).length * CHAR_WIDTH + 14
-  const badgeX = shown === null ? 0 : -pillWidth / 2 - BADGE_RADIUS - 4
+  const shape = labelShape(condition, order)
+  const shown = shape?.text ?? null
+  const pillWidth = shape?.pillWidth ?? 0
+  const badgeX = shape?.badgeX ?? 0
   return (
     <g style={path === 'off' ? { opacity: DIMMED_OPACITY } : undefined}>
       <BaseEdge
