@@ -2,7 +2,8 @@ import { Graph, layout as dagreLayout, type EdgeLabel, type GraphLabel, type Nod
 import type { NodePosition } from '@/domain/editorMeta'
 import type { WorkflowRegion } from '@/domain/workflowRegions'
 import { CONDITION_DISPLAY_MAX } from '@/canvas/graph/format'
-import { isClear, routeAround, searchRoute, simplify } from '@/canvas/graph/orthogonal'
+import { isClear, routeAround, searchRoute, simplify, straighten, type BendAt } from '@/canvas/graph/orthogonal'
+import { tidyCentres } from '@/canvas/graph/tidy'
 import type { DanglingEdge, GraphEdge, GraphNode, NodeKind, WorkflowGraph } from '@/canvas/graph/workflowGraph'
 
 /** The lowest zoom React Flow allows; the largest real workflow fits at about 0.05. */
@@ -122,7 +123,10 @@ function overlapping(a: NodeBox, b: NodeBox, margin: number): boolean {
   )
 }
 
-/** Dagre's node centres by node index, or null when dagre throws. Edge labels take part so conditions get room. */
+/**
+ * Dagre's node centres by node index, tidied for straight orthogonal edges (see `tidyCentres`), or null when dagre
+ * throws. Edge labels take part so conditions get room.
+ */
 function runDagre(graph: WorkflowGraph): Map<number, Point> | null {
   try {
     const g = new Graph<GraphLabel, NodeLabel, EdgeLabel>({ multigraph: true })
@@ -146,7 +150,8 @@ function runDagre(graph: WorkflowGraph): Map<number, Point> | null {
       if (!Number.isFinite(placed.x) || !Number.isFinite(placed.y)) return null
       centres.set(n.index, { x: Math.round(placed.x ?? 0), y: Math.round(placed.y ?? 0) })
     }
-    return centres
+    const boxes = graph.nodes.map((n) => ({ index: n.index, ...(centres.get(n.index) as Point), ...nodeSize(n.kind) }))
+    return tidyCentres(boxes, graph.edges)
   } catch {
     return null
   }
@@ -340,9 +345,33 @@ function placeLabels(graph: WorkflowGraph, routes: Map<number, EdgeRoute>, nodes
   }
 }
 
+/**
+ * Where each left-to-right edge turns: next to a source with several such edges out, so its branches fork at one
+ * corner; else next to a target with several in, so they join just before it.
+ */
+function bendPlaces(graph: WorkflowGraph, byIndex: Map<number, NodeBox>): Map<number, BendAt> {
+  const outs = new Map<number, number>()
+  const ins = new Map<number, number>()
+  const forward = graph.edges.filter((e) => {
+    const s = byIndex.get(e.source)
+    const t = byIndex.get(e.target)
+    return s !== undefined && t !== undefined && t.x > s.x
+  })
+  for (const e of forward) {
+    outs.set(e.source, (outs.get(e.source) ?? 0) + 1)
+    ins.set(e.target, (ins.get(e.target) ?? 0) + 1)
+  }
+  const out = new Map<number, BendAt>()
+  for (const e of forward) {
+    out.set(e.index, (outs.get(e.source) ?? 0) > 1 ? 'source' : (ins.get(e.target) ?? 0) > 1 ? 'target' : 'middle')
+  }
+  return out
+}
+
 function routeEdges(graph: WorkflowGraph, placement: Placement, byIndex: Map<number, NodeBox>): Map<number, EdgeRoute> {
   const routes = new Map<number, EdgeRoute>()
   const loops: Span[] = []
+  const bends = bendPlaces(graph, byIndex)
   for (const e of graph.edges) {
     const s = byIndex.get(e.source)
     const t = byIndex.get(e.target)
@@ -374,11 +403,13 @@ function routeEdges(graph: WorkflowGraph, placement: Placement, byIndex: Map<num
         // A box stands in the loop's legs. Leave the source and enter the target by their stubs and search between
         // them; when a neighbour is too close for a stub, search between the handles themselves.
         const viaStubs = searchRoute(fixed[1], fixed[4], placement.boxes, false)
-        const stubbed = viaStubs === null ? null : simplify([sR, ...viaStubs, tL])
+        const stubbed = viaStubs === null ? null : straighten(simplify([sR, ...viaStubs, tL]), placement.boxes)
         const detour =
           stubbed !== null && isClear(stubbed, placement.boxes)
             ? stubbed
-            : [searchRoute(sR, tL, placement.boxes)].find((c) => c !== null && isClear(c, placement.boxes))
+            : [searchRoute(sR, tL, placement.boxes)]
+                .map((c) => (c === null ? null : straighten(c, placement.boxes)))
+                .find((c) => c !== null && isClear(c, placement.boxes))
         if (detour) {
           points = detour
           label = labelPoint(detour)
@@ -388,7 +419,7 @@ function routeEdges(graph: WorkflowGraph, placement: Placement, byIndex: Map<num
       continue
     }
 
-    const points = routeAround(sR, tL, placement.boxes)
+    const points = routeAround(sR, tL, placement.boxes, bends.get(e.index))
     routes.set(e.index, { kind: 'direct', points, label: labelPoint(points) })
   }
   return routes

@@ -2,7 +2,16 @@ import type { NodeBox, Point } from '@/canvas/graph/layout'
 
 /** How far a route keeps from the boxes it passes. */
 const MARGIN = 12
+/** What a bend costs the search, in pixels of length: a route takes a detour this long to save one. */
 const BEND_COST = 24
+/** The shortest first segment a route leaves its source by, so the first corner stays clear of the node. */
+export const LEAD = 16
+/** The shortest last segment a route arrives by: the arrowhead and a rounded corner fit on it. */
+export const ARRIVAL = 24
+/** How far from its source a fanning route turns, and from its target a joining route turns. */
+export const FAN = 40
+/** Segments shorter than this inside a route are jogs that `straighten` takes out. */
+export const JOG = 12
 /** The first search window: boxes farther than this from the two ends are ignored until the search fails. */
 const WINDOW = 240
 
@@ -173,21 +182,113 @@ export function searchRoute(from: Point, to: Point, boxes: NodeBox[], endEast = 
 }
 
 /**
- * An orthogonal route from `from` (a source's right handle) to `to` (a target's left handle) that crosses none of
- * `boxes`, the two end boxes included. It prefers one vertical segment in the gap between the two; otherwise it
- * searches for the route with the fewest bends. Falls back to the gap route only when no clear route exists.
+ * Where a route with one vertical segment turns: next to its source when the source fans out to several targets, next
+ * to its target when several routes join there, else halfway.
  */
-export function routeAround(from: Point, to: Point, boxes: NodeBox[]): Point[] {
+export type BendAt = 'source' | 'target' | 'middle'
+
+/**
+ * An orthogonal route from `from` (a source's right handle) to `to` (a target's left handle) that crosses none of
+ * `boxes`, the two end boxes included. It leaves by at least `LEAD` and arrives by at least `ARRIVAL` where the gap
+ * allows. It is straight when the two handles share a height and nothing is in the way; else it prefers one vertical
+ * segment, as near the place `bendAt` names as a clear one goes; else it searches for the route with the fewest bends
+ * between the two ends' stubs, then between the handles themselves, and takes out the jogs (see `straighten`). Falls back
+ * to the halfway route only when no clear route exists.
+ */
+export function routeAround(from: Point, to: Point, boxes: NodeBox[], bendAt: BendAt = 'middle'): Point[] {
   const obstacles = boxes.map(rectOf)
+  if (from.y === to.y && clear([from, to], obstacles)) return [from, to]
   const mid = (from.x + to.x) / 2
+  const roomy = from.x + LEAD <= to.x - ARRIVAL
+  const lo = roomy ? from.x + LEAD : Math.min(from.x, to.x)
+  const hi = roomy ? to.x - ARRIVAL : Math.max(from.x, to.x)
+  const wanted = bendAt === 'source' ? from.x + FAN : bendAt === 'target' ? to.x - FAN : mid
+  const preferred = roomy ? Math.min(Math.max(wanted, lo), hi) : mid
+  // In a narrow gap the turn stays off the two ends, so the route still leaves and arrives horizontally.
+  const inGap = (x: number): boolean => (roomy ? x >= lo && x <= hi : x > lo && x < hi)
   const gap = unique(
-    [mid, ...obstacles.flatMap((r) => [r.left - MARGIN, r.right + MARGIN])].filter((x) => x >= from.x && x <= to.x),
-  ).sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid))
+    [preferred, mid, ...obstacles.flatMap((r) => [r.left - MARGIN, r.right + MARGIN])].filter(inGap),
+  ).sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred) || a - b)
   for (const x of gap) {
     const points = simplify([from, { x, y: from.y }, { x, y: to.y }, to])
     if (clear(points, obstacles)) return points
   }
-  return searchRoute(from, to, boxes) ?? simplify([from, { x: mid, y: from.y }, { x: mid, y: to.y }, to])
+  if (roomy) {
+    const between = searchRoute({ x: from.x + LEAD, y: from.y }, { x: to.x - ARRIVAL, y: to.y }, boxes, false)
+    const stubbed = between === null ? null : straighten(simplify([from, ...between, to]), boxes)
+    if (stubbed !== null && clear(stubbed, obstacles)) return stubbed
+  }
+  const found = searchRoute(from, to, boxes)
+  return found !== null ? straighten(found, boxes) : simplify([from, { x: mid, y: from.y }, { x: mid, y: to.y }, to])
+}
+
+const segmentLength = (a: Point, b: Point): number => Math.abs(b.x - a.x) + Math.abs(b.y - a.y)
+
+/** Whether the first and the last segment are horizontal and at least as long as `min` or as they were in `before`. */
+function endsKept(before: Point[], after: Point[]): boolean {
+  const n = before.length
+  const m = after.length
+  if (m < 2) return false
+  const first = segmentLength(after[0], after[1])
+  const last = segmentLength(after[m - 2], after[m - 1])
+  return (
+    after[0].y === after[1].y &&
+    after[m - 2].y === after[m - 1].y &&
+    first >= Math.min(LEAD, segmentLength(before[0], before[1])) &&
+    last >= Math.min(ARRIVAL, segmentLength(before[n - 2], before[n - 1]))
+  )
+}
+
+/**
+ * The route with its jogs taken out where that keeps it clear of `boxes`. A jog is a segment inside the route shorter
+ * than `JOG`; it goes by moving the segment before it, or the one after, across by the jog's length, so its two
+ * neighbours meet; where neither move stays clear, the jog grows to `JOG`. A last segment shorter than `ARRIVAL` grows by moving the vertical segment before it back. The two
+ * ends never move, and the first and last segments stay horizontal and no shorter than `LEAD` and `ARRIVAL` unless
+ * they were already.
+ */
+export function straighten(points: Point[], boxes: NodeBox[]): Point[] {
+  const obstacles = boxes.map(rectOf)
+  let route = simplify(points)
+  const accept = (candidate: Point[]): boolean => {
+    const next = simplify(candidate)
+    if (!clear(next, obstacles) || !endsKept(route, next)) return false
+    route = next
+    return true
+  }
+  for (let round = 0; round < points.length; round++) {
+    let changed = false
+    for (let k = 1; k + 2 < route.length; k++) {
+      const a = route[k]
+      const b = route[k + 1]
+      const length = segmentLength(a, b)
+      if (length >= JOG) continue
+      const v = { x: b.x - a.x, y: b.y - a.y }
+      const shift = (i: number, by: number): Point => ({ x: route[i].x + by * v.x, y: route[i].y + by * v.y })
+      const grow = (JOG - length) / length
+      const removed =
+        (k - 1 >= 1 && accept(route.map((p, i) => (i === k - 1 || i === k ? shift(i, 1) : p)))) ||
+        (k + 2 <= route.length - 2 && accept(route.map((p, i) => (i === k + 1 || i === k + 2 ? shift(i, -1) : p))))
+      // A jog that can't go is drawn as a step at least `JOG` long, so it reads as a step and not a wobble.
+      const grown =
+        removed ||
+        (k + 2 <= route.length - 2 && accept(route.map((p, i) => (i === k + 1 || i === k + 2 ? shift(i, grow) : p)))) ||
+        (k - 1 >= 1 && accept(route.map((p, i) => (i === k - 1 || i === k ? shift(i, -grow) : p))))
+      if (grown) {
+        changed = true
+        break
+      }
+    }
+    if (!changed) break
+  }
+  const n = route.length
+  if (n >= 4 && route[n - 3].x === route[n - 2].x && segmentLength(route[n - 2], route[n - 1]) < ARRIVAL) {
+    const x = route[n - 1].x - ARRIVAL
+    // The segment before the vertical keeps its direction, so the route never doubles back on itself.
+    if (Math.sign(x - route[n - 4].x) === Math.sign(route[n - 3].x - route[n - 4].x)) {
+      accept(route.map((p, i) => (i === n - 3 || i === n - 2 ? { x, y: p.y } : p)))
+    }
+  }
+  return route
 }
 
 function inWindow(r: Rect, from: Point, to: Point, reach: number): boolean {
