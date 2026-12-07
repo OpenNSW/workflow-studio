@@ -33,20 +33,36 @@ function ErrorLine({ message }: { message: string }) {
   )
 }
 
-function ArtifactItem({ artifact }: { artifact: Artifact }) {
+function ArtifactItem({ artifact, onSelect }: { artifact: Artifact; onSelect?: (artifact: Artifact) => void }) {
   const { ref, rowPath, path, loadError, warnings } = artifact
+  const title = (
+    <>
+      <Code variant="ghost" size="2" weight="medium">
+        {ref.id || rowPath || 'row without an id'}
+      </Code>
+      {ref.version !== '' && ' '}
+      {ref.version !== '' && (
+        <Badge color="gray" variant="soft" size="1">
+          {`v${ref.version}`}
+        </Badge>
+      )}
+    </>
+  )
   return (
     <li className="flex flex-col gap-1.5 border-t border-(--gray-a4) px-4 py-2.5 first:border-t-0">
-      <Flex align="center" gap="2" wrap="wrap">
-        <Code variant="ghost" size="2" weight="medium">
-          {ref.id || rowPath || 'row without an id'}
-        </Code>
-        {ref.version !== '' && (
-          <Badge color="gray" variant="soft" size="1">
-            {`v${ref.version}`}
-          </Badge>
-        )}
-      </Flex>
+      {onSelect && ref.kind === 'workflow' ? (
+        <button
+          type="button"
+          onClick={() => onSelect(artifact)}
+          className="-mx-1.5 flex cursor-pointer flex-wrap items-center gap-2 rounded-(--radius-2) border-0 bg-transparent px-1.5 py-0.5 text-left hover:bg-(--accent-a3)"
+        >
+          {title}
+        </button>
+      ) : (
+        <Flex align="center" gap="2" wrap="wrap">
+          {title}
+        </Flex>
+      )}
       {path !== '' && (
         <Text size="1" color="gray" className="break-all">
           {path}
@@ -62,7 +78,15 @@ function ArtifactItem({ artifact }: { artifact: Artifact }) {
   )
 }
 
-function BundleSection({ bundle, open }: { bundle: Bundle; open: boolean }) {
+function BundleSection({
+  bundle,
+  open,
+  onSelect,
+}: {
+  bundle: Bundle
+  open: boolean
+  onSelect?: (artifact: Artifact) => void
+}) {
   const groups = groupByKind(bundle.artifacts)
   return (
     <details
@@ -98,6 +122,7 @@ function BundleSection({ bundle, open }: { bundle: Bundle; open: boolean }) {
                 <ArtifactItem
                   key={`${artifact.path}\0${artifact.ref.id}\0${artifact.ref.version}`}
                   artifact={artifact}
+                  onSelect={onSelect}
                 />
               ))}
             </ul>
@@ -115,9 +140,12 @@ function BundleSection({ bundle, open }: { bundle: Bundle; open: boolean }) {
 export function BundleList({
   workspace,
   selectedBundle = null,
+  onSelect,
 }: {
   workspace: Workspace
   selectedBundle?: string | null
+  /** When given, each workflow is a button that calls it. */
+  onSelect?: (artifact: Artifact) => void
 }) {
   if (workspace.bundles.length === 0) {
     return (
@@ -133,6 +161,7 @@ export function BundleList({
         <BundleSection
           key={bundle.name}
           bundle={bundle}
+          onSelect={onSelect}
           open={bundle.name === selectedBundle || (selectedBundle === null && only)}
         />
       ))}

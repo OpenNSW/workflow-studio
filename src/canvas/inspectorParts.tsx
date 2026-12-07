@@ -1,0 +1,74 @@
+import type { ReactNode } from 'react'
+import { Code, DataList, Heading, Table } from '@radix-ui/themes'
+import { plainValue } from '@/canvas/fieldValues'
+
+export function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2">
+      <Heading as="h3" size="2" color="gray">
+        {title}
+      </Heading>
+      {children}
+    </section>
+  )
+}
+
+/** A label and its value per row. */
+export function FieldList({ rows }: { rows: { label: string; value: ReactNode }[] }) {
+  return (
+    <DataList.Root size="2" className="gap-2">
+      {rows.map(({ label, value }) => (
+        <DataList.Item key={label} align="baseline">
+          <DataList.Label minWidth="88px">{label}</DataList.Label>
+          <DataList.Value className="min-w-0 break-words">{value}</DataList.Value>
+        </DataList.Item>
+      ))}
+    </DataList.Root>
+  )
+}
+
+/** Members the studio doesn't model, shown as written. Nothing is rendered when there are none. */
+export function OtherFields({ fields }: { fields: { key: string; json: string }[] }) {
+  if (fields.length === 0) return null
+  return (
+    <Section title="Other fields">
+      <FieldList
+        rows={fields.map(({ key, json }) => ({
+          label: key,
+          value: (
+            <Code variant="ghost" size="2" className="break-all">
+              {json}
+            </Code>
+          ),
+        }))}
+      />
+    </Section>
+  )
+}
+
+/** A mapping's keys and values in file order. */
+export function MappingTable({ title, mapping }: { title: string; mapping: Record<string, unknown> }) {
+  return (
+    <Table.Root size="1" variant="surface">
+      <caption className="sr-only">{title}</caption>
+      <Table.Header>
+        <Table.Row>
+          <Table.ColumnHeaderCell>{title}</Table.ColumnHeaderCell>
+          <Table.ColumnHeaderCell>Source</Table.ColumnHeaderCell>
+        </Table.Row>
+      </Table.Header>
+      <Table.Body>
+        {Object.keys(mapping).map((key) => (
+          <Table.Row key={key}>
+            <Table.Cell className="break-all">
+              <Code variant="ghost">{key}</Code>
+            </Table.Cell>
+            <Table.Cell className="break-all">
+              <Code variant="ghost">{plainValue(mapping[key])}</Code>
+            </Table.Cell>
+          </Table.Row>
+        ))}
+      </Table.Body>
+    </Table.Root>
+  )
+}

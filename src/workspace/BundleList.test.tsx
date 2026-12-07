@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createMemoryStore } from '@/domain/memoryStore'
 import { openWorkspace, type Workspace } from '@/domain/workspace'
 import { BundleList } from '@/workspace/BundleList'
@@ -112,5 +113,40 @@ describe('BundleList', () => {
     expect(warning).toBeTruthy()
     render(<BundleList workspace={workspace} selectedBundle="b" />)
     expect(within(screen.getByRole('listitem')).getByText(warning ?? '?')).toBeInTheDocument()
+  })
+})
+
+describe('BundleList onSelect', () => {
+  it('makes each workflow a button named by its id, and no other artifact', async () => {
+    const onSelect = vi.fn()
+    const workspace = await twoBundles()
+    render(<BundleList workspace={workspace} selectedBundle="alpha" onSelect={onSelect} />)
+    expect(screen.getByRole('button', { name: 'wf-1' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'form-1' })).not.toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'wf-1' }))
+    expect(onSelect).toHaveBeenCalledWith(workspace.bundles[0].artifacts[0])
+  })
+
+  it('adds the version to a versioned workflow’s name', async () => {
+    const workspace = await workspaceOf({
+      'a/manifest.json': manifest([{ id: 'wf', kind: 'workflow', version: '2', path: 'w.json' }]),
+      'a/w.json': WORKFLOW,
+    })
+    render(<BundleList workspace={workspace} onSelect={() => undefined} />)
+    expect(screen.getByRole('button', { name: 'wf v2' })).toBeInTheDocument()
+  })
+
+  it('offers a workflow that failed to load too', async () => {
+    const workspace = await workspaceOf({
+      'a/manifest.json': manifest([{ id: 'wf', kind: 'workflow', version: '', path: 'w.json' }]),
+      'a/w.json': '{ "nodes": ',
+    })
+    render(<BundleList workspace={workspace} onSelect={() => undefined} />)
+    expect(screen.getByRole('button', { name: 'wf' })).toBeInTheDocument()
+  })
+
+  it('shows plain ids when no onSelect is given', async () => {
+    render(<BundleList workspace={await twoBundles()} selectedBundle="alpha" />)
+    expect(screen.queryByRole('button', { name: 'wf-1' })).not.toBeInTheDocument()
   })
 })

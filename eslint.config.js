@@ -100,6 +100,24 @@ export default defineConfig([
     },
   },
   {
+    // The graph, layout and selection logic is plain TypeScript, usable without React or the other layers.
+    files: ['src/canvas/graph/**/*.ts'],
+    ignores: ['src/canvas/graph/**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^(?!@/domain/|@/shared/|@/canvas/graph/|@dagrejs/dagre$)',
+              message: 'src/canvas/graph imports only @/domain, @/shared, @/canvas/graph and @dagrejs/dagre.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // The browser client talks to the server over HTTP only.
     files: ['src/client/**/*.ts'],
     rules: {

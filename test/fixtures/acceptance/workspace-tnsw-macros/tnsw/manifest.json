@@ -1,0 +1,22 @@
+{
+  "artifacts": [
+    {
+      "id": "trade-export",
+      "kind": "workflow",
+      "version": "",
+      "path": "trade/trade_workflow.json"
+    },
+    {
+      "id": "npqs-export-phytosanitary-reg",
+      "kind": "workflow",
+      "version": "",
+      "path": "npqs/npqs_workflow.json"
+    },
+    {
+      "id": "sltb-blendsheet-approval",
+      "kind": "workflow",
+      "version": "",
+      "path": "sltb/sltb_workflow.json"
+    }
+  ]
+}
