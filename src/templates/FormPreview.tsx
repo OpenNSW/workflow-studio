@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { JsonSchema, UISchemaElement } from '@jsonforms/core'
 import { JsonForms } from '@jsonforms/react'
 import {
@@ -84,6 +84,14 @@ export default function FormPreview({
 }: FormPreviewProps) {
   const problem = useMemo(() => compileProblem(schema), [schema])
   const [data, setData] = useState(() => withDefaults(schema, seed))
+  // JSON Forms reports changes through a debounce, which can fire after the preview is gone.
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   // What JSON Forms is handed as `data`. JSON Forms resets its own data to this prop whenever the schema, UI schema,
   // validation mode or extra errors change, so it catches up with what was typed at exactly those moments and no others:
   // handing it every change back would overwrite input it hasn't reported yet.
@@ -138,7 +146,9 @@ export default function FormPreview({
           additionalErrors={additionalErrors}
           validationMode={validationMode}
           i18n={i18n}
-          onChange={({ data: next }) => setData((next ?? {}) as Record<string, unknown>)}
+          onChange={({ data: next }) => {
+            if (mounted.current) setData((next ?? {}) as Record<string, unknown>)
+          }}
         />
       </FormStepsProvider>
     </div>
