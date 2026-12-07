@@ -1,1 +1,32 @@
 @import 'tailwindcss';
+
+/* The form preview's controls come from JSON Forms' vanilla renderers, which ship no styles. */
+.form-preview .control {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 10px;
+}
+.form-preview .control > label {
+  font-size: var(--font-size-1);
+  font-weight: 500;
+  color: var(--gray-11);
+}
+.form-preview .control input:not([type='checkbox']),
+.form-preview .control select,
+.form-preview .control textarea {
+  border: 1px solid var(--gray-7);
+  border-radius: var(--radius-2);
+  background: var(--color-surface);
+  padding: 4px 8px;
+  font-size: var(--font-size-2);
+}
+.form-preview .control input:disabled,
+.form-preview .control select:disabled,
+.form-preview .control textarea:disabled {
+  background: var(--gray-a3);
+  color: var(--gray-11);
+}
+.form-preview .validation {
+  display: none;
+}

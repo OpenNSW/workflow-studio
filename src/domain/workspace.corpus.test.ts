@@ -23,6 +23,11 @@ describe.skipIf(CORPUS_ROOT === null)('openWorkspace over the full artifacts rep
       ...b.artifacts.flatMap((a) => (a.loadError ? [a.loadError.message] : [])),
     ])
     expect(errors).toEqual([])
+    // No released file breaks a rule of core's parse step.
+    const problems = ws.bundles.flatMap((b) =>
+      b.artifacts.flatMap((a) => a.problems.map((p) => `${a.path}: ${p.pointer}`)),
+    )
+    expect(problems).toEqual([])
     expect(ws.bundles.flatMap((b) => b.artifacts).length).toBeGreaterThan(0)
   }, 120_000)
 })

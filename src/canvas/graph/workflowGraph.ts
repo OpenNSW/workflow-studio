@@ -1,11 +1,12 @@
 import type { WorkflowDefinition, WorkflowEdge, WorkflowNode } from '@/domain/artifacts/types'
 import { EVALUATION_ORDER_GATEWAYS } from '@/domain/workflowGateways'
+import { compareGoStrings } from '@/shared/goStrings'
 
 export type NodeKind = 'START' | 'END' | 'TASK' | 'GATEWAY' | 'SPLIT_TASK' | 'TIMER' | 'SIGNALING' | 'unknown'
 
 const KNOWN_KINDS: readonly string[] = ['START', 'END', 'TASK', 'GATEWAY', 'SPLIT_TASK', 'TIMER', 'SIGNALING']
 
-export { EVALUATION_ORDER_GATEWAYS }
+export { EVALUATION_ORDER_GATEWAYS, compareGoStrings }
 
 /** Gateways whose branches run in parallel and merge in edge-id order. */
 export const MERGE_ORDER_GATEWAYS: readonly string[] = ['PARALLEL_SPLIT']
@@ -53,17 +54,6 @@ export interface WorkflowGraph {
   nodeAt(index: number): GraphNode | undefined
   /** The drawn edge at this file index. */
   edgeAt(index: number): GraphEdge | undefined
-}
-
-/** Orders strings by code point, which equals the UTF-8 byte order Go's `sort.Strings` uses. */
-export function compareGoStrings(a: string, b: string): number {
-  const x = Array.from(a, (c) => c.codePointAt(0) ?? 0)
-  const y = Array.from(b, (c) => c.codePointAt(0) ?? 0)
-  const shared = Math.min(x.length, y.length)
-  for (let i = 0; i < shared; i++) {
-    if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1
-  }
-  return x.length === y.length ? 0 : x.length < y.length ? -1 : 1
 }
 
 function text(value: unknown): string {

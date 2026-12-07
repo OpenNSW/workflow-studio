@@ -1,4 +1,4 @@
-import { Code, Heading, Text } from '@radix-ui/themes'
+import { Button, Code, Heading, Text } from '@radix-ui/themes'
 import { isJsonObject } from '@/domain/artifacts/parse'
 import type { Artifact } from '@/domain/artifacts/types'
 import { referenceAt } from '@/domain/drilldown'
@@ -14,6 +14,8 @@ export interface TaskTemplatePanelProps {
   index: ReferenceIndex
   /** A task template that loaded. */
   template: Artifact
+  /** Without it the panel has no edit button. */
+  onEdit?: () => void
 }
 
 const MODELLED = ['id', 'type', 'claimable', 'read', 'workflow_id', 'render_config_id']
@@ -41,7 +43,7 @@ function Roles({ roles }: { roles: unknown }) {
 }
 
 /** A task template's own fields: its type, who may read it, its workflow and render config links. */
-export function TaskTemplatePanel({ workspace, index, template }: TaskTemplatePanelProps) {
+export function TaskTemplatePanel({ workspace, index, template, onEdit }: TaskTemplatePanelProps) {
   const value = template.model?.kind === 'task_template' ? template.model.value : null
   if (value === null) return null
   const read = isJsonObject(value.read) ? value.read : null
@@ -68,6 +70,13 @@ export function TaskTemplatePanel({ workspace, index, template }: TaskTemplatePa
         </Text>
       </div>
       <ArtifactNotices artifact={template} />
+      {onEdit && (
+        <div>
+          <Button size="2" variant="soft" onClick={onEdit}>
+            Edit task template
+          </Button>
+        </div>
+      )}
       <FieldList
         rows={[
           { label: 'id', value: <Value value={value.id} /> },

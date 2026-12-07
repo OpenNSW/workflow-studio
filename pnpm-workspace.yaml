@@ -1,0 +1,14 @@
+# Force transitive dependencies up to patched versions.
+overrides:
+  # lodash <4.17.24 (pulled transitively by @jsonforms/*): GHSA-r5fr-rjxr-66jc.
+  lodash: '>=4.17.24'
+  # fast-uri <3.1.8 (pulled transitively by ajv, via @jsonforms/* and ajv-formats):
+  # GHSA-v2hh-gcrm-f6hx, GHSA-7p8r-x3mc-p8w7, GHSA-4c8g-83qw-93j6, GHSA-qw65-cvwx-89v3, GHSA-58mr-gqgx-xq4g.
+  fast-uri: '^3.1.8'
+
+# @jsonforms/react's types import ajv without depending on it. Left to hoisting, the ajv@6 that ESLint pulls in can win
+# and the types fail to check. Same range as @jsonforms/core.
+packageExtensions:
+  '@jsonforms/react':
+    dependencies:
+      ajv: '^8.18.0'

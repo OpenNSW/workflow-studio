@@ -133,3 +133,17 @@ describe('CommitField', () => {
     expect(screen.getByText('id')).toBeInTheDocument()
   })
 })
+
+describe('CommitField required', () => {
+  it('marks the input aria-required only when asked', () => {
+    const { unmount } = render(
+      <Theme>
+        <CommitField label="Name" value="one" onCommit={() => null} required />
+      </Theme>,
+    )
+    expect(screen.getByLabelText('Name')).toHaveAttribute('aria-required', 'true')
+    unmount()
+    show()
+    expect(screen.getByLabelText('Name')).not.toHaveAttribute('aria-required')
+  })
+})

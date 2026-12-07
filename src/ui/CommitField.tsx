@@ -19,6 +19,8 @@ export interface CommitFieldProps {
   inputProps?: { [name: `data-${string}`]: string }
   /** Shows the value but takes no input. */
   disabled?: boolean
+  /** Marks the field as required for assistive technology. */
+  required?: boolean
 }
 
 /**
@@ -34,6 +36,7 @@ export function CommitField({
   caption,
   inputProps,
   disabled = false,
+  required = false,
 }: CommitFieldProps) {
   const [draft, setDraft] = useState(value)
   const [seen, setSeen] = useState(value)
@@ -105,6 +108,7 @@ export function CommitField({
         {...inputProps}
         spellCheck={false}
         autoComplete="off"
+        aria-required={required ? true : undefined}
         aria-invalid={refusal !== null ? true : undefined}
         aria-describedby={refusal !== null ? messageId : undefined}
         onChange={(e) => setDraft(e.target.value)}

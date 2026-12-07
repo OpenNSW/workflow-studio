@@ -15,6 +15,7 @@ import { NodeEditFields } from '@/canvas/inspector/NodeEditFields'
 import { otherFields, plainValue } from '@/canvas/fieldValues'
 import { ReferenceLink } from '@/task/ReferenceLink'
 import { StepInspector } from '@/task/StepInspector'
+import { CreateTemplateButton } from '@/templates/CreateTemplateButton'
 
 const CONFIG_BLOCKS = ['split_task', 'timer', 'signaling', 'batch_gateway', 'batch_join', 'parallel_join']
 
@@ -165,6 +166,7 @@ export function NodeDetails({
 }) {
   const entry = node.node
   const drill = nodeDrill(workspace, index, artifact, node.index)
+  const step = drill.kind === 'step' ? drill.step : null
   const input = nonEmptyObject(entry.input_mapping)
   const output = nonEmptyObject(entry.output_mapping)
   const blocks = CONFIG_BLOCKS.filter((key) => nonEmptyObject(entry[key]) !== null)
@@ -181,6 +183,16 @@ export function NodeDetails({
   return (
     <>
       {edit && <NodeEditFields node={node} edit={edit} templateLabel={TEMPLATE_LABEL[drill.kind]} />}
+      {edit && (
+        <CreateTemplateButton
+          workspace={workspace}
+          index={index}
+          workflow={artifact}
+          nodeIndex={node.index}
+          edit={edit}
+          onOpen={onOpen}
+        />
+      )}
       {region && (
         <Section title="Region">
           <Text size="2" color="gray">{`${region.tasks} ${region.tasks === 1 ? 'task' : 'tasks'} · ${region.gateways} ${
@@ -261,8 +273,14 @@ export function NodeDetails({
         )
       })}
       <OtherFields fields={otherFields(entry, shown)} />
-      {drill.kind === 'step' && drill.step !== null && (
-        <StepInspector workspace={workspace} index={index} step={drill.step} onOpen={onOpen} />
+      {step !== null && (
+        <StepInspector
+          workspace={workspace}
+          index={index}
+          step={step}
+          onOpen={onOpen}
+          onEdit={onOpen && (() => onOpen({ screen: 'template', ref: step.ref }))}
+        />
       )}
     </>
   )

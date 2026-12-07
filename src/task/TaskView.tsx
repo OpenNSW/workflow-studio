@@ -1,4 +1,5 @@
-import { useMemo, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Callout, Text } from '@radix-ui/themes'
 import { ExclamationTriangleIcon } from '@radix-ui/react-icons'
 import { linkState, notFoundMessage, referenceAt, targetOf, type OpenTarget } from '@/domain/drilldown'
@@ -47,6 +48,20 @@ function Problem({ children, alert = false }: { children: ReactNode; alert?: boo
   )
 }
 
+/**
+ * Where the Task tab's content is shown: a slot that moves `host` into the panel. The content lives in `host`, which the
+ * task view keeps whatever the panel does, so the panel remounting (the workflow's layout finishing loading, a tab
+ * switch) neither rebuilds the content nor loses what it holds.
+ */
+function TaskPanelSlot({ host }: { host: HTMLElement }) {
+  const slot = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    slot.current?.appendChild(host)
+    return () => host.remove()
+  }, [host])
+  return <div ref={slot} />
+}
+
 function Centered({ children }: { children: ReactNode }) {
   return <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-6 py-8">{children}</div>
 }
@@ -72,6 +87,7 @@ export function TaskView({
   onWorkspaceChange,
 }: TaskViewProps) {
   const [shownTab, setShownTab] = usePanelTab(tab, onTabChange, 'task')
+  const host = useMemo(() => document.createElement('div'), [])
   const index = useMemo(() => buildReferenceIndex(workspace), [workspace])
   const template =
     index.resolve(bundle, templateId, 'task_template') ??
@@ -106,68 +122,82 @@ export function TaskView({
   const renderReference = referenceAt(index, template.ref, '/render_config_id')
   const render = renderReference && linkState(workspace, renderReference)
 
-  const taskTab: PanelTab = {
-    id: 'task',
-    label: 'Task',
-    content: (
-      <aside aria-label="Task" className="flex flex-col gap-6 p-5">
-        <TaskTemplatePanel workspace={workspace} index={index} template={template} />
-        {render?.state === 'resolved' && (
-          <RenderConfigSummary workspace={workspace} index={index} renderConfig={render.artifact} />
-        )}
-        {render?.state === 'broken' && (
-          <div className="flex flex-col gap-2">
-            <Text size="1" color="gray" weight="medium">
-              Render config
-            </Text>
-            <Problem>
-              <LoadErrorNote artifact={render.artifact} />
-            </Problem>
-          </div>
-        )}
-      </aside>
-    ),
-  }
+  const panel = createPortal(
+    <aside aria-label="Task" className="flex flex-col gap-6 p-5">
+      <TaskTemplatePanel
+        workspace={workspace}
+        index={index}
+        template={template}
+        onEdit={() => onOpen({ screen: 'template', ref: template.ref }, null)}
+      />
+      {render?.state === 'resolved' && (
+        <RenderConfigSummary
+          workspace={workspace}
+          index={index}
+          renderConfig={render.artifact}
+          onEdit={() => onOpen({ screen: 'template', ref: render.artifact.ref }, null)}
+        />
+      )}
+      {render?.state === 'broken' && (
+        <div className="flex flex-col gap-2">
+          <Text size="1" color="gray" weight="medium">
+            Render config
+          </Text>
+          <Problem>
+            <LoadErrorNote artifact={render.artifact} />
+          </Problem>
+        </div>
+      )}
+    </aside>,
+    host,
+  )
+  const taskTab: PanelTab = { id: 'task', label: 'Task', content: <TaskPanelSlot host={host} /> }
 
   if (!workflow) {
     return (
-      <CanvasShell
-        canvas={
-          <Centered>
-            <Problem>
-              {workflowReference
-                ? notFoundMessage(
-                    workspace,
-                    workflowReference.targetKinds,
-                    workflowReference.targetId,
-                    workflowReference.targetBundle,
-                  )
-                : `${template.ref.id} names no workflow_id`}
-            </Problem>
-          </Centered>
-        }
-        tabs={[taskTab]}
-        tab={shownTab}
-        onTabChange={setShownTab}
-      />
+      <>
+        {panel}
+        <CanvasShell
+          canvas={
+            <Centered>
+              <Problem>
+                {workflowReference
+                  ? notFoundMessage(
+                      workspace,
+                      workflowReference.targetKinds,
+                      workflowReference.targetId,
+                      workflowReference.targetBundle,
+                    )
+                  : `${template.ref.id} names no workflow_id`}
+              </Problem>
+            </Centered>
+          }
+          tabs={[taskTab]}
+          tab={shownTab}
+          onTabChange={setShownTab}
+        />
+      </>
     )
   }
   return (
-    <WorkflowView
-      key={workflow.path}
-      workspace={workspace}
-      store={store}
-      artifact={workflow}
-      selection={selection}
-      onSelectionChange={onSelectionChange}
-      tab={shownTab}
-      onTabChange={setShownTab}
-      extraTabs={[taskTab]}
-      workspaceRoot={workspaceRoot}
-      onOpen={onOpen}
-      autoFocus={autoFocus}
-      shownBy={template.ref}
-      onWorkspaceChange={onWorkspaceChange}
-    />
+    <>
+      {panel}
+      <WorkflowView
+        key={workflow.path}
+        workspace={workspace}
+        store={store}
+        artifact={workflow}
+        selection={selection}
+        onSelectionChange={onSelectionChange}
+        tab={shownTab}
+        onTabChange={setShownTab}
+        extraTabs={[taskTab]}
+        workspaceRoot={workspaceRoot}
+        onOpen={onOpen}
+        autoFocus={autoFocus}
+        shownBy={template.ref}
+        onWorkspaceChange={onWorkspaceChange}
+      />
+    </>
   )
 }

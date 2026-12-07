@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Badge, Code, Heading, Text } from '@radix-ui/themes'
+import { Badge, Button, Code, Heading, Text } from '@radix-ui/themes'
 import type { Artifact } from '@/domain/artifacts/types'
 import type { JsonValue } from '@/domain/json/parse'
 import { referenceAt } from '@/domain/drilldown'
@@ -24,6 +24,8 @@ export interface RenderConfigSummaryProps {
   index: ReferenceIndex
   /** A generic template that loaded; it may not be a render config. */
   renderConfig: Artifact
+  /** Without it the summary has no edit button. */
+  onEdit?: () => void
 }
 
 const isRaw = (v: object): v is Raw => 'raw' in v
@@ -223,7 +225,7 @@ function Summary({ summary, context }: { summary: RenderSummary; context: Contex
 }
 
 /** A render config as the renderer reads it: its title and files, its sections in file order, then its states. */
-export function RenderConfigSummary({ workspace, index, renderConfig }: RenderConfigSummaryProps) {
+export function RenderConfigSummary({ workspace, index, renderConfig, onEdit }: RenderConfigSummaryProps) {
   const model = renderConfig.model
   const content = model?.kind === 'generic_template' ? model.value : null
   const summary =
@@ -244,6 +246,13 @@ export function RenderConfigSummary({ workspace, index, renderConfig }: RenderCo
         </Text>
       </div>
       <ArtifactNotices artifact={renderConfig} />
+      {onEdit && summary !== null && !isRaw(summary) && (
+        <div>
+          <Button size="2" variant="soft" onClick={onEdit}>
+            Edit render config
+          </Button>
+        </div>
+      )}
       {summary === null || isRaw(summary) ? (
         <>
           <Text size="2" color="amber">

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { Theme } from '@radix-ui/themes'
 import type { Artifact } from '@/domain/artifacts/types'
 import { buildReferenceIndex } from '@/domain/references'
@@ -74,5 +75,43 @@ describe('TaskTemplatePanel warnings', () => {
     })
     const warning = findArtifact(workspace, { bundle: 'b', kind: 'task_template', id: 'tt' })?.warnings[0]
     expect(panel.textContent).toContain(warning?.message)
+  })
+})
+
+describe('TaskTemplatePanel edit', () => {
+  async function withEdit(onEdit?: () => void, edit?: (files: Record<string, string>) => void) {
+    const { workspace } = await taskWorkspace(edit)
+    const template = findArtifact(workspace, { bundle: 'b', kind: 'task_template', id: 'tt' }) as Artifact
+    render(
+      <Theme>
+        <TaskTemplatePanel
+          workspace={workspace}
+          index={buildReferenceIndex(workspace)}
+          template={template}
+          onEdit={onEdit}
+        />
+      </Theme>,
+    )
+    return screen.getByRole('region', { name: 'Task template' })
+  }
+
+  it('has an "Edit task template" button that calls onEdit, and none without onEdit', async () => {
+    const onEdit = vi.fn()
+    const panel = await withEdit(onEdit)
+    await userEvent.setup().click(within(panel).getByRole('button', { name: 'Edit task template' }))
+    expect(onEdit).toHaveBeenCalledTimes(1)
+  })
+
+  it('has no edit button without onEdit', async () => {
+    const panel = await withEdit()
+    expect(within(panel).queryByRole('button', { name: 'Edit task template' })).toBeNull()
+  })
+
+  it('lists a problem of the file at its pointer', async () => {
+    const panel = await withEdit(undefined, (files) => {
+      files['b/tt.json'] = JSON.stringify({ id: 'tt', workflow_id: 'task-wf', read: { roles: ['a', ''] } })
+    })
+    expect(panel).toHaveTextContent('/read/roles/1')
+    expect(panel).toHaveTextContent('TNSW would refuse this file')
   })
 })

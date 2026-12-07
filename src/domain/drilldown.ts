@@ -10,6 +10,8 @@ export type OpenTarget =
   /** `kinds` is what was looked for, for the not-found text. */
   | { screen: 'task'; bundle: string; templateId: string; kinds: ArtifactKind[] }
   | { screen: 'workflow'; ref: ArtifactRef }
+  /** The editor of the task template, step template or render config `ref` names. */
+  | { screen: 'template'; ref: ArtifactRef }
 
 export const KIND_LABELS: Record<ArtifactKind, string> = {
   task_template: 'task template',

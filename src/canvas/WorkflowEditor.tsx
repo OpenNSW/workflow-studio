@@ -328,6 +328,7 @@ export function WorkflowEditor({
     hidden,
     regionsReadOnly: editor.regionsReadOnly,
     seam: editor.seam,
+    create: { workspace, store, onWorkspaceChange },
   }
 
   const activate = onOpen ? (chosen: Chosen) => activateNode(preview, index, shown, chosen, onOpen) : undefined

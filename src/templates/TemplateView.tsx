@@ -1,0 +1,242 @@
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Button, Callout, Heading, Text } from '@radix-ui/themes'
+import { ExclamationTriangleIcon } from '@radix-ui/react-icons'
+import type { OpenedWorkspace } from '@/client/studioClient'
+import { TemplateDraftsContext } from '@/app/templateDrafts'
+import { useUnsavedGuard, useUnsavedGuardState } from '@/app/unsavedGuard'
+import type { Artifact, ArtifactRef } from '@/domain/artifacts/types'
+import { mergeWritten } from '@/domain/change'
+import { notFoundMessage } from '@/domain/drilldown'
+import type { SaveProblem } from '@/domain/saveCheck'
+import { findArtifact, type Workspace } from '@/domain/workspace'
+import { commandKeyAction } from '@/ui/keys'
+import { FieldCommitContext, type FieldCommitApi, type Refusal } from '@/ui/fieldCommitContext'
+import { LoadErrorNote } from '@/task/LoadErrorNote'
+import { RenderConfigEditor } from '@/templates/RenderConfigEditor'
+import { StepTemplateEditor } from '@/templates/StepTemplateEditor'
+import { TaskTemplateEditor, type EditorProps } from '@/templates/TaskTemplateEditor'
+import { useTemplateDraft, type TemplateDraft } from '@/templates/useTemplateDraft'
+
+export interface TemplateViewProps {
+  opened: OpenedWorkspace
+  /** The task template, step template or render config to edit. */
+  target: ArtifactRef
+  /** Turns the app's workspace into the one after a save; without it a save still writes, and the app isn't told. */
+  onWorkspaceChange?: (update: (current: Workspace) => Workspace) => void
+}
+
+type EditorKind = 'Task template' | 'Step template' | 'Render config'
+
+interface Kind {
+  label: EditorKind
+  Editor: (props: EditorProps) => ReactNode
+}
+
+/** The editor an artifact gets, or null for one this view doesn't edit. */
+function editorFor(artifact: Artifact): Kind | null {
+  const model = artifact.model
+  if (model?.kind === 'task_template') return { label: 'Task template', Editor: TaskTemplateEditor }
+  if (model?.kind === 'subtask_template') return { label: 'Step template', Editor: StepTemplateEditor }
+  if (model?.kind === 'generic_template' && model.shape === 'render_config') {
+    return { label: 'Render config', Editor: RenderConfigEditor }
+  }
+  return null
+}
+
+function Notice({ children, alert = false }: { children: ReactNode; alert?: boolean }) {
+  return (
+    <Callout.Root color={alert ? 'red' : 'amber'} size="1" role={alert ? 'alert' : undefined}>
+      <Callout.Icon>
+        <ExclamationTriangleIcon />
+      </Callout.Icon>
+      <Callout.Text>{children}</Callout.Text>
+    </Callout.Root>
+  )
+}
+
+function Centered({ children }: { children: ReactNode }) {
+  return <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-6 py-8">{children}</div>
+}
+
+interface Message {
+  text: string
+  problems: SaveProblem[]
+  /** The draft the message is about; an edit makes it stale. */
+  about: unknown
+}
+
+function Editing({
+  workspace,
+  store,
+  artifact,
+  kind,
+  onWorkspaceChange,
+}: {
+  workspace: Workspace
+  store: OpenedWorkspace['store']
+  artifact: Artifact
+  kind: Kind
+  onWorkspaceChange: TemplateViewProps['onWorkspaceChange']
+}) {
+  const drafts = useContext(TemplateDraftsContext)
+  const guard = useUnsavedGuardState()
+  const draft: TemplateDraft = useTemplateDraft(artifact)
+  const { path } = artifact
+  const sessionKey = `template:${path}`
+  useUnsavedGuard(draft.dirty, `Unsaved changes to ${kind.label.toLowerCase()} ${artifact.ref.id}`, {
+    sessionKey,
+    onDiscard: () => drafts.drop(path),
+  })
+  useEffect(() => {
+    guard.setBusy(sessionKey, draft.saving)
+    return () => guard.setBusy(sessionKey, false)
+  }, [guard, sessionKey, draft.saving])
+
+  const [message, setMessage] = useState<Message | null>(null)
+  const [saved, setSaved] = useState(false)
+  const shown = message !== null && message.about === draft.draft ? message : null
+  const [seen, setSeen] = useState(draft.draft)
+  if (seen !== draft.draft) {
+    setSeen(draft.draft)
+    setSaved(false)
+  }
+
+  // A field with an uncommitted text commits first, so Save writes what is on screen.
+  const commit = useRef<(() => Refusal | null) | null>(null)
+  const commitApi = useMemo<FieldCommitApi>(
+    () => ({
+      register: (fn) => {
+        commit.current = fn
+      },
+    }),
+    [],
+  )
+  const saveNow = useRef(async () => {})
+  useEffect(() => {
+    saveNow.current = async () => {
+      if (draft.saving) return
+      const refused = commit.current?.() ?? null
+      if (refused !== null) {
+        setMessage({ text: `Not saved: ${refused.message}`, problems: [], about: draft.draft })
+        return
+      }
+      const outcome = await draft.save(workspace, store)
+      if (outcome.saved) {
+        setMessage(null)
+        setSaved(true)
+        if (outcome.applied.written) onWorkspaceChange?.((cur) => mergeWritten(cur, outcome.parts, outcome.applied))
+      } else {
+        setMessage({ text: outcome.refused, problems: outcome.problems ?? [], about: draft.draft })
+      }
+    }
+  })
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (commandKeyAction(event) !== 'save') return
+      event.preventDefault()
+      void saveNow.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const status = draft.saving ? 'Saving…' : draft.dirty ? 'Unsaved changes' : saved ? 'Saved' : 'No changes'
+  const { Editor } = kind
+  return (
+    <FieldCommitContext.Provider value={commitApi}>
+      <form
+        aria-label={`${kind.label} ${artifact.ref.id}`}
+        className="flex flex-col"
+        onSubmit={(e) => e.preventDefault()}
+      >
+        <div className="sticky top-0 z-[1] flex flex-wrap items-center gap-4 border-b border-(--gray-a5) bg-(--color-panel-solid) px-6 py-3">
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <Text size="1" color="gray" weight="medium">
+              {kind.label}
+            </Text>
+            <Heading as="h2" size="4" className="break-all">
+              {artifact.ref.id}
+            </Heading>
+            <Text size="1" color="gray" className="break-all">
+              {path}
+            </Text>
+          </div>
+          <Text role="status" size="2" color={draft.dirty ? 'amber' : 'gray'}>
+            {status}
+          </Text>
+          <Button
+            type="button"
+            disabled={draft.saving || (!draft.dirty && draft.problems.length === 0)}
+            onClick={() => void saveNow.current()}
+          >
+            Save
+          </Button>
+        </div>
+        <fieldset disabled={draft.saving} className="m-0 flex min-w-0 flex-col gap-4 border-0 px-6 py-5">
+          {shown !== null && (
+            <Notice alert>
+              {shown.text}
+              {shown.problems.length > 1 && (
+                <span className="mt-1 flex flex-col gap-1">
+                  {shown.problems.map((p, i) => (
+                    <span key={i}>{`${p.message} (${p.path})`}</span>
+                  ))}
+                </span>
+              )}
+            </Notice>
+          )}
+          {draft.problems.length > 0 && (
+            <Notice>
+              {`TNSW's loader would refuse this file, so it can't be saved until this is fixed: ${draft.problems
+                .map((p) => `${p.pointer} ${p.message}`)
+                .join('; ')}`}
+            </Notice>
+          )}
+          <Editor workspace={workspace} artifact={artifact} draft={draft} />
+        </fieldset>
+      </form>
+    </FieldCommitContext.Provider>
+  )
+}
+
+/** The editor of a task template, step template or render config, opened from the task view. */
+export function TemplateView({ opened, target, onWorkspaceChange }: TemplateViewProps) {
+  const { workspace, store } = opened
+  const artifact = findArtifact(workspace, target)
+  if (artifact === undefined) {
+    return (
+      <Centered>
+        <Notice alert>{notFoundMessage(workspace, [target.kind], target.id, target.bundle)}</Notice>
+      </Centered>
+    )
+  }
+  if (artifact.loadError !== null) {
+    return (
+      <Centered>
+        <Notice alert>
+          <LoadErrorNote artifact={artifact} />
+        </Notice>
+      </Centered>
+    )
+  }
+  const kind = editorFor(artifact)
+  if (kind === null) {
+    return (
+      <Centered>
+        <Notice>{`${artifact.ref.id} isn't a task template, step template or render config, so it can't be edited here.`}</Notice>
+      </Centered>
+    )
+  }
+  return (
+    <div className="h-full overflow-auto">
+      <Editing
+        key={artifact.path}
+        workspace={workspace}
+        store={store}
+        artifact={artifact}
+        kind={kind}
+        onWorkspaceChange={onWorkspaceChange}
+      />
+    </div>
+  )
+}

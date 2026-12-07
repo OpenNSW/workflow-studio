@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Badge, Code, Heading, Text } from '@radix-ui/themes'
+import { Badge, Button, Code, Heading, Text } from '@radix-ui/themes'
 import { isJsonObject } from '@/domain/artifacts/parse'
 import type { Artifact } from '@/domain/artifacts/types'
 import { assignFieldReferences, type OpenTarget } from '@/domain/drilldown'
@@ -17,6 +17,8 @@ export interface StepInspectorProps {
   index: ReferenceIndex
   step: Artifact
   onOpen?: (t: OpenTarget) => void
+  /** Without it the inspector has no edit button. */
+  onEdit?: () => void
 }
 
 const MODELLED = ['id', 'task_type', 'output_namespace', 'plugin_properties', 'draft', 'extensions']
@@ -155,7 +157,7 @@ function Plugin({ description, namespace }: { description: StepDescription; name
 }
 
 /** A step template as its plugin's descriptor reads it: the plugin, each declared field with its links, and the rest. */
-export function StepInspector({ workspace, index, step, onOpen }: StepInspectorProps) {
+export function StepInspector({ workspace, index, step, onOpen, onEdit }: StepInspectorProps) {
   if (step.model?.kind !== 'subtask_template') {
     return (
       <section aria-label="Step template" className="flex flex-col gap-3">
@@ -192,6 +194,13 @@ export function StepInspector({ workspace, index, step, onOpen }: StepInspectorP
         </Text>
       </div>
       <ArtifactNotices artifact={step} />
+      {onEdit && (
+        <div>
+          <Button size="2" variant="soft" onClick={onEdit}>
+            Edit step template
+          </Button>
+        </div>
+      )}
       <Plugin description={description} namespace={namespace} />
       {description.fields.length > 0 && (
         <Section title="Fields">

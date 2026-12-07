@@ -66,13 +66,20 @@ function loadFrom(base: Pick<Artifact, 'ref' | 'path' | 'rowPath'>, read: ReadRe
     const loadError: LoadError = read
       ? readFailure(read)
       : { code: 'not_found', message: `file not found: ${base.path}` }
-    return { ...base, model: null, loadError, warnings: [], source: null }
+    return { ...base, model: null, loadError, warnings: [], problems: [], source: null }
   }
   const parsed = parseArtifact(base.ref.kind, base.path, read.text)
   const source = { text: read.text, etag: read.etag }
-  if ('error' in parsed) return { ...base, model: null, loadError: parsed.error, warnings: [], source }
+  if ('error' in parsed) return { ...base, model: null, loadError: parsed.error, warnings: [], problems: [], source }
   const mismatch = 'value' in parsed.model ? idMismatchWarning(base.ref.kind, base.ref.id, parsed.model.value) : null
-  return { ...base, model: parsed.model, loadError: null, warnings: mismatch === null ? [] : [mismatch], source }
+  return {
+    ...base,
+    model: parsed.model,
+    loadError: null,
+    warnings: mismatch === null ? [] : [mismatch],
+    problems: parsed.problems,
+    source,
+  }
 }
 
 function rowPathError(bundle: string, rowPath: string): LoadError | null {
@@ -101,7 +108,10 @@ export async function openWorkspace(store: WorkspaceStore): Promise<Workspace> {
   const bundles: Bundle[] = []
   const pending: {
     bundle: Bundle
-    entries: { artifact: Omit<Artifact, 'model' | 'loadError' | 'source' | 'warnings'>; error: LoadError | null }[]
+    entries: {
+      artifact: Omit<Artifact, 'model' | 'loadError' | 'source' | 'warnings' | 'problems'>
+      error: LoadError | null
+    }[]
   }[] = []
   names.forEach((name, i) => {
     const manifestPath = manifestPaths[i]
@@ -155,7 +165,7 @@ export async function openWorkspace(store: WorkspaceStore): Promise<Workspace> {
   for (const { bundle, entries } of pending) {
     bundle.artifacts = entries.map(({ artifact, error }) =>
       error
-        ? { ...artifact, model: null, loadError: error, warnings: [], source: null }
+        ? { ...artifact, model: null, loadError: error, warnings: [], problems: [], source: null }
         : loadFrom(artifact, reads.get(artifact.path)),
     )
   }

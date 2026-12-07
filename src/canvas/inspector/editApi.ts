@@ -2,6 +2,8 @@ import type { EditOutcome, EditRefusal } from '@/domain/workflowEdit/ops'
 import type { TemplateChoice } from '@/domain/workflowEdit/palette'
 import type { EditorState } from '@/domain/workflowEdit/state'
 import type { ElementKey } from '@/canvas/graph/selection'
+import type { Workspace } from '@/domain/workspace'
+import type { WorkspaceStore } from '@/domain/storage'
 import type { WorkflowEditSeam } from '@/canvas/useWorkflowEditor'
 
 /** What the inspector's fields call to edit the workflow. */
@@ -18,4 +20,11 @@ export interface InspectorEditApi {
   /** The layout file's `regions` isn't a list, so region names can't be edited. */
   regionsReadOnly: boolean
   seam: WorkflowEditSeam
+  /** What "Create task" and "Create step" write against; without it the inspector offers neither. */
+  create?: {
+    /** The workspace as it is on disk, not the one the inspector previews. */
+    workspace: Workspace
+    store: WorkspaceStore
+    onWorkspaceChange: (update: (current: Workspace) => Workspace) => void
+  }
 }

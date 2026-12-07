@@ -78,6 +78,7 @@ describe('previewWorkspace', () => {
     model: { kind: 'workflow', value: definition },
     loadError: null,
     warnings: [],
+    problems: [],
     source: { text: '{}', etag: '"e"' },
   }
   const other: Artifact = { ...artifact, ref: { ...artifact.ref, id: 'o' }, path: 'b/o.json' }
