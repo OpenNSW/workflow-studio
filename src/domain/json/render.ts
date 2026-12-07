@@ -172,37 +172,34 @@ export function alignItems(old: readonly JsonValue[], next: readonly JsonValue[]
   return match
 }
 
-function isBrokenObjectHint(hint: SourceHint | undefined): boolean {
-  return hint?.type === 'object' && hint.broken
-}
-
-function renderArray(value: JsonValue[], hint: SourceHint | null, layoutBroken: boolean): string {
-  const items = hint?.type === 'array' ? hint.items : []
-  const match = items.length > 0 ? alignItems(hint?.type === 'array' ? hint.value : [], value) : value.map(() => -1)
-  const neighbourBroken = (k: number): boolean => {
-    for (let j = k - 1; j >= 0; j--) if (match[j] >= 0) return isBrokenObjectHint(items[match[j]].hint)
-    for (let j = k + 1; j < value.length; j++) if (match[j] >= 0) return isBrokenObjectHint(items[match[j]].hint)
-    return layoutBroken
-  }
-  const parts = value.map((item, k) => {
-    const old = match[k] >= 0 ? items[match[k]] : undefined
-    const takesNeighbour = old?.hint.type !== 'object' && isObject(item)
-    const text = renderValue(item, old?.hint ?? null, takesNeighbour && neighbourBroken(k), null)
-    if (k === value.length - 1) return text
-    return text + (old?.blankAfter ? ',\n\n' : ',')
-  })
-  return `[${parts.join('')}]`
-}
-
-type ObjectMembers = Extract<SourceHint, { type: 'object' }>['members']
-
-/** Whether `hint` was read from a value of the same kind as `value`. */
-function fits(value: JsonValue, hint: SourceHint | null): boolean {
-  if (hint === null) return false
+/** True when `hint` was read from a value of the same JSON kind (object, array or scalar) as `value`. */
+function fits(value: JsonValue, hint: SourceHint | null | undefined): boolean {
+  if (!hint) return false
   if (Array.isArray(value)) return hint.type === 'array'
   if (isObject(value)) return hint.type === 'object'
   return hint.type === 'scalar'
 }
+
+/**
+ * For each item, the source hint of the nearest other matched item (the closest one before it, else the closest one after),
+ * or null when there is none. Two passes over `match`, so a run of new items costs linear time.
+ */
+function neighbourHints(match: readonly number[], items: readonly { hint: SourceHint }[]): (SourceHint | null)[] {
+  const out = new Array<SourceHint | null>(match.length).fill(null)
+  let before: SourceHint | null = null
+  for (let k = 0; k < match.length; k++) {
+    out[k] = before
+    if (match[k] >= 0) before = items[match[k]].hint
+  }
+  let after: SourceHint | null = null
+  for (let k = match.length - 1; k >= 0; k--) {
+    out[k] ??= after
+    if (match[k] >= 0) after = items[match[k]].hint
+  }
+  return out
+}
+
+type ObjectMembers = Extract<SourceHint, { type: 'object' }>['members']
 
 /**
  * The hint to copy the layout of a new object or array member from: that of the nearest member before `key` in the
@@ -231,51 +228,57 @@ function siblingHint(
   return null
 }
 
-/** Whether the first object of a `layout` array was broken in the source; false when it has none. */
-function arrayLayoutBroken(layout: SourceHint | null): boolean {
-  if (layout?.type !== 'array') return false
-  const first = layout.items.find((item) => item.hint.type === 'object')
-  return first !== undefined && isBrokenObjectHint(first.hint)
+/**
+ * `layout`: for a value with no hint of its own kind, the source hint of the existing value it copies its broken-or-inline
+ * choices from; else null. It decides only whether an object opens with `{` or `{\n`.
+ */
+function renderArray(value: JsonValue[], hint: SourceHint | null, layout: SourceHint | null): string {
+  if (hint?.type !== 'array') {
+    const template = layout?.type === 'array' && layout.items.length > 0 ? layout.items : null
+    const parts = value.map((item, k) => renderValue(item, null, (template?.[k] ?? template?.at(-1))?.hint ?? null))
+    return `[${parts.join(',')}]`
+  }
+  const items = hint.items
+  const match = items.length > 0 ? alignItems(hint.value, value) : value.map(() => -1)
+  const neighbours = neighbourHints(match, items)
+  const parts = value.map((item, k) => {
+    const old = match[k] >= 0 ? items[match[k]] : undefined
+    const text = fits(item, old?.hint)
+      ? renderValue(item, old?.hint ?? null, null)
+      : renderValue(item, old?.hint ?? null, neighbours[k])
+    if (k === value.length - 1) return text
+    return text + (old?.blankAfter ? ',\n\n' : ',')
+  })
+  return `[${parts.join('')}]`
 }
 
-function renderObject(
-  value: { [k: string]: JsonValue },
-  hint: SourceHint | null,
-  layoutBroken: boolean,
-  layout: SourceHint | null,
-): string {
+function renderObject(value: { [k: string]: JsonValue }, hint: SourceHint | null, layout: SourceHint | null): string {
   const keys = Object.keys(value)
   if (keys.length === 0) return '{}'
   const objectHint = hint?.type === 'object' ? hint : null
-  const layoutObject = layout?.type === 'object' ? layout : null
-  const broken = objectHint ? objectHint.broken : layoutObject ? layoutObject.broken : layoutBroken
+  const template = objectHint ? null : layout?.type === 'object' ? layout : null
+  const broken = objectHint?.broken ?? template?.broken ?? false
   const parts = keys.map((key, i) => {
     const member = objectHint?.members.get(key)
-    let memberHint = member?.hint ?? null
+    const memberHint = member?.hint ?? null
     let memberLayout: SourceHint | null = null
     if (objectHint !== null) {
       // A member that is new, or changed kind, copies the layout of its nearest sibling of its kind.
       if (!fits(value[key], memberHint)) memberLayout = siblingHint(objectHint.members, keys, i, value)
-    } else if (layoutObject !== null) {
+    } else if (template !== null) {
       // Under a copied layout, members take the copied object's members of the same name.
-      memberLayout = layoutObject.members.get(key)?.hint ?? null
-      memberHint = null
+      memberLayout = template.members.get(key)?.hint ?? null
     }
-    const text = `${member ? member.keyRaw : JSON.stringify(key)}: ${renderValue(value[key], memberHint, false, memberLayout)}`
+    const text = `${member ? member.keyRaw : JSON.stringify(key)}: ${renderValue(value[key], memberHint, memberLayout)}`
     if (i === keys.length - 1) return text
     return text + (member?.blankAfter ? ',\n\n' : broken ? ',\n' : ', ')
   })
   return `${broken ? '{\n' : '{'}${parts.join('')}${broken ? '\n}' : '}'}`
 }
 
-function renderValue(
-  value: JsonValue,
-  hint: SourceHint | null,
-  layoutBroken: boolean,
-  layout: SourceHint | null,
-): string {
-  if (Array.isArray(value)) return renderArray(value, hint, layoutBroken || arrayLayoutBroken(layout))
-  if (isObject(value)) return renderObject(value, hint, layoutBroken, layout)
+function renderValue(value: JsonValue, hint: SourceHint | null, layout: SourceHint | null): string {
+  if (Array.isArray(value)) return renderArray(value, hint, layout)
+  if (isObject(value)) return renderObject(value, hint, layout)
   if (hint?.type === 'scalar' && hint.value === value) return hint.raw
   return JSON.stringify(value)
 }
@@ -283,12 +286,12 @@ function renderValue(
 /**
  * Text that Prettier reads as the source with the same change made by hand. Unchanged scalars and keys keep their source
  * spelling, objects keep their broken or inline layout, and a blank line after an unchanged member or item is kept. Anything
- * new is compact JSON, except that:
- * - a new object in an array takes the layout of its nearest existing neighbour;
- * - a new object or array member of an existing object takes the layout of its nearest sibling of the same kind, with
- *   that sibling's nested members matched by key.
+ * new is compact JSON, except that it copies the broken-or-inline layout of an existing value, all the way down (object
+ * members by key, array items by index, then the last item):
+ * - an array item with no source of its own kind copies its nearest existing neighbour;
+ * - a new object or array member of an existing object copies its nearest sibling of the same kind.
  * A null hint renders a value that has no source.
  */
 export function renderJson(value: JsonValue, hint: SourceHint | null): string {
-  return renderValue(value, hint, false, null)
+  return renderValue(value, hint, null)
 }

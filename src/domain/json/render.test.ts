@@ -195,6 +195,73 @@ describe('renderJson', () => {
   })
 })
 
+describe('a new array item copies its neighbour layout all the way down', () => {
+  const item = (o: string): string => `{\n  "id": 1,\n  "options": ${o}\n}`
+  const brokenOpts = '{\n    "a": {\n      "b": 1\n    }\n  }'
+  const src = `[${item(brokenOpts)}]`
+
+  it('breaks an inner object the neighbour breaks, found by key', () => {
+    const out = renderJson(
+      [
+        { id: 1, options: { a: { b: 1 } } },
+        { id: 2, options: { a: { b: 2 } } },
+      ],
+      hintsOf(src),
+    )
+    expect(out.endsWith(',{\n"id": 2,\n"options": {\n"a": {\n"b": 2\n}\n}\n}]')).toBe(true)
+  })
+
+  it('keeps an inner object inline when the neighbour has it inline', () => {
+    const inline = `[{\n"options": { "a": 1 }\n}]`
+    const out = renderJson([{ options: { a: 1 } }, { options: { a: 2 } }], hintsOf(inline))
+    expect(out).toBe('[{\n"options": {"a": 1}\n},{\n"options": {"a": 2}\n}]')
+  })
+
+  it('ignores a template member that is missing or of another kind', () => {
+    const out = renderJson([{ o: 1 }, { o: { a: 1 }, p: { b: 1 } }], hintsOf('[{\n"o": 1\n}]'))
+    expect(out).toBe('[{\n"o": 1\n},{\n"o": {"a": 1},\n"p": {"b": 1}\n}]')
+  })
+
+  it('ignores a template of the wrong kind', () => {
+    expect(renderJson([{ a: 1 }, [{ b: 1 }]], hintsOf('[{\n"a": 1\n}]'))).toBe('[{\n"a": 1\n},[{"b": 1}]]')
+    expect(renderJson([[{ b: 1 }], { a: { c: 1 } }], hintsOf('[[{\n"b": 1\n}]]'))).toBe(
+      '[[{\n"b": 1\n}],{"a": {"c": 1}}]',
+    )
+  })
+
+  it('takes array items by index, then the neighbour array last item', () => {
+    const hint = hintsOf('[{\n"l": [{\n"x": 1\n}, {\n"x": 2\n}]\n}]')
+    const out = renderJson([{ l: [{ x: 1 }, { x: 2 }] }, { l: [{ x: 1 }, { x: 2 }, { x: 3 }] }], hint)
+    expect(out).toBe('[{\n"l": [{\n"x": 1\n},{\n"x": 2\n}]\n},{\n"l": [{\n"x": 1\n},{\n"x": 2\n},{\n"x": 3\n}]\n}]')
+  })
+
+  it('gives the default for items of a new array when the neighbour array is empty', () => {
+    const out = renderJson([{ l: [] }, { l: [{ x: 1 }] }], hintsOf('[{\n"l": []\n}]'))
+    expect(out).toBe('[{\n"l": []\n},{\n"l": [{"x": 1}]\n}]')
+  })
+
+  it('reaches objects inside an item that is itself an array', () => {
+    const out = renderJson([[{ a: 1 }], [{ a: 2 }]], hintsOf('[[{\n"a": 1\n}]]'))
+    expect(out).toBe('[[{\n"a": 1\n}],[{\n"a": 2\n}]]')
+  })
+
+  it('treats an array item matched to a non-array as new', () => {
+    const out = renderJson([[{ a: 1 }], [{ a: 2 }]], hintsOf('[[{\n"a": 1\n}], 5]'))
+    expect(out).toBe('[[{\n"a": 1\n}],[{\n"a": 2\n}]]')
+  })
+
+  it('keeps the layout of hinted objects when nothing is new', () => {
+    const text = '[{\n"a": { "b": 1 }\n}, {\n"a": { "b": 2 }\n}]'
+    expect(renderJson(JSON.parse(text) as JsonValue, hintsOf(text))).toBe('[{\n"a": {"b": 1}\n},{\n"a": {"b": 2}\n}]')
+  })
+
+  it('handles a long run of new items', () => {
+    const many = Array.from({ length: 5000 }, (_, i) => ({ a: i }))
+    const out = renderJson([{ a: -1 }, ...many], hintsOf('[{\n"a": -1\n}]'))
+    expect(out.startsWith('[{\n"a": -1\n},{\n"a": 0\n}')).toBe(true)
+  })
+})
+
 describe('moves keep their layout through Prettier', () => {
   const source = `[
   {
