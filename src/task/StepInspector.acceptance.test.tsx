@@ -54,7 +54,10 @@ describe('AT-2: a form step is described by its plugin', () => {
     const step = await findStepSection()
     const text = textOf(step)
     expect(text).toContain('npqs-visual-sample-draw--officer-review')
-    expect(text).toContain(OFFICER_REVIEW)
+    expect(within(step).getByRole('button', { name: `Copy path ${OFFICER_REVIEW}` })).toHaveAttribute(
+      'title',
+      OFFICER_REVIEW,
+    )
     expect(text).toMatch(labelled('task_type', 'USER_INPUT'))
     expect(text).toContain(String(builtinDescriptor('USER_INPUT').title))
     expect(text).toMatch(labelled('mode', 'suspends'))

@@ -83,9 +83,10 @@ describe('the inspector’s header', () => {
     expect(screen.getByRole('heading', { name: 'b' })).toBeInTheDocument()
   })
 
-  it('shows an edge by its id with a close button, and the workflow by its name with none', async () => {
+  it('shows an edge by its ends with its id and a close button, and the workflow by its name with none', async () => {
     const edge = await setup({ element: 'edge', index: 1, id: 'e1' })
-    expect(screen.getByRole('heading', { name: 'e1' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /→/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy id e1' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Clear selection' })).toBeInTheDocument()
     expect(edge.onSelect).not.toHaveBeenCalled()
   })

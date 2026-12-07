@@ -1,6 +1,6 @@
-import { useState } from 'react'
-import { CheckIcon, CopyIcon, Cross2Icon } from '@radix-ui/react-icons'
-import { Button, Code, Heading, IconButton, Text } from '@radix-ui/themes'
+import { Cross2Icon } from '@radix-ui/react-icons'
+import { Button, Heading, IconButton, Text } from '@radix-ui/themes'
+import { IdLine } from '@/ui/ObjectHeader'
 
 export interface PanelHeaderProps {
   /** What the panel shows: `Node`, `Edge`, `Workflow`. */
@@ -21,47 +21,20 @@ export interface PanelHeaderProps {
  * while the content scrolls.
  */
 export function PanelHeader({ kind, title, id, primary, hint, onClose }: PanelHeaderProps) {
-  const [copied, setCopied] = useState(false)
-  function copy(): void {
-    if (id === undefined) return
-    void navigator.clipboard.writeText(id).then(
-      () => {
-        setCopied(true)
-        window.setTimeout(() => setCopied(false), 1500)
-      },
-      () => setCopied(false),
-    )
-  }
   return (
     <div className="sticky top-0 z-[1] -mx-5 flex items-start gap-3 border-b border-(--gray-a4) bg-(--color-panel-solid) px-5 py-3">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Text size="1" color="gray" weight="medium">
+        <Text size="1" color="gray" weight="medium" className="tracking-wide uppercase">
           {kind}
         </Text>
-        <Heading as="h2" size="4" title={title} className="line-clamp-2 break-words">
+        <Heading as="h2" size="4" title={title} className="line-clamp-2 [overflow-wrap:break-word]">
           {title}
         </Heading>
+        {id !== undefined && <IdLine id={id} />}
         {hint !== undefined && (
           <Text size="1" color="gray">
             {hint}
           </Text>
-        )}
-        {id !== undefined && (
-          <span className="flex min-w-0 items-center gap-1">
-            <Code variant="ghost" size="1" color="gray" className="min-w-0 [overflow-wrap:anywhere]">
-              {id}
-            </Code>
-            <IconButton
-              size="1"
-              variant="ghost"
-              color="gray"
-              aria-label="Copy id"
-              title={copied ? 'Copied' : 'Copy id'}
-              onClick={copy}
-            >
-              {copied ? <CheckIcon /> : <CopyIcon />}
-            </IconButton>
-          </span>
         )}
       </div>
       {primary && (

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Badge, Button, Code, Heading, Text } from '@radix-ui/themes'
+import { Badge, Button, Code, Text } from '@radix-ui/themes'
 import { isJsonObject } from '@/domain/artifacts/parse'
 import type { Artifact } from '@/domain/artifacts/types'
 import { assignFieldReferences, type OpenTarget } from '@/domain/drilldown'
@@ -7,11 +7,21 @@ import { describeStep, type FieldDescription, type StepDescription } from '@/dom
 import type { Reference, ReferenceIndex } from '@/domain/references'
 import type { Workspace } from '@/domain/workspace'
 import { otherFields, plainValue } from '@/canvas/fieldValues'
-import { FieldList, OtherFields, Section } from '@/canvas/inspectorParts'
+import {
+  Chips,
+  EnumBadge,
+  FieldList,
+  Mono,
+  OtherFields,
+  PanelObject,
+  Section,
+  type FieldRow,
+} from '@/canvas/inspectorParts'
 import { ArtifactNotices } from '@/task/ArtifactNotices'
 import { LoadErrorNote } from '@/task/LoadErrorNote'
 import { ReferenceLink } from '@/task/ReferenceLink'
-import { PathText } from '@/ui/PathText'
+import { ObjectHeader } from '@/ui/ObjectHeader'
+import { useShowAllFields } from '@/ui/showAllFields'
 
 export interface StepInspectorProps {
   workspace: Workspace
@@ -25,18 +35,15 @@ export interface StepInspectorProps {
 const MODELLED = ['id', 'task_type', 'output_namespace', 'plugin_properties', 'draft', 'extensions']
 
 function Json({ value }: { value: unknown }) {
-  return (
-    <Code variant="ghost" size="2" className="[overflow-wrap:anywhere]">
-      {plainValue(value)}
-    </Code>
-  )
+  return <Mono>{plainValue(value)}</Mono>
 }
 
-function requirement(field: FieldDescription): string {
+/** When the field must be set, or null for an optional one. */
+function requirement(field: FieldDescription): string | null {
   if (field.requiredWhen !== null) {
     return `required when ${field.requiredWhen.input} ${field.requiredWhen.mapped ? 'is mapped' : 'is not mapped'}`
   }
-  return field.required ? 'required' : 'optional'
+  return field.required ? 'required' : null
 }
 
 /** The pointer's depth below `/plugin_properties`: 0 for a top-level member. */
@@ -46,20 +53,29 @@ function FieldItem({
   field,
   references,
   workspace,
+  index,
   onOpen,
 }: {
   field: FieldDescription
   references: Reference[]
   workspace: Workspace
+  index: ReferenceIndex
   onOpen?: (t: OpenTarget) => void
 }) {
+  const showAll = useShowAllFields()
   const only = references.length === 1 ? references[0] : undefined
   // A link to the very id the field holds already shows that id.
   const valueIsLink = only !== undefined && only.targetId === field.value
+  const required = requirement(field)
+  const unset = !field.present && required === null
   return (
-    <li className="flex flex-col gap-1 py-2" style={{ paddingLeft: `${depthOf(field.pointer) * 12}px` }}>
+    <li
+      className="flex flex-col gap-1 py-2"
+      style={{ paddingLeft: `${depthOf(field.pointer) * 12}px` }}
+      {...(unset ? { 'data-unset': '', hidden: !showAll } : {})}
+    >
       <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <Code variant="ghost" weight="medium" className="[overflow-wrap:anywhere]">
+        <Code variant="ghost" size="2" weight="medium" className="[overflow-wrap:break-word]">
           {field.name}
         </Code>
         {!valueIsLink &&
@@ -76,21 +92,26 @@ function FieldItem({
         <ReferenceLink
           key={reference.pointers.join('\0')}
           workspace={workspace}
+          index={index}
           reference={reference}
           value={field.value}
           onOpen={onOpen}
         />
       ))}
-      <span className="flex flex-wrap items-baseline gap-2">
-        <Badge variant="soft" color={field.required || field.requiredWhen ? 'indigo' : 'gray'} size="1">
-          {requirement(field)}
-        </Badge>
-        {field.schema.description !== undefined && (
-          <Text size="1" color="gray">
-            {field.schema.description}
-          </Text>
-        )}
-      </span>
+      {(required !== null || field.schema.description !== undefined) && (
+        <span className="flex flex-wrap items-baseline gap-2">
+          {required !== null && (
+            <Badge variant="soft" color="indigo" size="1">
+              {required}
+            </Badge>
+          )}
+          {field.schema.description !== undefined && (
+            <Text size="1" color="gray">
+              {field.schema.description}
+            </Text>
+          )}
+        </span>
+      )}
     </li>
   )
 }
@@ -101,7 +122,7 @@ function Extension({ item }: { item: unknown }) {
   return (
     <span className="flex flex-col gap-1">
       <span className="flex flex-wrap items-baseline gap-x-3">
-        <Code variant="ghost" weight="medium">
+        <Code variant="ghost" size="2" weight="medium">
           {id}
         </Code>
         {phase !== undefined && (
@@ -131,17 +152,27 @@ function Extensions({ value }: { value: unknown }) {
 
 function Plugin({ description, namespace }: { description: StepDescription; namespace: ReactNode }) {
   const { entry, taskType } = description
-  const rows: { label: string; hint?: string; value: ReactNode }[] = [
+  const rows: FieldRow[] = [
     {
       label: 'Plugin',
       hint: 'task_type',
-      value: taskType === null ? <Text color="gray">not a string</Text> : <Code variant="ghost">{taskType}</Code>,
+      value:
+        taskType === null ? (
+          <Text color="gray">not a string</Text>
+        ) : (
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <EnumBadge value={taskType} />
+            {entry !== null && <Text size="2">{entry.descriptor.title}</Text>}
+          </span>
+        ),
     },
   ]
   if (entry !== null) {
-    rows.push({ label: 'title', value: entry.descriptor.title })
-    if (entry.descriptor.mode !== null) rows.push({ label: 'mode', value: entry.descriptor.mode })
-    if (entry.descriptor.states.length > 0) rows.push({ label: 'states', value: entry.descriptor.states.join(', ') })
+    if (entry.descriptor.mode !== null)
+      rows.push({ label: 'Mode', value: <Text size="2">{entry.descriptor.mode}</Text> })
+    if (entry.descriptor.states.length > 0) {
+      rows.push({ label: 'States', value: <Chips values={entry.descriptor.states} label="States" /> })
+    }
   }
   if (namespace !== null) rows.push({ label: 'Writes to', hint: 'output_namespace', value: namespace })
   return (
@@ -162,8 +193,8 @@ function Plugin({ description, namespace }: { description: StepDescription; name
 export function StepInspector({ workspace, index, step, onOpen, onEdit }: StepInspectorProps) {
   if (step.model?.kind !== 'subtask_template') {
     return (
-      <section aria-label="Step template" className="flex flex-col gap-3">
-        <Text size="1" color="gray" weight="medium">
+      <PanelObject label="Step template">
+        <Text size="1" color="gray" weight="medium" className="tracking-wide uppercase">
           Step template
         </Text>
         {step.loadError === null ? (
@@ -171,7 +202,7 @@ export function StepInspector({ workspace, index, step, onOpen, onEdit }: StepIn
         ) : (
           <LoadErrorNote artifact={step} />
         )}
-      </section>
+      </PanelObject>
     )
   }
   const value = step.model.value
@@ -183,16 +214,8 @@ export function StepInspector({ workspace, index, step, onOpen, onEdit }: StepIn
   const namespace = value.output_namespace === undefined ? null : <Json value={value.output_namespace} />
   const rest = otherFields(value, MODELLED)
   return (
-    <section aria-label="Step template" className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <Text size="1" color="gray" weight="medium">
-          Step template
-        </Text>
-        <Heading as="h3" size="4" className="[overflow-wrap:anywhere]">
-          {step.ref.id}
-        </Heading>
-        <PathText path={step.path} copy />
-      </div>
+    <PanelObject label="Step template">
+      <ObjectHeader kind="Step template" title={step.ref.id} id={step.ref.id} path={step.path} level="3" />
       <ArtifactNotices artifact={step} />
       {onEdit && (
         <div>
@@ -211,6 +234,7 @@ export function StepInspector({ workspace, index, step, onOpen, onEdit }: StepIn
                 field={field}
                 references={byField.get(field.pointer) ?? []}
                 workspace={workspace}
+                index={index}
                 onOpen={onOpen}
               />
             ))}
@@ -222,7 +246,7 @@ export function StepInspector({ workspace, index, step, onOpen, onEdit }: StepIn
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {description.undeclared.map((member) => (
               <li key={member.pointer} className="flex flex-col gap-1">
-                <Code variant="ghost" weight="medium">
+                <Code variant="ghost" size="2" weight="medium">
                   {member.name ?? 'plugin_properties'}
                 </Code>
                 <Json value={member.value} />
@@ -238,6 +262,7 @@ export function StepInspector({ workspace, index, step, onOpen, onEdit }: StepIn
               <ReferenceLink
                 key={reference.pointers.join('\0')}
                 workspace={workspace}
+                index={index}
                 reference={reference}
                 value={undefined}
                 onOpen={onOpen}
@@ -247,16 +272,16 @@ export function StepInspector({ workspace, index, step, onOpen, onEdit }: StepIn
         </Section>
       )}
       {value.draft !== undefined && (
-        <Section title="draft">
+        <Section title="Draft">
           <Json value={value.draft} />
         </Section>
       )}
       {value.extensions !== undefined && (
-        <Section title="extensions">
+        <Section title="Extensions">
           <Extensions value={value.extensions} />
         </Section>
       )}
       <OtherFields fields={rest} />
-    </section>
+    </PanelObject>
   )
 }

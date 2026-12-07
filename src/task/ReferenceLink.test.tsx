@@ -183,3 +183,82 @@ describe('ReferenceLink', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 })
+
+describe('ReferenceLink on one line', () => {
+  const macroLink = (workspace: Workspace, node: number) =>
+    linkOf(workspace, 'b', 'workflow', 'macro', `/nodes/${node}/task_template_id`)
+
+  it('names its state on the dot, and keeps the id, kind and path in the tooltip and description', async () => {
+    const { workspace } = await taskWorkspace()
+    render(
+      <Theme>
+        <ReferenceLink workspace={workspace} reference={macroLink(workspace, 1)} value="tt" onOpen={vi.fn()} />
+      </Theme>,
+    )
+    expect(screen.getByRole('img', { name: 'Resolved' })).toHaveAttribute('title', 'Resolved')
+    const link = screen.getByRole('button', { name: 'tt' })
+    expect(link).toHaveAccessibleDescription('resolved · task_template · b/tt.json')
+    expect(link).toHaveAttribute('title', 'tt · task_template · b/tt.json · resolved')
+    // The kind and path sit only in the description, not on screen.
+    expect(screen.getByText('resolved · task_template · b/tt.json')).toHaveClass('sr-only')
+  })
+
+  it('shows the target’s title when it has one, with the id moved into the description', async () => {
+    const { workspace } = await taskWorkspace()
+    const index = buildReferenceIndex(workspace)
+    const { rerender } = render(
+      <Theme>
+        <ReferenceLink
+          workspace={workspace}
+          index={index}
+          reference={macroLink(workspace, 1)}
+          value="tt"
+          onOpen={vi.fn()}
+        />
+      </Theme>,
+    )
+    const link = screen.getByRole('button', { name: 'Render' })
+    expect(link).toHaveAccessibleDescription('tt · resolved · task_template · b/tt.json')
+    expect(link.querySelector('.font-mono')).toBeNull()
+    rerender(
+      <Theme>
+        <ReferenceLink
+          workspace={workspace}
+          index={index}
+          byId
+          reference={macroLink(workspace, 1)}
+          value="tt"
+          onOpen={vi.fn()}
+        />
+      </Theme>,
+    )
+    expect(screen.getByRole('button', { name: 'tt' }).querySelector('.font-mono')).not.toBeNull()
+  })
+
+  it('marks a missing target amber and says "missing", with the message in its description', async () => {
+    const { workspace } = await taskWorkspace()
+    render(
+      <Theme>
+        <ReferenceLink workspace={workspace} reference={macroLink(workspace, 2)} value="missing-template" />
+      </Theme>,
+    )
+    const dot = screen.getByRole('img', { name: 'Missing' })
+    expect(dot.className).toContain('--amber-9')
+    expect(screen.getByText('missing')).toBeVisible()
+    expect(screen.getByText('missing-template').closest('[aria-describedby]')).toHaveAccessibleDescription(
+      'not found: task template or step template missing-template in bundle b',
+    )
+  })
+
+  it('marks a target that failed to load red', async () => {
+    const { workspace } = await taskWorkspace((files) => {
+      files['b/tt.json'] = '{\n'
+    })
+    render(
+      <Theme>
+        <ReferenceLink workspace={workspace} reference={macroLink(workspace, 1)} value="tt" />
+      </Theme>,
+    )
+    expect(screen.getByRole('img', { name: 'Failed to load' }).className).toContain('--red-9')
+  })
+})

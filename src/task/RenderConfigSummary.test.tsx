@@ -50,7 +50,7 @@ describe('RenderConfigSummary', () => {
     expect(text).toContain('visible in: ["A"]')
     expect(text).toContain('needs data key')
     expect(text).toContain('needs claim')
-    expect(text).toContain('“Go”')
+    expect(text).toContain('Go')
     expect(text).toContain('primary_action')
     expect(text).toContain('odd')
     expect(text).toContain('actions')
@@ -113,5 +113,38 @@ describe('RenderConfigSummary edit', () => {
 
   it('has no edit button without onEdit', async () => {
     expect(within(await withEdit(undefined)).queryByRole('button', { name: 'Edit render config' })).toBeNull()
+  })
+})
+
+describe('RenderConfigSummary layout', () => {
+  it('heads the summary with the render config’s title and its id once, with no title row', async () => {
+    const panel = await setup()
+    expect(within(panel).getByRole('heading', { name: 'Render' })).toBeInTheDocument()
+    expect(within(panel).getAllByText('tt:render')).toHaveLength(1)
+    expect([...panel.querySelectorAll('.rt-DataListLabel')].map((l) => l.textContent)).not.toContain('title')
+  })
+
+  it('heads a section with its title and a projector badge, and offers a labelled "Preview form" on a FORM section', async () => {
+    const panel = await setup({
+      id: 'tt:render',
+      title: 'Render',
+      sections: { main: { title: 'Your application', templateId: 'tt:form', projector: 'FORM', dataKey: 'k' } },
+    })
+    const section = within(panel).getByRole('listitem', { name: 'main' })
+    expect(within(section).getByText('Your application')).toHaveAttribute('title', 'Section main')
+    expect(within(section).getByText('FORM').closest('.rt-Badge')).not.toBeNull()
+    const preview = within(section).getByRole('button', { name: 'Preview form tt:form' })
+    expect(preview).toHaveTextContent('Preview form')
+    expect(preview.querySelector('svg')).not.toBeNull()
+  })
+
+  it('keeps a section’s data key, visibility and buttons in closed details that say what they hold', async () => {
+    const panel = await setup({
+      id: 'tt:render',
+      sections: { s: { dataKey: 'k', visibleWhen: { states: ['A'] }, handles: [{ command: 'go', label: 'Go' }] } },
+    })
+    const details = within(panel).getByRole('listitem', { name: 's' }).querySelector('details')!
+    expect(details.open).toBe(false)
+    expect(details.querySelector('summary')).toHaveTextContent('Details · data key · shown when · 1 button')
   })
 })
