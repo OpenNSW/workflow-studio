@@ -1,7 +1,7 @@
 import { BaseEdge, useStore, type EdgeProps } from '@xyflow/react'
 import { conditionSummary, routePath } from '@/canvas/graph/format'
 import { LOW_DETAIL_ZOOM } from '@/canvas/graph/layout'
-import { DIMMED_OPACITY, EDGE_COLOR, type WorkflowFlowEdge } from '@/canvas/canvasModel'
+import { DIMMED_OPACITY, EDGE_COLOR, markerDescriptionId, type WorkflowFlowEdge } from '@/canvas/canvasModel'
 
 const CHAR_WIDTH = 6.4
 const BADGE_RADIUS = 10
@@ -16,7 +16,7 @@ function ordinal(n: number): string {
 export function WorkflowEdgeView({ id, data, selected, markerEnd }: EdgeProps<WorkflowFlowEdge>) {
   const lowDetail = useStore((s) => s.transform[2] < LOW_DETAIL_ZOOM)
   if (!data) return null
-  const { route, order, orderOf, condition, title, path } = data
+  const { route, order, orderOf, condition, title, path, marker, dangling } = data
   const shown = condition === null ? null : conditionSummary(condition)
   const pillWidth = shown === null ? 0 : Array.from(shown).length * CHAR_WIDTH + 14
   const badgeX = shown === null ? 0 : -pillWidth / 2 - BADGE_RADIUS - 4
@@ -28,12 +28,25 @@ export function WorkflowEdgeView({ id, data, selected, markerEnd }: EdgeProps<Wo
         markerEnd={markerEnd}
         interactionWidth={20}
         style={{
-          stroke: selected ? 'var(--accent-9)' : EDGE_COLOR,
+          stroke: selected ? 'var(--accent-9)' : dangling ? 'var(--red-9)' : EDGE_COLOR,
           strokeWidth: selected ? 2.5 : 1.5,
-          strokeDasharray: route.kind === 'back' ? '6 4' : undefined,
+          strokeDasharray: route.kind === 'back' || dangling ? '6 4' : undefined,
         }}
       />
       {condition === null ? <title>{title}</title> : <title data-title="condition">{condition}</title>}
+      {marker !== null && <desc id={markerDescriptionId(id)}>{marker.description}</desc>}
+      {marker !== null && (
+        <g
+          transform={`translate(${route.label.x} ${route.label.y - 18})`}
+          aria-hidden="true"
+          data-marker={marker.severity}
+        >
+          <circle r={9} fill={marker.severity === 'error' ? 'var(--red-9)' : 'var(--amber-9)'} />
+          <text textAnchor="middle" dominantBaseline="central" fontSize={11} fontWeight={600} fill="white">
+            {marker.errors > 0 ? marker.errors : marker.warnings}
+          </text>
+        </g>
+      )}
       {!lowDetail && (shown !== null || order !== null) && (
         <g transform={`translate(${route.label.x} ${route.label.y})`} pointerEvents="all">
           {shown !== null && (

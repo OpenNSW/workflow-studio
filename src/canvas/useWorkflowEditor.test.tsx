@@ -8,7 +8,6 @@ import { StudioError } from '@/domain/storage'
 import { createMemoryStore, etagOf } from '@/domain/memoryStore'
 import { findArtifact, openWorkspace } from '@/domain/workspace'
 import { applyPrepared, prepareChain } from '@/domain/change'
-import { gateSave } from '@/domain/saveCheck'
 import { addNode, deleteNode, moveNode, renameNode, setWorkflowName } from '@/domain/workflowEdit/ops'
 import { useWorkflowEditor } from '@/canvas/useWorkflowEditor'
 
@@ -341,7 +340,6 @@ describe('useWorkflowEditor: the seam when the editor changes between the two ca
       hook.result.current.apply((s) => setWorkflowName(s, 'Between'))
     })
     const parts = await prepareChain(workspace, steps)
-    gateSave(parts, { pins: new Map() })
     const applied = await applyPrepared(store, parts, 'Create step and use it')
     act(() => hook.result.current.seam.commitSaved(applied, 'job', STEP))
     expect(hook.result.current.dirty).toBe(true)

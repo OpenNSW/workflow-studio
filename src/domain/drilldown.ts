@@ -170,8 +170,8 @@ export type NodeDrill =
 /**
  * What a workflow node leads to, from the kind of the artifact its `task_template_id` names.
  *
- * Limitation: a dangling TASK in a workflow whose level isn't `task` is read as a task. A hand-made task-level
- * workflow that no task template runs, and whose only TASK dangles, has level `unknown`, so its node offers "Open task".
+ * Limitation: a dangling TASK in a workflow whose level isn't `task` is treated as a task. A hand-made step workflow that
+ * no task template runs and that isn't pinned reads `macro`, so its dangling node offers "Open task".
  */
 export function nodeDrill(ws: Workspace, index: ReferenceIndex, workflow: Artifact, nodeIndex: number): NodeDrill {
   if (workflow.model?.kind !== 'workflow') return { kind: 'none' }

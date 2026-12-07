@@ -20,6 +20,8 @@ export interface InspectorEditApi {
   /** The layout file's `regions` isn't a list, so region names can't be edited. */
   regionsReadOnly: boolean
   seam: WorkflowEditSeam
+  /** The workflow's path: fields carry it in `data-problem-target`, so a problem can find its field. */
+  path?: string
   /** What "Create task" and "Create step" write against; without it the inspector offers neither. */
   create?: {
     /** The workspace as it is on disk, not the one the inspector previews. */

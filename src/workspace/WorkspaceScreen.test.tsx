@@ -27,7 +27,7 @@ function fakeClient(overrides: Partial<StudioClient> = {}): StudioClient {
   }
 }
 
-const LAYOUT_MACRO = JSON.stringify({ schema: 'workflow-studio/layout@1', level: 'macro', nodes: [] })
+const LAYOUT_TASK = JSON.stringify({ schema: 'workflow-studio/layout@1', level: 'task', nodes: [] })
 
 describe('WorkspaceScreen', () => {
   it('pre-fills the path from initialPath and does not open it by itself', () => {
@@ -277,10 +277,10 @@ describe('WorkspaceScreen', () => {
   it('groups a workflow by its pinned level once the layout files are read', async () => {
     const files = {
       ...FILES,
-      'demo/.layout/w.layout': JSON.stringify({ schema: 'workflow-studio/layout@1', level: 'macro', nodes: [] }),
+      'demo/.layout/w.layout': JSON.stringify({ schema: 'workflow-studio/layout@1', level: 'task', nodes: [] }),
     }
     render(<WorkspaceScreen client={fakeClient()} opened={await opened(files)} />)
-    expect(await screen.findByRole('heading', { level: 4, name: /Macro workflows/ })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 4, name: /Task workflows/ })).toBeInTheDocument()
   })
 
   it('warns when the level pins cannot be read and keeps the inferred grouping', async () => {
@@ -288,7 +288,7 @@ describe('WorkspaceScreen', () => {
     const store = { ...o.store, read: () => Promise.reject(new Error('server gone')) }
     render(<WorkspaceScreen client={fakeClient()} opened={{ ...o, store }} />)
     expect(await screen.findByText(/Couldn't read level pins: server gone/)).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 4, name: /Other workflows/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 4, name: /Macro workflows/ })).toBeInTheDocument()
   })
 
   it('drops pins that arrive after the workspace was closed', async () => {
@@ -305,7 +305,7 @@ describe('WorkspaceScreen', () => {
   })
 
   it('ignores the pins of a workspace that was replaced while they were being read', async () => {
-    const pinned = { ...FILES, 'demo/.layout/w.layout': LAYOUT_MACRO }
+    const pinned = { ...FILES, 'demo/.layout/w.layout': LAYOUT_TASK }
     const a = await opened(pinned)
     const b = await opened(FILES)
     let release: () => void = () => {}
@@ -318,12 +318,12 @@ describe('WorkspaceScreen', () => {
     const client = fakeClient()
     const { rerender } = render(<WorkspaceScreen client={client} opened={{ ...a, store: storeA }} />)
     rerender(<WorkspaceScreen client={client} opened={b} />)
-    expect(await screen.findByRole('heading', { level: 4, name: /Other workflows/ })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 4, name: /Macro workflows/ })).toBeInTheDocument()
     await act(async () => {
       release()
       await Promise.resolve()
     })
-    expect(screen.getByRole('heading', { level: 4, name: /Other workflows/ })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { level: 4, name: /Macro workflows/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 4, name: /Macro workflows/ })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 4, name: /Task workflows/ })).not.toBeInTheDocument()
   })
 })

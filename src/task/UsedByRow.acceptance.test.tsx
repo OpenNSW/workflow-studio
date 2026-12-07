@@ -59,8 +59,9 @@ describe('Decision: a task template that fails to load is missing from "Used by"
     await waitFor(() => expect(textOf(panel)).toContain('tnsw/npqs/4-0b-visual_sample_draw_at_site/workflow.json'))
     expect(textOf(panel)).not.toContain(AT_SITE_TEMPLATE)
     expect(within(panel).queryByRole('button', { name: /^Open task\b/ })).toBeNull()
-    // Its TASK node still starts a step template, so the level is still task, and the step still opens.
-    expect(textOf(panel)).toMatch(labelled('level', 'task'))
+    // With no loaded task template naming it, the host level rule reads it as macro (#7; approved re-stub, 2026-11-30).
+    // Its TASK node's step template still opens.
+    expect(textOf(panel)).toMatch(labelled('level', 'macro'))
     await user.click(node(canvas, 'TASK officer_draw'))
     expect(textOf(await findStepSection())).toMatch(labelled('task_type', 'EXTERNAL_REVIEW'))
   })

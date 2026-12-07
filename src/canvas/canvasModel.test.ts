@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { WorkflowDefinition } from '@/domain/artifacts/types'
 import { buildWorkflowGraph } from '@/canvas/graph/workflowGraph'
 import { layoutWorkflow } from '@/canvas/graph/layout'
-import { canvasColorMode, toFlowEdges, toFlowNodes } from '@/canvas/canvasModel'
+import { canvasColorMode, ghostKey, markerDescriptionId, toFlowEdges, toFlowNodes } from '@/canvas/canvasModel'
+import type { CanvasMarker } from '@/canvas/graph/markers'
 
 const definition: WorkflowDefinition = {
   id: 'w',
@@ -29,10 +30,11 @@ const layout = layoutWorkflow(
 )
 
 describe('toFlowNodes', () => {
-  const nodes = toFlowNodes(graph, layout, {
+  const all = toFlowNodes(graph, layout, {
     selection: { element: 'node', index: 2, id: 't' },
     focus: { element: 'node', index: 1, id: 'g' },
   })
+  const nodes = all.filter((n) => n.type !== 'ghost')
 
   it('places each node by its top-left corner and carries its centre', () => {
     const start = nodes[0]
@@ -48,6 +50,32 @@ describe('toFlowNodes', () => {
     expect(nodes.map((n) => n.selected)).toEqual([false, false, true, false])
   })
 
+  it('draws a stand-in for the node a dangling edge names, outside the tab order and without a centre', () => {
+    const ghosts = all.filter((n) => n.type === 'ghost')
+    expect(ghosts).toHaveLength(1)
+    expect(ghosts[0]).toMatchObject({
+      id: ghostKey(3),
+      draggable: false,
+      connectable: false,
+      selectable: false,
+      ariaLabel: 'missing node nowhere',
+      data: { missingId: 'nowhere', facing: 'left' },
+    })
+    expect(ghosts[0].domAttributes).toEqual({ tabIndex: -1, 'data-missing-node': 'nowhere' })
+  })
+
+  it('gives a node with a marker its description and severity, and none without', () => {
+    const marker: CanvasMarker = { severity: 'error', errors: 1, warnings: 0, description: 'broken' }
+    const marked = toFlowNodes(graph, layout, { selection: null, focus: null, markers: new Map([['n2', marker]]) })
+    expect(marked[2].domAttributes).toMatchObject({
+      'aria-describedby': markerDescriptionId('n2'),
+      'data-problem': 'error',
+    })
+    expect(marked[2].data).toMatchObject({ marker })
+    expect(marked[1].domAttributes).not.toHaveProperty('aria-describedby')
+    expect(marked[1].data).toMatchObject({ marker: null })
+  })
+
   it('describes each kind’s detail line', () => {
     expect(nodes.map((n) => n.data.detail)).toEqual([null, 'EXCLUSIVE_SPLIT', 'tt', 'unknown type WAIT'])
   })
@@ -57,11 +85,22 @@ describe('toFlowEdges', () => {
   const edges = toFlowEdges(graph, layout, { selection: { element: 'edge', index: 1, id: 'e1' }, focus: null })
 
   it('draws only edges with both ends, keyed by file index, with the raw ends as attributes', () => {
-    expect(edges.map((e) => e.id)).toEqual(['e0', 'e1', 'e2'].map((_, i) => `e${i}`))
+    expect(edges.map((e) => e.id)).toEqual(['e0', 'e1', 'e2', 'e3'])
     expect(edges[1].source).toBe('n1')
     expect(edges[1].target).toBe('n2')
     expect(edges[1].domAttributes).toMatchObject({ 'data-source': 'g', 'data-target': 't' })
     expect(edges[1].ariaLabel).toBe('edge e1')
+  })
+
+  it('draws a dangling edge between its anchor and the stand-in, with no source or target attributes', () => {
+    const dangling = edges[3]
+    expect(dangling.source).toBe('n1')
+    expect(dangling.target).toBe(ghostKey(3))
+    expect(dangling.ariaLabel).toBe('edge bad')
+    expect(dangling.data?.dangling).toBe(true)
+    expect(dangling.domAttributes).toMatchObject({ 'data-dangling-end': 'target', 'data-anchor': 'g' })
+    expect(dangling.domAttributes).not.toHaveProperty('data-source')
+    expect(dangling.domAttributes).not.toHaveProperty('data-target')
   })
 
   it('carries the order, the condition and a tooltip', () => {
@@ -70,11 +109,11 @@ describe('toFlowEdges', () => {
     expect(edges[1].data?.title).toBe('g → t')
     expect(edges[2].data?.title).toBe('g → x')
     expect(edges[0].data?.order).toBeNull()
-    expect(edges.map((e) => e.selected)).toEqual([false, true, false])
+    expect(edges.map((e) => e.selected)).toEqual([false, true, false, false])
   })
 
   it('leaves every edge out of the tab order when nothing has focus', () => {
-    expect(edges.map((e) => e.domAttributes?.tabIndex)).toEqual([-1, -1, -1])
+    expect(edges.map((e) => e.domAttributes?.tabIndex)).toEqual([-1, -1, -1, -1])
   })
 })
 

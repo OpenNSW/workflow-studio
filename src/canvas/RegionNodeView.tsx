@@ -1,6 +1,7 @@
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { StackIcon } from '@radix-ui/react-icons'
 import type { RegionFlowNode } from '@/canvas/canvasModel'
+import { ProblemMarker } from '@/canvas/ProblemMarker'
 
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`
 
@@ -8,7 +9,7 @@ const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 
 const EDGE_END = '!size-0 !min-h-0 !min-w-0 !border-0 !opacity-0'
 
 /** A collapsed region: its name and what is inside it. Edges end at it, but nothing can be connected to it. */
-export function RegionNodeView({ data, selected }: NodeProps<RegionFlowNode>) {
+export function RegionNodeView({ id, data, selected }: NodeProps<RegionFlowNode>) {
   const ring = selected ? 'outline-2 outline-offset-2 outline-(--accent-9)' : ''
   return (
     <>
@@ -31,6 +32,7 @@ export function RegionNodeView({ data, selected }: NodeProps<RegionFlowNode>) {
           {`${plural(data.tasks, 'task')} · ${plural(data.gateways, 'gateway')}`}
         </span>
       </div>
+      <ProblemMarker id={id} marker={data.marker} />
       <Handle type="source" position={Position.Right} isConnectable={false} className={EDGE_END} />
     </>
   )

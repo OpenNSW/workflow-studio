@@ -14,6 +14,14 @@ const task: ArtifactView = { screen: 'task', bundle: 'b', templateId: 't', kinds
 const node = { element: 'node' as const, index: 1, id: 'a' }
 const edge = { element: 'edge' as const, index: 1, id: 'e' }
 
+describe('tabAfterSelection with the Problems tab', () => {
+  it('keeps the Problems tab for a chosen element and for a cleared selection', () => {
+    expect(tabAfterSelection({ ...workflow, selection: null, tab: 'problems' }, node)).toBe('problems')
+    expect(tabAfterSelection({ ...task, selection: node, tab: 'problems' }, edge)).toBe('problems')
+    expect(tabAfterSelection({ ...task, selection: node, tab: 'problems' }, null)).toBe('problems')
+  })
+})
+
 describe('tabAfterSelection', () => {
   it('opens Selection for any newly chosen element, a node or an edge, and for a different one', () => {
     expect(tabAfterSelection(task, edge)).toBe('selection')

@@ -22,6 +22,8 @@ export interface PluginPropertiesFormProps {
   loaded: JsonValue
   edit: (f: (value: JsonValue) => JsonValue) => Refusal | null
   onJsonError: (pointer: string, error: JsonParseError | null) => void
+  /** Draws only the declared fields this accepts, and neither the members the descriptor doesn't declare nor an opaque step's JSON. */
+  only?: (field: FieldDescription) => boolean
 }
 
 const PROPERTIES = 'plugin_properties'
@@ -154,11 +156,12 @@ function PluginField({
  * plugin has no descriptor gets one JSON field for the whole value.
  */
 export function PluginPropertiesForm(props: PluginPropertiesFormProps) {
-  const { workspace, value, loaded, edit, onJsonError } = props
+  const { workspace, value, loaded, edit, onJsonError, only } = props
   // The model types a step's members loosely; the draft is the parsed file, so it has the same shape.
   const step = isJsonObject(value) ? (value as unknown as StepTemplate) : ({ id: '' } as StepTemplate)
   const description = describeStep(step, workspace.plugins)
   const properties = getAt(value, [PROPERTIES])
+  if (description.opaque && only !== undefined) return null
   if (description.opaque) {
     return (
       <div className="flex flex-col gap-2">
@@ -184,10 +187,10 @@ export function PluginPropertiesForm(props: PluginPropertiesFormProps) {
   const whole = description.undeclared.find((m) => m.name === null)
   return (
     <div role="group" aria-label={PROPERTIES} className="flex flex-col gap-4">
-      {description.fields.map((field) => (
+      {description.fields.filter(only ?? (() => true)).map((field) => (
         <PluginField key={field.name} field={field} props={{ ...props, siblings: properties ?? {} }} />
       ))}
-      {whole !== undefined && (
+      {only === undefined && whole !== undefined && (
         <Labelled title="plugin_properties isn't an object" name={PROPERTIES}>
           <JsonField
             label="Whole plugin_properties"
@@ -198,7 +201,7 @@ export function PluginPropertiesForm(props: PluginPropertiesFormProps) {
           />
         </Labelled>
       )}
-      {whole === undefined && (
+      {only === undefined && whole === undefined && (
         <Labelled title="Members the plugin doesn't describe" name={PROPERTIES}>
           <JsonField
             label="Other plugin_properties members"

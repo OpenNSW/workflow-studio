@@ -245,11 +245,52 @@ describe('Design: geometry edits are off while a region is collapsed', () => {
   )
 })
 
+// A workspace that passes #7's save check (the partial tnsw-macros fixture is refused, as designed): workspace-npqs's
+// macro with a batch region, lab_result_split → review_application → lab_result_join, put between start and end in
+// memory. The split and join are shaped as in npqs_workflow.json (approved, 2026-11-30).
+const NPQS_WF = 'npqs/npqs_visual_sample_draw/workflow.json'
+const NPQS_LAYOUT = layoutPathFor(NPQS_WF)!
+
+async function openValidRegion(): Promise<EditableApp> {
+  return openEditable('workspace-npqs', 'npqs', 'npqs_visual_sample_draw', {
+    firstNode: 'GATEWAY lab_result_split',
+    edit: (files) => {
+      const wf = JSON.parse(files[NPQS_WF]) as {
+        nodes: Record<string, unknown>[]
+        edges: Record<string, unknown>[]
+      }
+      wf.nodes.push(
+        {
+          id: 'lab_result_split',
+          name: 'Lab Test Result (Per Item)',
+          type: 'GATEWAY',
+          gateway_type: 'BATCH_SPLIT',
+          batch_gateway: { items_variable: 'commodities', id_field: 'id' },
+        },
+        {
+          id: 'lab_result_join',
+          name: 'Merge Per-Item Lab Test Results',
+          type: 'GATEWAY',
+          gateway_type: 'BATCH_JOIN',
+          batch_join: { gateway_node_id: 'lab_result_split', items_variable: 'commodities', id_field: 'id' },
+        },
+      )
+      wf.edges = [
+        { id: 'e1', source_id: 'start', target_id: 'lab_result_split' },
+        { id: 'e_split', source_id: 'lab_result_split', target_id: 'review_application' },
+        { id: 'e2', source_id: 'review_application', target_id: 'lab_result_join' },
+        { id: 'e_join', source_id: 'lab_result_join', target_id: 'end' },
+      ]
+      files[NPQS_WF] = `${JSON.stringify(wf, null, 2)}\n`
+    },
+  })
+}
+
 describe('Design: region names are edits', () => {
   it(
     'naming a region makes the editor dirty and is undoable; Save writes only .layout; renaming the split re-keys it',
     async () => {
-      const app = await openMacro()
+      const app = await openValidRegion()
       const { user, canvas, calls, files, store } = app
       await selectNode(user, canvas, 'GATEWAY lab_result_split')
       expect((await findField('Region name')).value).toBe('Lab Test Result (Per Item)')
@@ -265,8 +306,8 @@ describe('Design: region names are edits', () => {
 
       await user.click(toolbarButton('Save'))
       await waitFor(() => expect(calls).toHaveLength(1))
-      expect(calls[0].writes.map((w) => w.path)).toEqual([LAYOUT])
-      expect(store.files()[WF]).toBe(files[WF])
+      expect(calls[0].writes.map((w) => w.path)).toEqual([NPQS_LAYOUT])
+      expect(store.files()[NPQS_WF]).toBe(files[NPQS_WF])
       const written = JSON.parse(calls[0].writes[0].text) as { regions: unknown }
       expect(written.regions).toEqual([{ split: 'lab_result_split', name: 'Lab results' }])
       await waitFor(() => expect(showsDirty()).toBe(false))
@@ -275,8 +316,8 @@ describe('Design: region names are edits', () => {
       await waitFor(() => expect(showsDirty()).toBe(true))
       await user.click(toolbarButton('Save'))
       await waitFor(() => expect(calls).toHaveLength(2))
-      expect(calls[1].writes.map((w) => w.path).sort()).toEqual([LAYOUT, WF].sort())
-      const rekeyed = JSON.parse(calls[1].writes.find((w) => w.path === LAYOUT)!.text) as { regions: unknown }
+      expect(calls[1].writes.map((w) => w.path).sort()).toEqual([NPQS_LAYOUT, NPQS_WF].sort())
+      const rekeyed = JSON.parse(calls[1].writes.find((w) => w.path === NPQS_LAYOUT)!.text) as { regions: unknown }
       expect(rekeyed.regions).toEqual([{ split: 'lab_split', name: 'Lab results' }])
     },
     UI,

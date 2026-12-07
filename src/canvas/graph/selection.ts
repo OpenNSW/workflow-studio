@@ -38,7 +38,7 @@ export function selectionOfKey(graph: WorkflowGraph, key: string): CanvasSelecti
     const node = graph.nodeAt(index)
     return node ? { element: 'node', index, id: node.id } : null
   }
-  const edge = graph.edgeAt(index)
+  const edge = graph.edgeAt(index) ?? graph.danglingAt(index)
   return edge ? { element: 'edge', index, id: edge.id } : null
 }
 
@@ -47,6 +47,16 @@ export function reconcileSelection(graph: WorkflowGraph, s: CanvasSelection): Ca
   if (s === null) return null
   const entry = s.element === 'node' ? graph.nodeAt(s.index) : graph.edgeAt(s.index)
   return entry !== undefined && entry.id === s.id ? s : null
+}
+
+/**
+ * `s` when it names an entry the canvas shows: what `reconcileSelection` keeps, and a dangling edge, which is drawn to a
+ * stand-in for its missing node.
+ */
+export function reconcileShown(graph: WorkflowGraph, s: CanvasSelection): CanvasSelection {
+  if (s === null) return null
+  const dangling = s.element === 'edge' ? graph.danglingAt(s.index) : undefined
+  return dangling !== undefined && dangling.id === s.id ? s : reconcileSelection(graph, s)
 }
 
 export type CanvasKeyAction =
@@ -81,8 +91,9 @@ export function canvasKeyAction(
 }
 
 /**
- * Drawn nodes in file order, then drawn edges in file order. With a collapsed layout, a region's box stands where its
- * split would be, as the split, and the nodes and edges the layout doesn't draw are left out.
+ * Drawn nodes in file order, then drawn edges in file order, a dangling edge among them at its file index. With a
+ * collapsed layout, a region's box stands where its split would be, as the split, and the nodes and edges the layout
+ * doesn't draw are left out.
  */
 export function focusOrder(
   graph: WorkflowGraph,
@@ -92,8 +103,9 @@ export function focusOrder(
   const drawn = (index: number) => layout === undefined || !layout.hidden.has(index) || boxes.has(index)
   return [
     ...graph.nodes.filter((n) => drawn(n.index)).map((n): Chosen => ({ element: 'node', index: n.index, id: n.id })),
-    ...graph.edges
+    ...[...graph.edges, ...graph.danglingEdges]
       .filter((e) => layout === undefined || layout.routes.has(e.index))
+      .sort((a, b) => a.index - b.index)
       .map((e): Chosen => ({ element: 'edge', index: e.index, id: e.id })),
   ]
 }

@@ -1,10 +1,8 @@
 import type { WorkflowDefinition, WorkflowEdge, WorkflowNode } from '@/domain/artifacts/types'
-import { EVALUATION_ORDER_GATEWAYS } from '@/domain/workflowGateways'
+import { EVALUATION_ORDER_GATEWAYS, NODE_TYPES, isOneOf, type NodeType } from '@/domain/workflowGateways'
 import { compareGoStrings } from '@/shared/goStrings'
 
-export type NodeKind = 'START' | 'END' | 'TASK' | 'GATEWAY' | 'SPLIT_TASK' | 'TIMER' | 'SIGNALING' | 'unknown'
-
-const KNOWN_KINDS: readonly string[] = ['START', 'END', 'TASK', 'GATEWAY', 'SPLIT_TASK', 'TIMER', 'SIGNALING']
+export type NodeKind = NodeType | 'unknown'
 
 export { EVALUATION_ORDER_GATEWAYS, compareGoStrings }
 
@@ -46,14 +44,32 @@ export type CantDraw =
   | { element: 'edge'; index: number; id: string; missing: { end: 'source' | 'target'; nodeId: string }[] }
   | { element: 'node'; index: number; id: string; firstIndex: number }
 
+/** An edge with exactly one end that names no node: drawn from the node it does have to a stand-in for the missing one. */
+export interface DanglingEdge {
+  /** Position in the file's `edges` array. */
+  index: number
+  id: string
+  /** The file index of the node the edge does reach. */
+  anchor: number
+  /** Which end of the edge is at the anchor. */
+  anchorEnd: 'source' | 'target'
+  /** The id the missing end names. */
+  missingId: string
+  edge: WorkflowEdge
+}
+
 export interface WorkflowGraph {
   nodes: GraphNode[]
   edges: GraphEdge[]
+  /** The edges with one missing end; each is also in `cantDraw`. */
+  danglingEdges: DanglingEdge[]
   cantDraw: CantDraw[]
   /** The drawn node at this file index. */
   nodeAt(index: number): GraphNode | undefined
   /** The drawn edge at this file index. */
   edgeAt(index: number): GraphEdge | undefined
+  /** The dangling edge at this file index. */
+  danglingAt(index: number): DanglingEdge | undefined
 }
 
 function text(value: unknown): string {
@@ -61,7 +77,7 @@ function text(value: unknown): string {
 }
 
 function nodeKind(type: string): NodeKind {
-  return KNOWN_KINDS.includes(type) ? (type as NodeKind) : 'unknown'
+  return isOneOf(NODE_TYPES, type) ? type : 'unknown'
 }
 
 function toGraphNode(node: WorkflowNode, index: number): GraphNode {
@@ -106,6 +122,7 @@ export function buildWorkflowGraph(definition: WorkflowDefinition): WorkflowGrap
   })
 
   const edges: GraphEdge[] = []
+  const danglingEdges: DanglingEdge[] = []
   definition.edges.forEach((edge, index) => {
     const sourceId = text(edge.source_id)
     const targetId = text(edge.target_id)
@@ -116,6 +133,19 @@ export function buildWorkflowGraph(definition: WorkflowDefinition): WorkflowGrap
       if (!source) missing.push({ end: 'source', nodeId: sourceId })
       if (!target) missing.push({ end: 'target', nodeId: targetId })
       cantDraw.push({ element: 'edge', index, id: text(edge.id), missing })
+      if (missing.length === 1) {
+        const anchored = source ?? target
+        if (anchored) {
+          danglingEdges.push({
+            index,
+            id: text(edge.id),
+            anchor: anchored.index,
+            anchorEnd: source ? 'source' : 'target',
+            missingId: missing[0].nodeId,
+            edge,
+          })
+        }
+      }
       return
     }
     const siblings = outEdges.get(sourceId) ?? []
@@ -142,11 +172,14 @@ export function buildWorkflowGraph(definition: WorkflowDefinition): WorkflowGrap
 
   const nodeByIndex = new Map(nodes.map((n) => [n.index, n]))
   const edgeByIndex = new Map(edges.map((e) => [e.index, e]))
+  const danglingByIndex = new Map(danglingEdges.map((e) => [e.index, e]))
   return {
     nodes,
     edges,
+    danglingEdges,
     cantDraw,
     nodeAt: (index) => nodeByIndex.get(index),
     edgeAt: (index) => edgeByIndex.get(index),
+    danglingAt: (index) => danglingByIndex.get(index),
   }
 }

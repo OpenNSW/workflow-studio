@@ -103,11 +103,12 @@ const sameSelection = (a: CanvasSelection, b: CanvasSelection): boolean =>
   a === b || (a !== null && b !== null && a.element === b.element && a.index === b.index && a.id === b.id)
 
 /**
- * The tab to show after `next` replaces the view's selection: a newly chosen element opens Selection; clearing it goes
- * back to Task in a task view and stays on Selection elsewhere; an unchanged selection keeps the view's tab.
+ * The tab to show after `next` replaces the view's selection: the Problems tab stays, so a list of problems can be walked
+ * through; otherwise a newly chosen element opens Selection; clearing it goes back to Task in a task view and stays on
+ * Selection elsewhere; an unchanged selection keeps the view's tab.
  */
 export function tabAfterSelection(view: CanvasView, next: CanvasSelection): PanelTabId | undefined {
-  if (sameSelection(view.selection ?? null, next)) return view.tab
+  if (sameSelection(view.selection ?? null, next) || view.tab === 'problems') return view.tab
   if (next !== null) return 'selection'
   return view.screen === 'task' ? 'task' : 'selection'
 }

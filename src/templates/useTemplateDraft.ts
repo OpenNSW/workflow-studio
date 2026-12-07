@@ -27,7 +27,7 @@ export interface TemplateDraft {
   problems: ArtifactProblem[]
   saving: boolean
   /** Saves the draft; the caller merges `parts` and `applied` into the app's workspace with `mergeWritten`. */
-  save: (ws: Workspace, store: WorkspaceStore) => Promise<SaveOutcome>
+  save: (ws: Workspace, store: WorkspaceStore, pins?: ReadonlyMap<string, 'macro' | 'task'>) => Promise<SaveOutcome>
 }
 
 /** The JSON value an artifact's model holds; only models of JSON files have one. */
@@ -121,7 +121,11 @@ export function useTemplateDraft(artifact: Artifact): TemplateDraft {
 
   const problems = useMemo(() => checkModelValue(artifact.ref.kind, state.draft), [artifact.ref.kind, state.draft])
 
-  async function save(ws: Workspace, store: WorkspaceStore): Promise<SaveOutcome> {
+  async function save(
+    ws: Workspace,
+    store: WorkspaceStore,
+    pins: ReadonlyMap<string, 'macro' | 'task'> = new Map(),
+  ): Promise<SaveOutcome> {
     const { draft, jsonErrors } = current.current
     const [firstError] = jsonErrors
     if (firstError !== undefined) return { saved: false, refused: pointerOf(firstError[1], firstError[0]) }
@@ -133,7 +137,7 @@ export function useTemplateDraft(artifact: Artifact): TemplateDraft {
     setSaving(true)
     try {
       const part = await prepareArtifactSave(ws, artifact.ref, draft)
-      gateSave([part], { pins: new Map() })
+      gateSave([part], { pins })
       const applied = await applyPrepared(store, [part], part.summary)
       return { saved: true, parts: [part], applied }
     } catch (e) {

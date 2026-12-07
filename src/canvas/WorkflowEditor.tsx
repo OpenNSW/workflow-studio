@@ -4,18 +4,22 @@ import type { OpenTarget } from '@/domain/drilldown'
 import { nodeTitle } from '@/domain/displayNames'
 import type { LoadedEditorMeta } from '@/domain/editorMeta'
 import { buildReferenceIndex } from '@/domain/references'
-import type { SaveProblem } from '@/domain/saveCheck'
+import type { ValidationContext } from '@/domain/validation/context'
 import type { WorkspaceStore } from '@/domain/storage'
 import { findArtifact, type Workspace } from '@/domain/workspace'
 import { addNode, connect, deleteEdge, deleteNode, moveNode } from '@/domain/workflowEdit/ops'
 import { paletteFor, templateChoices, type PaletteEntry } from '@/domain/workflowEdit/palette'
 import { previewWorkspace, selectionForPointer, type Centre } from '@/domain/workflowEdit/state'
+import type { SaveProblem } from '@/domain/saveCheck'
+import type { ArtifactEdit } from '@/domain/validation/overlay'
+import type { Problem } from '@/domain/validation/problem'
+import { taskScope } from '@/domain/validation/validate'
 import { commandKeyAction, isTextEntry, type EditKeyAction } from '@/canvas/graph/editKeys'
 import { layoutOrFallback, type WorkflowLayout } from '@/canvas/graph/layout'
 import { freeSpot, snapAway } from '@/canvas/graph/placement'
 import {
   focusOrder,
-  reconcileSelection,
+  reconcileShown,
   type CanvasSelection,
   type Chosen,
   type ElementKey,
@@ -29,7 +33,11 @@ import { Inspector, type InspectorEditApi } from '@/canvas/Inspector'
 import { Button, Text } from '@radix-ui/themes'
 import { Palette } from '@/canvas/Palette'
 import { SaveErrorNotice } from '@/canvas/SaveErrorNotice'
-import { SaveProblems } from '@/canvas/SaveProblems'
+import { ProblemsButton } from '@/problems/ProblemsButton'
+import { ProblemsPanel } from '@/problems/ProblemsPanel'
+import { RefusalNotice } from '@/problems/RefusalNotice'
+import { focusProblemField } from '@/problems/focusProblemField'
+import { useProblems } from '@/problems/useProblems'
 import { WorkflowCanvas, type CanvasEditHandlers } from '@/canvas/WorkflowCanvas'
 import { useRegions } from '@/canvas/useRegions'
 import { useWorkflowEditor } from '@/canvas/useWorkflowEditor'
@@ -110,7 +118,7 @@ export function WorkflowEditor({
     [graph, editor.positionsForView, regions.collapse],
   )
   const layout: WorkflowLayout = placed.layout
-  const selection = reconcileSelection(graph, given)
+  const selection = reconcileShown(graph, given)
   // The editor asks for focus itself after an add, a delete or a problem; a request from the caller replaces it.
   const [focusRequest, setFocusRequest] = useState<Chosen | null>(requested ?? null)
   const [seenRequest, setSeenRequest] = useState(requested)
@@ -130,6 +138,26 @@ export function WorkflowEditor({
   // TODO(#21): this rebuilds the index over every bundle for each edit; patch the one workflow's references instead.
   const index = useMemo(() => buildReferenceIndex(preview, pins), [preview, pins])
   const level = index.levelOf(artifact.ref).level
+  const edits = useMemo<ArtifactEdit[]>(
+    () => [{ ref: artifact.ref, value: state.definition }],
+    [artifact.ref, state.definition],
+  )
+  const scope = useMemo(
+    () => (shownBy === undefined ? [artifact.ref] : (ctx: ValidationContext) => taskScope(ctx, shownBy)),
+    [artifact.ref, shownBy],
+  )
+  const found = useProblems({ workspace, pins, edits, scope, workflow: artifact.ref, graph })
+  const [highlight, setHighlight] = useState<SaveProblem | null>(null)
+  const [note, setNote] = useState<string | null>(null)
+  // A refused save shows the Problems tab on the first problem that stopped it.
+  const [seenRefusal, setSeenRefusal] = useState(editor.problems)
+  if (editor.problems !== seenRefusal) {
+    setSeenRefusal(editor.problems)
+    if (editor.problems.length > 0) {
+      setHighlight(editor.problems[0])
+      onTabChange('problems')
+    }
+  }
   const shown = findArtifact(preview, artifact.ref) ?? artifact
   const titles = useMemo(
     () => new Map(graph.nodes.map((n) => [n.index, nodeTitle(preview, index, shown, n.index)])),
@@ -328,6 +356,7 @@ export function WorkflowEditor({
     hidden,
     regionsReadOnly: editor.regionsReadOnly,
     seam: editor.seam,
+    path,
     create: { workspace, store, onWorkspaceChange },
   }
 
@@ -338,11 +367,35 @@ export function WorkflowEditor({
     return { ...label, collapsed: regions.collapsed.has(nodeIndex), onToggle: () => toggleRegion(nodeIndex) }
   }
 
-  function showProblem(problem: SaveProblem): void {
-    const target = selectionForPointer(state.definition, problem.pointer)
-    if (target === null) return
-    onSelectionChange(target)
-    setFocusRequest(target)
+  /** The element a problem in this workflow is at: its node or edge, else the entry its pointer names. */
+  function elementOf(problem: Problem): Chosen | null {
+    if (problem.nodeIndex !== undefined) {
+      const n = graph.nodeAt(problem.nodeIndex)
+      if (n !== undefined) return { element: 'node', index: n.index, id: n.id }
+    }
+    if (problem.edgeIndex !== undefined) {
+      const e = graph.edgeAt(problem.edgeIndex) ?? graph.danglingAt(problem.edgeIndex)
+      if (e !== undefined) return { element: 'edge', index: e.index, id: e.id }
+    }
+    return selectionForPointer(state.definition, problem.pointer)
+  }
+
+  /** Goes to where a problem is: its element on the canvas, else its field; the Problems tab stays for an element. */
+  function activateProblem(problem: Problem): void {
+    if (problem.path !== path) {
+      setNote(`That problem is in ${problem.path}, not in this workflow. Open that file to fix it.`)
+      return
+    }
+    setNote(null)
+    const target = elementOf(problem)
+    if (target !== null) {
+      onSelectionChange(target)
+      setFocusRequest(target)
+      return
+    }
+    onSelectionChange(null)
+    onTabChange('selection')
+    window.setTimeout(() => focusProblemField(document, problem), 0)
   }
 
   const notices = (
@@ -365,6 +418,13 @@ export function WorkflowEditor({
         saving={editor.saving}
         justSaved={editor.justSaved}
         problemCount={editor.problems.length}
+        problems={
+          <ProblemsButton
+            counts={found.counts}
+            expanded={tab === 'problems'}
+            onToggle={() => onTabChange(tab === 'problems' ? 'selection' : 'problems')}
+          />
+        }
         onUndo={undo}
         onRedo={redo}
         onSave={() => saveNow.current()}
@@ -377,7 +437,7 @@ export function WorkflowEditor({
           {draftRefusal}
         </p>
       )}
-      <SaveProblems blocking={editor.problems} notes={editor.notes} path={path} onShow={showProblem} />
+      <RefusalNotice problems={editor.problems} onShow={() => onTabChange('problems')} />
       <SaveErrorNotice
         saveError={editor.saveError}
         reloadError={editor.reloadError}
@@ -387,6 +447,26 @@ export function WorkflowEditor({
       />
     </>
   )
+  // The Problems tab shows while there is something to list, and while it is the tab in view.
+  const problemsTab: PanelTab[] =
+    found.counts.errors + found.counts.warnings > 0 || tab === 'problems'
+      ? [
+          {
+            id: 'problems',
+            label: 'Problems',
+            count: found.counts.errors,
+            content: (
+              <ProblemsPanel
+                problems={found.problems}
+                highlight={highlight}
+                failure={found.failure}
+                note={note}
+                onActivate={activateProblem}
+              />
+            ),
+          },
+        ]
+      : []
   const tabs: PanelTab[] = [
     ...extraTabs,
     {
@@ -409,6 +489,7 @@ export function WorkflowEditor({
         />
       ),
     },
+    ...problemsTab,
     {
       id: 'add',
       label: 'Add',
@@ -449,6 +530,7 @@ export function WorkflowEditor({
                 focusRequest={focusRequest}
                 titles={titles}
                 regions={regions.labels}
+                markers={found.markers}
                 onExpandRegion={toggleRegion}
                 onCollapseAll={collapseAll}
                 onExpandAll={regions.expandAll}

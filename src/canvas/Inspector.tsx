@@ -4,7 +4,7 @@ import type { ReferenceIndex } from '@/domain/references'
 import type { Workspace } from '@/domain/workspace'
 import type { CanvasSelection } from '@/canvas/graph/selection'
 import type { WorkflowGraph } from '@/canvas/graph/workflowGraph'
-import { EdgeDetails } from '@/canvas/EdgeDetails'
+import { DanglingEdgeDetails, EdgeDetails } from '@/canvas/EdgeDetails'
 import { NodeDetails, type NodeRegion } from '@/canvas/NodeDetails'
 import { WorkflowDetails } from '@/canvas/WorkflowDetails'
 import type { InspectorEditApi } from '@/canvas/inspector/editApi'
@@ -53,6 +53,7 @@ export function Inspector({
 }: InspectorProps) {
   const node = selection?.element === 'node' ? graph.nodeAt(selection.index) : undefined
   const edge = selection?.element === 'edge' ? graph.edgeAt(selection.index) : undefined
+  const dangling = selection?.element === 'edge' ? graph.danglingAt(selection.index) : undefined
   const openFromNode =
     node && onOpen ? (target: OpenTarget) => onOpen(target, { workflow: artifact.ref, nodeId: node.id }) : undefined
   const drill = node && onOpen ? nodeDrill(workspace, index, artifact, node.index) : null
@@ -75,8 +76,8 @@ export function Inspector({
           }
           onClose={() => onSelect(null)}
         />
-      ) : edge ? (
-        <PanelHeader kind="Edge" title={edge.id || '(no id)'} onClose={() => onSelect(null)} />
+      ) : edge || dangling ? (
+        <PanelHeader kind="Edge" title={(edge ?? dangling)?.id || '(no id)'} onClose={() => onSelect(null)} />
       ) : (
         <PanelHeader kind="Workflow" title={workflowName ?? artifact.ref.id} />
       )}
@@ -95,6 +96,8 @@ export function Inspector({
         />
       ) : edge ? (
         <EdgeDetails edge={edge} graph={graph} onSelect={onSelect} edit={edit} />
+      ) : dangling ? (
+        <DanglingEdgeDetails edge={dangling} graph={graph} onSelect={onSelect} edit={edit} />
       ) : (
         <WorkflowDetails
           workspace={workspace}

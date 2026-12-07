@@ -14,6 +14,7 @@ const DESCRIPTOR = minimalDescriptor('SYNTHETIC', {
   required: ['name'],
   properties: {
     name: { type: 'string', title: 'Display name' },
+    note: { type: 'string' },
     mode: { type: 'string', enum: ['fast', 'slow'] },
     retries: { type: 'integer', default: 3 },
     flag: { type: 'boolean' },
@@ -100,12 +101,15 @@ describe('StepTemplateEditor and PluginPropertiesForm', () => {
   })
 
   it('removes a member when its text is cleared', async () => {
-    const { form, user, calls } = await open()
-    const name = within(props(form)).getByRole('textbox', { name: 'name' })
-    await user.clear(name)
+    const { form, user, calls } = await open({
+      ...STEP,
+      plugin_properties: { name: 'a', note: 'x', extra: { keep: true } },
+    })
+    const note = within(props(form)).getByRole('textbox', { name: 'note' })
+    await user.clear(note)
     await user.keyboard('{Enter}')
     const saved = (await savedValue(calls, user)) as { plugin_properties: Record<string, unknown> }
-    expect(saved.plugin_properties).toEqual({ extra: { keep: true } })
+    expect(saved.plugin_properties).toEqual({ name: 'a', extra: { keep: true } })
   })
 
   it('edits members the descriptor does not declare as JSON', async () => {

@@ -1,8 +1,10 @@
 import { MarkerType, Position, type Edge, type Node } from '@xyflow/react'
 import { edgeAccessibleName, nodeAccessibleName } from '@/canvas/graph/format'
 import type { EdgeRoute, WorkflowLayout } from '@/canvas/graph/layout'
+import type { CanvasMarker } from '@/canvas/graph/markers'
+import { rollUpMarkers } from '@/canvas/graph/markers'
 import type { PathHighlight } from '@/canvas/graph/paths'
-import { displayKey, selectionKey, type CanvasSelection, type Chosen } from '@/canvas/graph/selection'
+import { displayKey, selectionKey, type CanvasSelection, type Chosen, type ElementKey } from '@/canvas/graph/selection'
 import type { NodeKind, WorkflowGraph } from '@/canvas/graph/workflowGraph'
 
 export type PathMark = 'on' | 'off' | null
@@ -13,6 +15,15 @@ export interface WorkflowNodeData extends Record<string, unknown> {
   label: string
   /** The gateway type, the task template id, or the unknown type; null when there is none. */
   detail: string | null
+  /** The problems at or behind this node; null when there are none. */
+  marker: CanvasMarker | null
+}
+
+/** The stand-in for a node that a dangling edge names and the workflow doesn't have. */
+export interface GhostNodeData extends Record<string, unknown> {
+  missingId: string
+  /** The side facing the node the edge reaches. */
+  facing: 'left' | 'right'
 }
 
 export interface WorkflowEdgeData extends Record<string, unknown> {
@@ -23,6 +34,10 @@ export interface WorkflowEdgeData extends Record<string, unknown> {
   condition: string | null
   /** The tooltip of an edge with no condition: `source → target`. */
   title: string
+  /** The problems at this edge; null when there are none. */
+  marker: CanvasMarker | null
+  /** True for an edge whose other end names no node: drawn dashed, in the error colour. */
+  dangling: boolean
   /** Whether the edge is on the paths through the selection; null when nothing is selected. */
   path: PathMark
 }
@@ -32,6 +47,8 @@ export interface RegionNodeData extends Record<string, unknown> {
   name: string
   tasks: number
   gateways: number
+  /** The problems inside the region; null when there are none. */
+  marker: CanvasMarker | null
 }
 
 /** What a region's box says about it. */
@@ -43,10 +60,14 @@ export interface RegionLabel {
 
 export type WorkflowFlowNode = Node<WorkflowNodeData, 'workflow'>
 export type RegionFlowNode = Node<RegionNodeData, 'region'>
+export type GhostFlowNode = Node<GhostNodeData, 'ghost'>
 export type WorkflowFlowEdge = Edge<WorkflowEdgeData, 'workflow'>
 
 /** The colour of an edge's arrowhead. */
 export const EDGE_COLOR = '#8b8d98'
+
+/** The colour of a dangling edge's arrowhead; the line itself uses the error token. */
+export const ERROR_COLOR = 'var(--red-9)'
 
 /** How bright a node or edge off the selected paths is drawn. */
 export const DIMMED_OPACITY = 0.3
@@ -74,6 +95,16 @@ export interface FlowOptions {
   regions?: ReadonlyMap<number, RegionLabel>
   /** The paths through the selection: they stay bright and the rest dims. Null when nothing is selected. */
   path?: PathHighlight | null
+  /** The problem marker of each node, edge and region box, by element key. Hidden nodes' markers are on their region. */
+  markers?: ReadonlyMap<ElementKey, CanvasMarker>
+}
+
+/** The id of the hidden description of the marker on the element drawn as `key`. */
+export const markerDescriptionId = (key: string): string => `problem-description-${key}`
+
+/** The attributes that give an element with a marker its description and a severity hook. */
+function markerAttributes(key: ElementKey, marker: CanvasMarker | null): Record<string, string> {
+  return marker === null ? {} : { 'aria-describedby': markerDescriptionId(key), 'data-problem': marker.severity }
 }
 
 const mark = (on: boolean, path: PathHighlight | null | undefined): PathMark =>
@@ -89,9 +120,10 @@ const dim = (m: PathMark): { opacity: number } | undefined => (m === 'off' ? { o
 export function toFlowNodes(
   graph: WorkflowGraph,
   layout: WorkflowLayout,
-  { selection, focus, className, titles, regions, path }: FlowOptions,
-): (WorkflowFlowNode | RegionFlowNode)[] {
-  const nodes: (WorkflowFlowNode | RegionFlowNode)[] = []
+  { selection, focus, className, titles, regions, path, markers: given }: FlowOptions,
+): (WorkflowFlowNode | RegionFlowNode | GhostFlowNode)[] {
+  const nodes: (WorkflowFlowNode | RegionFlowNode | GhostFlowNode)[] = []
+  const markers = given === undefined ? undefined : rollUpMarkers(given, graph, layout)
   const focusKey = focus === null ? null : displayKey(focus, layout)
   const selectedKey = selection === null ? null : displayKey(selection, layout)
   for (const n of graph.nodes) {
@@ -99,10 +131,12 @@ export function toFlowNodes(
     if (!box) continue
     const key = selectionKey({ element: 'node', index: n.index, id: n.id })
     const marked = mark(path?.nodes.has(n.index) ?? false, path)
+    const marker = markers?.get(key) ?? null
     const attributes: Record<string, string | number> = {
       tabIndex: focusKey === key ? 0 : -1,
       'data-x': box.x,
       'data-y': box.y,
+      ...markerAttributes(key, marker),
     }
     if (marked !== null) attributes['data-path'] = marked
     nodes.push({
@@ -123,6 +157,7 @@ export function toFlowNodes(
         kind: n.kind,
         label: titles?.get(n.index) ?? n.label,
         detail: nodeDetail(n.kind, n.type, n.gatewayType, n.taskTemplateId),
+        marker,
       },
       domAttributes: attributes,
     })
@@ -137,10 +172,12 @@ export function toFlowNodes(
       inside.some((index) => path?.nodes.has(index)),
       path,
     )
+    const marker = markers?.get(key) ?? null
     const attributes: Record<string, string | number | boolean> = {
       tabIndex: focusKey === key ? 0 : -1,
       'data-region': split.id,
       'aria-expanded': false,
+      ...markerAttributes(key, marker),
     }
     if (marked !== null) attributes['data-path'] = marked
     nodes.push({
@@ -160,12 +197,40 @@ export function toFlowNodes(
       ],
       ariaLabel: `region ${label?.name ?? split.label}`,
       selected: selectedKey === key,
-      data: { name: label?.name ?? split.label, tasks: label?.tasks ?? 0, gateways: label?.gateways ?? 0 },
+      data: { name: label?.name ?? split.label, tasks: label?.tasks ?? 0, gateways: label?.gateways ?? 0, marker },
       domAttributes: attributes,
+    })
+  }
+  for (const ghost of layout.ghosts) {
+    const ghostAttributes: Record<string, string | number> = { tabIndex: -1, 'data-missing-node': ghost.missingId }
+    nodes.push({
+      id: ghostKey(ghost.edgeIndex),
+      type: 'ghost',
+      className,
+      position: { x: ghost.x - ghost.width / 2, y: ghost.y - ghost.height / 2 },
+      width: ghost.width,
+      height: ghost.height,
+      draggable: false,
+      connectable: false,
+      selectable: false,
+      deletable: false,
+      handles: [
+        { type: 'target', position: Position.Left, x: 0, y: ghost.height / 2, width: 1, height: 1 },
+        { type: 'source', position: Position.Right, x: ghost.width - 1, y: ghost.height / 2, width: 1, height: 1 },
+      ],
+      ariaLabel: `missing node ${ghost.missingId}`,
+      data: {
+        missingId: ghost.missingId,
+        facing: graph.danglingAt(ghost.edgeIndex)?.anchorEnd === 'source' ? 'left' : 'right',
+      },
+      domAttributes: ghostAttributes,
     })
   }
   return nodes
 }
+
+/** The React Flow id of the stand-in for the node a dangling edge names. */
+export const ghostKey = (edgeIndex: number): string => `g${edgeIndex}`
 
 /** The element an edge's end is drawn on: the node, or the box of the collapsed region that holds it. */
 function endKey(layout: WorkflowLayout, node: Chosen): string {
@@ -176,7 +241,7 @@ function endKey(layout: WorkflowLayout, node: Chosen): string {
 export function toFlowEdges(
   graph: WorkflowGraph,
   layout: WorkflowLayout,
-  { selection, focus, className, path }: FlowOptions,
+  { selection, focus, className, path, markers }: FlowOptions,
 ): WorkflowFlowEdge[] {
   const edges: WorkflowFlowEdge[] = []
   for (const e of graph.edges) {
@@ -186,10 +251,12 @@ export function toFlowEdges(
     if (!route || !source || !target) continue
     const key = selectionKey({ element: 'edge', index: e.index, id: e.id })
     const marked = mark(path?.edges.has(e.index) ?? false, path)
+    const marker = markers?.get(key) ?? null
     const attributes: Record<string, string | number> = {
       tabIndex: focus !== null && selectionKey(focus) === key ? 0 : -1,
       'data-source': source.id,
       'data-target': target.id,
+      ...markerAttributes(key, marker),
     }
     if (marked !== null) attributes['data-path'] = marked
     edges.push({
@@ -208,6 +275,45 @@ export function toFlowEdges(
         condition: e.condition,
         title: `${source.id || '(no id)'} → ${target.id || '(no id)'}`,
         path: marked,
+        marker,
+        dangling: false,
+      },
+      domAttributes: attributes,
+    })
+  }
+  for (const d of graph.danglingEdges) {
+    const route = layout.routes.get(d.index)
+    const anchor = graph.nodeAt(d.anchor)
+    if (!route || !anchor) continue
+    const key = selectionKey({ element: 'edge', index: d.index, id: d.id })
+    const marker = markers?.get(key) ?? null
+    const anchorKey = endKey(layout, { element: 'node', index: d.anchor, id: anchor.id })
+    const ghost = ghostKey(d.index)
+    const attributes: Record<string, string | number> = {
+      tabIndex: focus !== null && selectionKey(focus) === key ? 0 : -1,
+      'data-dangling-end': d.anchorEnd === 'source' ? 'target' : 'source',
+      'data-anchor': anchor.id,
+      ...markerAttributes(key, marker),
+    }
+    const [source, target] = d.anchorEnd === 'source' ? [anchorKey, ghost] : [ghost, anchorKey]
+    edges.push({
+      id: key,
+      source,
+      target,
+      type: 'workflow',
+      className,
+      ariaLabel: `edge ${d.id}`,
+      selected: selection?.element === 'edge' && selection.index === d.index,
+      markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18, color: ERROR_COLOR },
+      data: {
+        route,
+        order: null,
+        orderOf: 1,
+        condition: null,
+        title: `${d.id || '(no id)'}: no node ${d.missingId}`,
+        path: null,
+        marker,
+        dangling: true,
       },
       domAttributes: attributes,
     })

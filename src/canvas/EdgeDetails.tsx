@@ -1,5 +1,5 @@
 import { Button, Code, Text } from '@radix-ui/themes'
-import type { GraphEdge, GraphNode, WorkflowGraph } from '@/canvas/graph/workflowGraph'
+import type { DanglingEdge, GraphEdge, GraphNode, WorkflowGraph } from '@/canvas/graph/workflowGraph'
 import type { CanvasSelection } from '@/canvas/graph/selection'
 import { FieldList, OtherFields } from '@/canvas/inspectorParts'
 import type { InspectorEditApi } from '@/canvas/inspector/editApi'
@@ -67,6 +67,51 @@ export function EdgeDetails({
           Merge order {edge.mergeOrder.position} of {edge.mergeOrder.of} (branches run in parallel and merge in edge-id
           order).
         </Text>
+      )}
+      <OtherFields fields={otherFields(edge.edge, MODELLED)} />
+    </>
+  )
+}
+
+/**
+ * An edge with one end that names no node: the end it reaches, as a button that selects that node, and the end it doesn't,
+ * as "not found". With `edit`, the edge can be deleted.
+ */
+export function DanglingEdgeDetails({
+  edge,
+  graph,
+  onSelect,
+  edit,
+}: {
+  edge: DanglingEdge
+  graph: WorkflowGraph
+  onSelect: (s: CanvasSelection) => void
+  edit?: InspectorEditApi
+}) {
+  const anchor = <NodeLink node={graph.nodeAt(edge.anchor)} onSelect={onSelect} />
+  const missing = (
+    <Text color="red">
+      not found: node <Code variant="ghost">{edge.missingId || '(no id)'}</Code>
+    </Text>
+  )
+  const [from, to] = edge.anchorEnd === 'source' ? [anchor, missing] : [missing, anchor]
+  return (
+    <>
+      <Text size="2" color="red">
+        This edge names a node that doesn’t exist, so TNSW can’t start the workflow.
+      </Text>
+      <FieldList
+        rows={[
+          { label: 'From', value: from },
+          { label: 'To', value: to },
+        ]}
+      />
+      {edit && !edit.hidden.has(`e${edge.index}`) && (
+        <div>
+          <Button size="2" color="red" variant="soft" onClick={() => edit.remove('edge', edge.index)}>
+            Delete edge
+          </Button>
+        </div>
       )}
       <OtherFields fields={otherFields(edge.edge, MODELLED)} />
     </>

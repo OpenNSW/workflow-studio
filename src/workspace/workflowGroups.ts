@@ -31,11 +31,8 @@ function rowOf(artifact: Artifact, index: ReferenceIndex): { key: WorkflowGroupK
     case 'macro':
       return { key: 'macro', row: { artifact, runBy: [], reason: null } }
     case 'task': {
-      const runBy = new Set<string>()
-      for (const reference of index.incoming(artifact.ref)) {
-        if (reference.pointer === '/workflow_id') runBy.add(reference.from.id)
-      }
-      return { key: 'task', row: { artifact, runBy: [...runBy], reason: null } }
+      const runBy = [...new Set(index.taskTemplatesOf(artifact.ref).map((t) => t.id))]
+      return { key: 'task', row: { artifact, runBy, reason: null } }
     }
     case 'conflict':
       return {

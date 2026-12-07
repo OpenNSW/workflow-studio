@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { PreparedPart } from '@/domain/change'
-import { SaveCheckError, gateSave, minimumSaveCheck } from '@/domain/saveCheck'
+import { SaveCheckError, activeSaveCheck, gateSave } from '@/domain/saveCheck'
 
-describe('minimumSaveCheck', () => {
+describe('activeSaveCheck', () => {
   it('finds nothing in no parts', () => {
-    expect(minimumSaveCheck([], { pins: new Map() })).toEqual([])
+    expect(activeSaveCheck([], { pins: new Map() })).toEqual([])
   })
 })
 
