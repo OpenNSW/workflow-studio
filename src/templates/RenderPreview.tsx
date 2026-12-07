@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Badge, Button, Heading, Text } from '@radix-ui/themes'
 import { isJsonObject } from '@/domain/artifacts/parse'
 import { readFormTemplate } from '@/domain/render/form'
-import { previewRenderState, type PreviewHandle, type PreviewSection } from '@/domain/render/preview'
+import { previewRenderState, previewStates, type PreviewHandle, type PreviewSection } from '@/domain/render/preview'
 import { staticDataLookup, type StaticDataLookup } from '@/domain/render/staticData'
 import { CORE_PROJECTORS } from '@/domain/render/vocabulary'
 import type { RenderSummary } from '@/domain/renderSummary'
@@ -138,10 +138,23 @@ function SectionArticle({
  * the buttons the state allows. It follows the draft, so an edit shows at once.
  */
 export function RenderPreview({ workspace, bundle, summary, states }: RenderPreviewProps) {
-  const [chosen, setChosen] = useState(states.includes('PENDING_USER') ? 'PENDING_USER' : (states[0] ?? ''))
-  const state = states.includes(chosen) ? chosen : (states[0] ?? '')
+  const shown = useMemo(() => previewStates(summary, states), [summary, states])
+  const [chosen, setChosen] = useState('PENDING_USER')
+  const state = shown.includes(chosen) ? chosen : (shown[0] ?? '')
   const preview = useMemo(() => previewRenderState(summary, state), [summary, state])
   const staticData = useMemo(() => staticDataLookup(workspace, bundle), [workspace, bundle])
+  if (shown.length === 0) {
+    return (
+      <section aria-label="Preview" className="flex min-w-0 flex-col gap-3">
+        <Heading as="h3" size="3">
+          Preview
+        </Heading>
+        <Text size="2" color="gray">
+          No section is visible in any state.
+        </Text>
+      </section>
+    )
+  }
   return (
     <section aria-label="Preview" className="flex min-w-0 flex-col gap-3">
       <div className="flex items-center gap-3">
@@ -154,7 +167,7 @@ export function RenderPreview({ workspace, bundle, summary, states }: RenderPrev
           onChange={(e) => setChosen(e.target.value)}
           className="h-8 rounded-(--radius-2) border border-(--gray-7) bg-(--color-surface) px-2 text-(length:--font-size-2)"
         >
-          {states.map((name) => (
+          {shown.map((name) => (
             <option key={name} value={name}>
               {name}
             </option>
@@ -164,10 +177,6 @@ export function RenderPreview({ workspace, bundle, summary, states }: RenderPrev
       {!preview.ok ? (
         <Text size="2" color="red">
           {preview.message}
-        </Text>
-      ) : preview.sections.length === 0 ? (
-        <Text size="2" color="gray">
-          No section is visible in this state.
         </Text>
       ) : (
         preview.sections.map((section) => (

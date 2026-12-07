@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { JsonValue } from '@/domain/json/parse'
-import { projectorChoices, previewRenderState, stateChoices } from '@/domain/render/preview'
+import { projectorChoices, previewRenderState, previewStates, stateChoices } from '@/domain/render/preview'
 import { summarizeRenderConfig, type RenderSummary } from '@/domain/renderSummary'
 import { buildReferenceIndex } from '@/domain/references'
 import { findArtifact } from '@/domain/workspace'
@@ -89,5 +89,26 @@ describe('choices', () => {
     expect(choices.slice(0, 3)).toEqual(['STARTING', 'STARTING_STEP', 'PENDING_USER'])
     expect(choices).toContain('CUSTOM')
     expect(new Set(choices).size).toBe(choices.length)
+  })
+})
+
+describe('previewStates', () => {
+  it('keeps the states where a section shows, in order', () => {
+    const summary = summaryOf({
+      sections: { a: { visibleWhen: { states: ['DONE', 'OPEN'] } } },
+    })
+    expect(previewStates(summary, ['NEW', 'OPEN', 'DONE'])).toEqual(['OPEN', 'DONE'])
+  })
+
+  it('keeps a state core fails to render', () => {
+    const summary = summaryOf({
+      sections: { a: { visibleWhen: { states: ['OPEN'] } } },
+      states: { BAD: { order: { $ref: '#/layouts/nope' } } },
+    })
+    expect(previewStates(summary, ['OPEN', 'BAD', 'NEW'])).toEqual(['OPEN', 'BAD'])
+  })
+
+  it('is empty when no section ever shows', () => {
+    expect(previewStates(summaryOf({ sections: {} }), ['OPEN'])).toEqual([])
   })
 })
