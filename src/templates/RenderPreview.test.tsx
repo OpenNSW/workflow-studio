@@ -86,7 +86,7 @@ describe('RenderPreview', () => {
 
   it('shows markdown as written', async () => {
     const { preview } = await show(config({ m: { projector: 'MARKDOWN', templateId: MARKDOWN } }))
-    expect(within(preview).getByRole('article', { name: 'm' })).toHaveTextContent(/not run/)
+    expect(within(preview).getByRole('article', { name: 'm' })).toHaveTextContent(/aren’t filled in/)
   })
 
   it('says why a section cannot be drawn', async () => {

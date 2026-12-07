@@ -8,6 +8,7 @@ import { CORE_PROJECTORS } from '@/domain/render/vocabulary'
 import type { RenderSummary } from '@/domain/renderSummary'
 import { findArtifact, type Workspace } from '@/domain/workspace'
 import { FormBoundary } from '@/templates/FormBoundary'
+import { MarkdownPreview } from '@/templates/MarkdownPreview'
 
 export interface RenderPreviewProps {
   workspace: Workspace
@@ -68,11 +69,9 @@ function SectionBody({
     const text = isJsonObject(model.value) && typeof model.value.template === 'string' ? model.value.template : ''
     return (
       <>
-        <pre className="m-0 overflow-x-auto rounded-(--radius-2) bg-(--gray-a3) p-2 text-(length:--font-size-1) whitespace-pre-wrap">
-          {text}
-        </pre>
+        <MarkdownPreview text={text} />
         <Text size="1" color="gray">
-          Go templates are shown as written, not run.
+          Template values aren’t filled in: each shows as written, highlighted.
         </Text>
       </>
     )
