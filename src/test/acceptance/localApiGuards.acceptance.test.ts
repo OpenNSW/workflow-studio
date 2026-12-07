@@ -5,7 +5,7 @@ import { existsSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ApiErrorBody, ReadResult } from '@/shared/wire'
-import { copyFixtureWorkspace, etagOfText, listFiles, makeTempHome, post, readText, startApi, TOKEN } from './localApi'
+import { copyFixtureWorkspace, etagOfText, listFiles, makeTempHome, post, readText, startApi } from './localApi'
 import { MANIFEST, WF } from './fixtureFiles'
 
 let home: string
@@ -132,68 +132,25 @@ describe('AT-N1: no access outside the workspace', () => {
   })
 })
 
-describe('AT-N6: API calls need the session token and an artifact file type', () => {
-  it('AT-N6 (a): without the token, or with a wrong one, every route answers 403 bad_token and no file is read or written', async () => {
+describe('AT-N6: API calls come from the studio page and name an artifact file type', () => {
+  it('a same-origin loopback request with only a JSON content type is accepted and reads the workspace', async () => {
     const { root, files } = copyFixtureWorkspace(home)
     const api = startApi(home)
-    await api.client.open(root)
-    const before = snapshot(root)
-    const workflowText = files[WF]
-    // a line unique to the workflow file, so its content can be spotted in a response
-    const workflowLine = workflowText.split('\n').find((l) => l.includes('"name"')) ?? workflowText.slice(0, 40)
+    const request = new Request('http://localhost:5173/api/workspace/open', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Host: 'localhost:5173', Origin: 'http://localhost:5173' },
+      body: JSON.stringify({ path: root }),
+    })
+    expect([...request.headers.keys()].sort()).toEqual(['content-type', 'host', 'origin'])
+    const opened = await api.handler(request, { remoteAddress: '127.0.0.1' })
+    expect(opened.status).toBe(200)
 
-    const newDir = join(home, 'created-without-token')
-    const requests: [string, unknown][] = [
-      ['/api/workspace/open', { path: root }],
-      ['/api/workspace/create', { path: newDir }],
-      ['/api/fs/bundles', { root }],
-      ['/api/fs/read', { root, paths: [WF, MANIFEST] }],
-      [
-        '/api/fs/change',
-        {
-          root,
-          change: {
-            writes: [
-              {
-                path: WF,
-                text: '{ "id": "overwritten", "nodes": [], "edges": [] }\n',
-                ifMatch: etagOfText(workflowText),
-              },
-              {
-                path: 'npqs/new_file/workflow.json',
-                text: '{ "id": "new", "nodes": [], "edges": [] }\n',
-                ifMatch: null,
-              },
-            ],
-            summary: 'Without token',
-          },
-        },
-      ],
-    ]
-    const wrongSameLength = TOKEN.slice(0, -1) + (TOKEN.endsWith('x') ? 'y' : 'x')
-    const tokens: [string, string | null][] = [
-      ['missing', null],
-      ['wrong, same length', wrongSameLength],
-      ['wrong, other length', 'not-the-token'],
-      ['empty', ''],
-    ]
-
-    for (const [label, token] of tokens) {
-      const fetchFn = api.fetchWithToken(token)
-      for (const [route, body] of requests) {
-        const res = await post(fetchFn, route, body)
-        expect(res.status, `${label} ${route}`).toBe(403)
-        expect(errorCode(res.json), `${label} ${route}`).toBe('bad_token')
-        expect(res.text, `${label} ${route}`).not.toContain(workflowLine.trim())
-      }
-    }
-
-    expect(snapshot(root)).toEqual(before)
-    expect(existsSync(newDir)).toBe(false)
-    expect(existsSync(join(root, 'npqs/new_file'))).toBe(false)
+    const read = await post(api.fetch, '/api/fs/read', { root, paths: [WF] })
+    expect(read.status).toBe(200)
+    expect((read.json as { files: ReadResult[] }).files[0]).toMatchObject({ path: WF, ok: true, text: files[WF] })
   })
 
-  it('AT-N6 (b): a write to npqs/boto3/__init__.py with a valid token is refused and creates nothing', async () => {
+  it('AT-N6 (b): a write to npqs/boto3/__init__.py is refused and creates nothing', async () => {
     const { root } = copyFixtureWorkspace(home)
     const api = startApi(home)
     await api.client.open(root)

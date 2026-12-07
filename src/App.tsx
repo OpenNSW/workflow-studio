@@ -10,7 +10,6 @@ import {
   type ComponentType,
 } from 'react'
 import { Theme, Text } from '@radix-ui/themes'
-import { browserSessionStorage, rememberSessionToken, takeSessionToken } from '@/client/sessionToken'
 import { createStudioClient, type StudioClient, type OpenedWorkspace } from '@/client/studioClient'
 import { ScreenErrorBoundary } from '@/workspace/ScreenErrorBoundary'
 import type { WorkflowScreenProps } from '@/canvas/WorkflowScreen'
@@ -37,7 +36,6 @@ import {
 import type { Crumb } from '@/workspace/Breadcrumbs'
 import { DiscardChangesDialog } from '@/workspace/DiscardChangesDialog'
 import type { CreatedWorkflow } from '@/workspace/NewWorkflowDialog'
-import { SessionTokenPrompt } from '@/workspace/SessionTokenPrompt'
 import { WorkspaceScreen } from '@/workspace/WorkspaceScreen'
 import { workflowName, type WorkspaceListState } from '@/workspace/workflowGroups'
 import { readWorkspaceParam } from '@/workspace/initialPath'
@@ -54,10 +52,6 @@ import {
   type StudioView,
   type ViewOrigin,
 } from '@/workspace/viewStack'
-
-function readToken(): string | null {
-  return takeSessionToken(window.location, browserSessionStorage(), (url) => window.history.replaceState(null, '', url))
-}
 
 // The canvas and its libraries load when the first workflow opens, not with the workspace screen.
 const loadWorkflowScreen = () => import('@/canvas/WorkflowScreen').then((m) => ({ default: m.WorkflowScreen }))
@@ -115,8 +109,8 @@ interface PendingChange {
 }
 
 /**
- * Without a `client`, the app takes the session token from the URL fragment (or session storage) and builds one; it
- * sends no request until the user opens or creates a workspace.
+ * Without a `client`, the app builds one over the local API; it sends no request until the user opens or creates a
+ * workspace, or the address names views to restore.
  */
 export function App(props: { client?: StudioClient; initialPath?: string }) {
   return (
@@ -127,7 +121,6 @@ export function App(props: { client?: StudioClient; initialPath?: string }) {
 }
 
 function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?: string }) {
-  const [token, setToken] = useState<string | null>(() => (client ? null : readToken()))
   const [opened, setOpened] = useState<OpenedWorkspace | null>(null)
   const [stack, setStack] = useState<StudioView[]>([WORKSPACE_VIEW])
   const [attempt, setAttempt] = useState(0)
@@ -141,7 +134,7 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
   // Editor sessions are keyed by path, so each opened workspace gets its own.
   const [sessions, setSessions] = useState(createEditorSessions)
   const [drafts, setDrafts] = useState(createTemplateDrafts)
-  const built = useMemo(() => client ?? (token === null ? null : createStudioClient({ token })), [client, token])
+  const built = useMemo(() => client ?? createStudioClient(), [client])
   const path = initialPath ?? readWorkspaceParam(window.location.search)
   const theme = useAppearance()
   const depth = stack.length - 1
@@ -217,7 +210,7 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
     setRestoring(false)
   })
   useEffect(() => {
-    if (!restoring || built === null) return
+    if (!restoring) return
     let cancelled = false
     void reopen(initialUrl, built).then((result) => {
       if (!cancelled) finishRestore(result)
@@ -322,7 +315,7 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
     const { opened: open, built: api } = live.current
     const request = ++backState.current.request
     if (target.workspace !== (open?.root ?? null)) {
-      if (target.workspace === null || api === null) {
+      if (target.workspace === null) {
         urlMode.current = 'none'
         setOpened(null)
         setStack([WORKSPACE_VIEW])
@@ -522,9 +515,9 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
                 <AppHeader />
                 <main className="flex w-full flex-1 flex-col gap-6 px-6 py-8">
                   {opened === null && <Text color="gray">Visual editor for OpenNSW workflows.</Text>}
-                  {restoring && built ? (
+                  {restoring ? (
                     <Text color="gray">Opening workspace…</Text>
-                  ) : built ? (
+                  ) : (
                     <WorkspaceScreen
                       key={failed?.count ?? 0}
                       client={built}
@@ -551,13 +544,6 @@ function AppBody({ client, initialPath }: { client?: StudioClient; initialPath?:
                       listState={listState}
                       onListStateChange={setListState}
                       notice={restoreError}
-                    />
-                  ) : (
-                    <SessionTokenPrompt
-                      onSubmit={(value) => {
-                        rememberSessionToken(value, browserSessionStorage())
-                        setToken(value)
-                      }}
                     />
                   )}
                 </main>

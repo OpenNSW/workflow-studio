@@ -1,14 +1,7 @@
 import { StudioError, type Change, type ChangeResult, type WorkspaceStore } from '@/domain/storage'
-import {
-  MAX_READ_PATHS,
-  SESSION_TOKEN_HEADER,
-  type ApiErrorBody,
-  type OpenResponse,
-  type ReadResult,
-} from '@/shared/wire'
+import { MAX_READ_PATHS, type ApiErrorBody, type OpenResponse, type ReadResult } from '@/shared/wire'
 
 export interface ApiOptions {
-  token: string
   fetchFn?: typeof fetch
 }
 
@@ -25,15 +18,15 @@ function isErrorBody(value: unknown): value is ApiErrorBody {
   )
 }
 
-/** POSTs JSON to the local API with the session token; a failure becomes a StudioError. */
-export function createApiCaller({ token, fetchFn }: ApiOptions): CallApi {
+/** POSTs JSON to the local API; a failure becomes a StudioError. */
+export function createApiCaller({ fetchFn }: ApiOptions = {}): CallApi {
   const doFetch = fetchFn ?? ((input, init) => globalThis.fetch(input, init))
   return async <T>(route: string, body: unknown): Promise<T> => {
     let res: Response
     try {
       res = await doFetch(route, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', [SESSION_TOKEN_HEADER]: token },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
     } catch {
@@ -59,7 +52,7 @@ export function createApiCaller({ token, fetchFn }: ApiOptions): CallApi {
  * A WorkspaceStore over the local API for one workspace root. When the server doesn't know the root (after a Vite
  * config reload), the root is opened again once and the call retried.
  */
-export function createHttpStore(root: string, options: ApiOptions): WorkspaceStore {
+export function createHttpStore(root: string, options: ApiOptions = {}): WorkspaceStore {
   const call = createApiCaller(options)
 
   async function withRoot<T>(route: string, extra: Record<string, unknown>): Promise<T> {

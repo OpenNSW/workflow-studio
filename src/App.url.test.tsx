@@ -1,10 +1,9 @@
 // The address bar and the app: restoring a view from the address, writing the address as views change, and Back or
 // Forward into another workspace.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App } from '@/App'
-import { forgetSessionToken } from '@/client/sessionToken'
 import type { OpenedWorkspace, StudioClient } from '@/client/studioClient'
 import type { MemoryStore } from '@/domain/memoryStore'
 import { openWorkspace } from '@/domain/workspace'
@@ -15,11 +14,6 @@ const MACRO = 'npqs_visual_sample_draw'
 const VIEW_HASH = `#/b=npqs;w=${MACRO}`
 const enc = encodeURIComponent
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
-beforeEach(() => {
-  forgetSessionToken()
-  window.sessionStorage.clear()
-})
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -63,13 +57,33 @@ describe('restoring from the address', () => {
     expect(window.location.search).toBe(`?workspace=${enc('/ws')}`)
   })
 
-  it('waits for a session token before it reopens, and sends no request meanwhile', () => {
-    const fetchSpy = vi.fn()
+  it('reopens through the local API when the app builds its own client', async () => {
+    const fetchSpy = vi.fn(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ error: { code: 'not_found', message: 'nothing there' } }), { status: 404 }),
+      ),
+    )
     vi.stubGlobal('fetch', fetchSpy)
     window.history.replaceState(null, '', `/?workspace=${enc('/ws')}${VIEW_HASH}`)
     render(<App />)
-    expect(screen.getByLabelText('Session token')).toBeInTheDocument()
-    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t reopen /ws: nothing there')
+    const [route, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit]
+    expect(route).toBe('/api/workspace/open')
+    expect(JSON.parse(init.body as string)).toEqual({ path: '/ws' })
+  })
+
+  it('opens a link with a stray token in the fragment, restores no view and drops the token from the address', async () => {
+    const { store } = await loadFixture('workspace-npqs')
+    const client = await clientFor(store)
+    const user = userEvent.setup()
+    window.history.replaceState(null, '', `/?workspace=${enc('/ws')}#token=abc123`)
+    render(<App client={client} />)
+    expect(client.open).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Open workspace' }))
+    await screen.findByText('npqs')
+    await waitFor(() => expect(window.location.hash).toBe(''))
+    expect(client.open).toHaveBeenCalledWith('/ws')
+    expect(window.location.search).toBe(`?workspace=${enc('/ws')}`)
   })
 })
 

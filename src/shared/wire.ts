@@ -1,5 +1,3 @@
-export const SESSION_TOKEN_HEADER = 'X-Studio-Token'
-
 /** The most paths one `/api/fs/read` request may name. */
 export const MAX_READ_PATHS = 5000
 
@@ -21,7 +19,6 @@ export const STORE_ERROR_CODES = [
   'no_workspace',
   'bad_request',
   'forbidden',
-  'bad_token',
   'api_disabled',
   'io',
   'unreachable',

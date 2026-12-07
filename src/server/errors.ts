@@ -5,7 +5,6 @@ const STATUS: Record<StoreErrorCode, number> = {
   root_not_allowed: 400,
   no_bundles: 400,
   forbidden: 403,
-  bad_token: 403,
   outside_workspace: 403,
   path_not_allowed: 403,
   permission_denied: 403,

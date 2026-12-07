@@ -6,15 +6,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createApiHandler } from './apiHandler.ts'
 import { createLoopbackFetch } from './testing.ts'
 
-const TOKEN = 'unit-test-token'
 let home: string
 let root: string
 let studio: string
 let call: (route: string, body: unknown) => Promise<{ status: number; json: Record<string, unknown> }>
 
 function setup(extra: { maxFileBytes?: number } = {}) {
-  const handler = createApiHandler({ studioRoot: studio, sessionToken: TOKEN, homeDir: home, ...extra })
-  const fetchFn = createLoopbackFetch(handler, { token: TOKEN })
+  const handler = createApiHandler({ studioRoot: studio, homeDir: home, ...extra })
+  const fetchFn = createLoopbackFetch(handler)
   call = async (route, body) => {
     const res = await fetchFn(route, {
       method: 'POST',
@@ -180,14 +179,13 @@ describe('createApiHandler', () => {
     setup()
     const res = await call('/api/workspace/open', JSON.stringify({ path: root, pad: 'x' }))
     expect(res.status).toBe(200)
-    const handler = createApiHandler({ studioRoot: studio, sessionToken: TOKEN, homeDir: home })
+    const handler = createApiHandler({ studioRoot: studio, homeDir: home })
     const big = new Request('http://localhost:5173/api/workspace/open', {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         host: 'localhost:5173',
         origin: 'http://localhost:5173',
-        'x-studio-token': TOKEN,
         'content-length': String(65 * 1024 * 1024),
       },
       body: '{}',
@@ -196,23 +194,29 @@ describe('createApiHandler', () => {
     expect(out.status).toBe(413)
   })
 
-  it('runs the guard before touching anything: no token gives bad_token and no side effect', async () => {
-    const handler = createApiHandler({ studioRoot: studio, sessionToken: TOKEN, homeDir: home })
-    const noToken = createLoopbackFetch(handler, { token: null })
+  it('runs the guard before touching anything: a foreign Origin gives forbidden and no side effect', async () => {
+    const handler = createApiHandler({ studioRoot: studio, homeDir: home })
+    const foreign = (route: string, init: RequestInit) => {
+      const req = new Request(new URL(route, 'http://localhost:5173'), init)
+      const headers = new Headers(req.headers)
+      headers.set('host', 'localhost:5173')
+      headers.set('origin', 'http://evil.example.com')
+      return handler(new Request(req, { headers }), { remoteAddress: '127.0.0.1' })
+    }
     const dir = join(home, 'should-not-exist')
-    const res = await noToken('/api/workspace/create', {
+    const res = await foreign('/api/workspace/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ path: dir }),
     })
     expect(res.status).toBe(403)
-    expect(await res.json()).toMatchObject({ error: { code: 'bad_token' } })
+    expect(await res.json()).toMatchObject({ error: { code: 'forbidden' } })
     expect(() => readFileSync(dir)).toThrow()
   })
 
   it('answers 405 to a GET', async () => {
-    const handler = createApiHandler({ studioRoot: studio, sessionToken: TOKEN, homeDir: home })
-    const res = await createLoopbackFetch(handler, { token: TOKEN })('/api/fs/bundles')
+    const handler = createApiHandler({ studioRoot: studio, homeDir: home })
+    const res = await createLoopbackFetch(handler)('/api/fs/bundles')
     expect(res.status).toBe(405)
   })
 

@@ -39,7 +39,7 @@ describe('createStudioClient.open', () => {
       '/api/fs/bundles': () => reply({ bundles: ['b'] }),
       '/api/fs/read': readFrom({ 'b/manifest.json': MANIFEST, 'b/f/w.json': WORKFLOW }),
     })
-    const opened = await createStudioClient({ token: 't', fetchFn: fn }).open('/ws/b')
+    const opened = await createStudioClient({ fetchFn: fn }).open('/ws/b')
     expect(opened.root).toBe('/ws')
     expect(opened.selectedBundle).toBe('b')
     expect(opened.workspace.bundles.map((b) => b.name)).toEqual(['b'])
@@ -53,7 +53,7 @@ describe('createStudioClient.open', () => {
     const { fn } = api({
       '/api/workspace/open': () => reply({ error: { code: 'no_bundles', message: 'No bundles at the top' } }, 400),
     })
-    await expect(createStudioClient({ token: 't', fetchFn: fn }).open('/x')).rejects.toMatchObject({
+    await expect(createStudioClient({ fetchFn: fn }).open('/x')).rejects.toMatchObject({
       code: 'no_bundles',
       message: 'No bundles at the top',
     })
@@ -77,7 +77,7 @@ describe('createStudioClient.create', () => {
         return reply({ files: writes.map((w) => ({ path: w.path, etag: '"e"' })), revision: null })
       },
     })
-    const created = await createStudioClient({ token: 't', fetchFn: fn }).create('/new', 'demo')
+    const created = await createStudioClient({ fetchFn: fn }).create('/new', 'demo')
     expect(written).toMatchObject([{ path: 'demo/manifest.json', text: '{ "artifacts": [] }\n', ifMatch: null }])
     expect(created.root).toBe('/new')
     expect(created.selectedBundle).toBe('demo')
@@ -86,7 +86,7 @@ describe('createStudioClient.create', () => {
 
   it('refuses a bad bundle name before any request', async () => {
     const { fn, calls } = api({})
-    const client = createStudioClient({ token: 't', fetchFn: fn })
+    const client = createStudioClient({ fetchFn: fn })
     for (const name of ['', 'Demo', 'a b', '-x', '../x']) {
       await expect(client.create('/new', name)).rejects.toBeInstanceOf(StudioError)
       await expect(client.create('/new', name)).rejects.toMatchObject({ code: 'invalid_bundle_name' })
@@ -98,7 +98,7 @@ describe('createStudioClient.create', () => {
     const { fn } = api({
       '/api/workspace/create': () => reply({ error: { code: 'not_empty', message: '/new is not empty' } }, 409),
     })
-    await expect(createStudioClient({ token: 't', fetchFn: fn }).create('/new', 'demo')).rejects.toMatchObject({
+    await expect(createStudioClient({ fetchFn: fn }).create('/new', 'demo')).rejects.toMatchObject({
       code: 'not_empty',
     })
   })

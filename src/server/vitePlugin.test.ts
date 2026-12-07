@@ -8,7 +8,6 @@ import { EventEmitter } from 'node:events'
 import { request } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ResolvedConfig } from 'vite'
-import { sessionToken } from './sessionToken.ts'
 import { apiDisabledReason, workspaceApiPlugin } from './vitePlugin.ts'
 
 describe('apiDisabledReason', () => {
@@ -64,19 +63,19 @@ describe('workspaceApiPlugin', () => {
     else process.env.STUDIO_WORKSPACE = env
   })
 
-  it('prints the link with the session token in the fragment once the server listens', () => {
+  it('prints the studio link once the server listens', () => {
     delete process.env.STUDIO_WORKSPACE
     const { logs, httpServer } = harness({})
     expect(logs).toEqual([])
     httpServer.emit('listening')
-    expect(logs).toEqual([`  ➜  Studio: http://localhost:5555/#token=${sessionToken()}`])
+    expect(logs).toEqual(['  ➜  Studio: http://localhost:5555/'])
   })
 
   it('puts STUDIO_WORKSPACE in the query, encoded', () => {
     process.env.STUDIO_WORKSPACE = '/Users/me/my artifacts'
     const { logs, httpServer } = harness({})
     httpServer.emit('listening')
-    expect(logs[0]).toContain('/?workspace=%2FUsers%2Fme%2Fmy%20artifacts#token=')
+    expect(logs).toEqual(['  ➜  Studio: http://localhost:5555/?workspace=%2FUsers%2Fme%2Fmy%20artifacts'])
   })
 
   it('does not print a link without an http server', () => {
@@ -121,22 +120,22 @@ describe('workspaceApiPlugin', () => {
       expect(await res.text()).toBe('next')
     })
 
-    it('answers API calls through the guard: no token is bad_token, a valid open is 200', async () => {
+    it('answers API calls through the guard: a foreign Origin is forbidden, a same-origin open is 200', async () => {
       dir = realpathSync(mkdtempSync(join(tmpdir(), 'plugin-')))
       mkdirSync(join(dir, 'bundle'))
       writeFileSync(join(dir, 'bundle/manifest.json'), '{ "artifacts": [] }\n')
       const url = await serve({})
       const denied = await fetch(`${url}/api/workspace/open`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Origin: url },
+        headers: { 'Content-Type': 'application/json', Origin: 'http://evil.example.com' },
         body: JSON.stringify({ path: dir }),
       })
       expect(denied.status).toBe(403)
-      expect(await denied.json()).toMatchObject({ error: { code: 'bad_token' } })
+      expect(await denied.json()).toMatchObject({ error: { code: 'forbidden' } })
 
       const allowed = await fetch(`${url}/api/workspace/open`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Origin: url, 'X-Studio-Token': sessionToken() },
+        headers: { 'Content-Type': 'application/json', Origin: url },
         body: JSON.stringify({ path: dir }),
       })
       expect(allowed.status).toBe(200)
@@ -166,22 +165,19 @@ describe('workspaceApiPlugin', () => {
       })
     }
 
-    it('refuses a request without the token before reading its body: 403 arrives while the body is still unsent', async () => {
+    it('refuses a request before reading its body: 403 arrives while the body is still unsent', async () => {
       const url = await serve({})
       const answer = await earlyAnswer(url, { 'Content-Type': 'text/plain' })
       expect(answer.status).toBe(403)
       expect(JSON.parse(answer.body)).toMatchObject({ error: { code: 'forbidden' } })
-      const noToken = await earlyAnswer(url, { 'Content-Type': 'application/json' })
-      expect(noToken.status).toBe(403)
-      expect(JSON.parse(noToken.body)).toMatchObject({ error: { code: 'bad_token' } })
+      const foreign = await earlyAnswer(url, { 'Content-Type': 'application/json', Origin: 'http://evil.example.com' })
+      expect(foreign.status).toBe(403)
+      expect(JSON.parse(foreign.body)).toMatchObject({ error: { code: 'forbidden' } })
     })
 
-    it('answers 413 too_large for an authorised request that announces an oversized body, without reading it', async () => {
+    it('answers 413 too_large for a same-origin request that announces an oversized body, without reading it', async () => {
       const url = await serve({})
-      const answer = await earlyAnswer(url, {
-        'Content-Type': 'application/json',
-        'X-Studio-Token': sessionToken(),
-      })
+      const answer = await earlyAnswer(url, { 'Content-Type': 'application/json' })
       expect(answer.status).toBe(413)
       expect(JSON.parse(answer.body)).toMatchObject({ error: { code: 'too_large' } })
     })
@@ -193,7 +189,7 @@ describe('workspaceApiPlugin', () => {
           url + '/api/fs/read',
           {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', Origin: url, 'X-Studio-Token': sessionToken() },
+            headers: { 'Content-Type': 'application/json', Origin: url },
           },
           (res) => {
             let body = ''
