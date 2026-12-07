@@ -4,10 +4,8 @@ import { linkState, nodeDrill, referenceAt, type NodeDrill, type OpenTarget } fr
 import type { ReferenceIndex } from '@/domain/references'
 import type { Workspace } from '@/domain/workspace'
 import { isJsonObject } from '@/domain/artifacts/parse'
-import { renameRegion } from '@/domain/workflowEdit/ops'
 import type { CanvasSelection } from '@/canvas/graph/selection'
 import type { GraphNode, WorkflowGraph } from '@/canvas/graph/workflowGraph'
-import { CommitField } from '@/ui/CommitField'
 import { FieldList, MappingTable as ReadOnlyMappingTable, OtherFields, Section } from '@/canvas/inspectorParts'
 import type { InspectorEditApi } from '@/canvas/inspector/editApi'
 import { MappingTable } from '@/canvas/inspector/MappingTable'
@@ -16,6 +14,7 @@ import { otherFields, plainValue } from '@/canvas/fieldValues'
 import { ReferenceLink } from '@/task/ReferenceLink'
 import { StepInspector } from '@/task/StepInspector'
 import { CreateTemplateButton } from '@/templates/CreateTemplateButton'
+import { BlockDetails, type NodeRegion } from '@/canvas/BlockDetails'
 
 const CONFIG_BLOCKS = ['split_task', 'timer', 'signaling', 'batch_gateway', 'batch_join', 'parallel_join']
 
@@ -70,14 +69,7 @@ function Target({
   )
 }
 
-/** A region the inspected node starts, with what the inspector offers for it. */
-export interface NodeRegion {
-  name: string
-  tasks: number
-  gateways: number
-  collapsed: boolean
-  onToggle: () => void
-}
+export type { NodeRegion }
 
 const TEMPLATE_LABEL: Record<NodeDrill['kind'], string> = {
   task: 'Task',
@@ -194,27 +186,7 @@ export function NodeDetails({
           onOpen={onOpen}
         />
       )}
-      {region && (
-        <Section title="Region">
-          <Text size="2" color="gray">{`${region.tasks} ${region.tasks === 1 ? 'task' : 'tasks'} · ${region.gateways} ${
-            region.gateways === 1 ? 'gateway' : 'gateways'
-          }`}</Text>
-          {edit && (
-            <CommitField
-              key={`node:${node.index}:region-name`}
-              label="Region name"
-              value={region.name}
-              disabled={edit.regionsReadOnly}
-              onCommit={(text) => edit.apply((s) => renameRegion(s, node.index, text))}
-            />
-          )}
-          <div>
-            <Button size="2" variant="soft" onClick={region.onToggle}>
-              {region.collapsed ? 'Expand region' : 'Collapse region'}
-            </Button>
-          </div>
-        </Section>
-      )}
+      {region && <BlockDetails region={region} nodeIndex={node.index} edit={edit} />}
       {node.kind === 'GATEWAY' && <Branches node={node} graph={graph} titles={titles} onSelect={onSelect} />}
       <FieldList
         rows={[

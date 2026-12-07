@@ -155,3 +155,36 @@ describe('a split’s region section', () => {
     expect(screen.queryByRole('button', { name: /region/ })).toBeNull()
   })
 })
+
+describe('a block’s section', () => {
+  const block = (collapsed: boolean, onToggle = vi.fn()): NodeRegion => ({
+    name: 'Alpha',
+    tasks: 2,
+    gateways: 1,
+    collapsed,
+    onToggle,
+    kind: 'block',
+    decision: 'by kind: x | otherwise',
+    inside: Array.from({ length: 10 }, (_, i) => `Step ${i}`),
+    starts: true,
+  })
+
+  it('names the block, says what it decides and offers Collapse block', async () => {
+    const onToggle = vi.fn()
+    await setup(node(2, 'a'), () => block(false, onToggle))
+    const section = screen.getByRole('heading', { name: 'Block' }).parentElement!
+    expect(within(section).getByText('Alpha')).toBeInTheDocument()
+    expect(within(section).getByText('by kind: x | otherwise')).toBeInTheDocument()
+    expect(within(section).queryByText(/^Inside:/)).toBeNull()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Collapse block' }))
+    expect(onToggle).toHaveBeenCalledOnce()
+  })
+
+  it('lists what a collapsed block holds, up to eight titles, and offers Expand block', async () => {
+    await setup(node(2, 'a'), () => block(true))
+    expect(
+      screen.getByText('Inside: Step 0, Step 1, Step 2, Step 3, Step 4, Step 5, Step 6, Step 7 and 2 more'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Expand block' })).toBeInTheDocument()
+  })
+})

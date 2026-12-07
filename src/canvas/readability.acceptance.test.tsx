@@ -11,6 +11,7 @@ import {
   drawnEdges,
   drawnNodes,
   edge,
+  expandAll,
   inspector,
   loadFixture,
   node,
@@ -41,7 +42,7 @@ async function openMacro(): Promise<{ user: User; canvas: HTMLElement }> {
   const { store } = await loadFixture('workspace-tnsw-macros')
   const { user } = await renderOpenedApp(store, 'tnsw')
   const canvas = await openWorkflow(user, MACRO)
-  await waitForNodes(canvas, 'TASK n2_1_lab_testing')
+  await expandAll(user, canvas, 'TASK n2_1_lab_testing')
   return { user, canvas }
 }
 
@@ -207,7 +208,7 @@ describe('AT-9: gateway branches', () => {
       const titleOf = new Map(definition.nodes.map((n) => [n.id, typeof n.name === 'string' ? n.name : n.id]))
       const { user } = await renderOpenedApp(store, 'tnsw')
       const canvas = await openWorkflow(user, MACRO)
-      await waitForNodes(canvas, 'GATEWAY route_split')
+      await expandAll(user, canvas, 'GATEWAY route_split')
       await user.click(node(canvas, 'GATEWAY route_split'))
 
       const list = await within(inspector()).findByRole('list', { name: 'Branches' })
@@ -231,7 +232,7 @@ describe('AT-9: gateway branches', () => {
       const { store } = await loadFixture('workspace-tnsw-macros')
       const { user } = await renderOpenedApp(store, 'tnsw')
       const canvas = await openWorkflow(user, MACRO)
-      await waitForNodes(canvas, 'GATEWAY lab_result_join')
+      await expandAll(user, canvas, 'GATEWAY lab_result_join')
       await user.click(node(canvas, 'GATEWAY lab_result_join'))
       const list = await within(inspector()).findByRole('list', { name: 'Incoming branches' })
       expect(within(list).getAllByRole('button').length).toBeGreaterThan(0)

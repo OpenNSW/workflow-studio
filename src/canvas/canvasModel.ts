@@ -1,6 +1,6 @@
 import { MarkerType, Position, type Edge, type Node } from '@xyflow/react'
 import { edgeAccessibleName, nodeAccessibleName } from '@/canvas/graph/format'
-import type { EdgeRoute, WorkflowLayout } from '@/canvas/graph/layout'
+import { mergedLabel, type EdgeRoute, type WorkflowLayout } from '@/canvas/graph/layout'
 import type { CanvasMarker } from '@/canvas/graph/markers'
 import { rollUpMarkers } from '@/canvas/graph/markers'
 import type { PathHighlight } from '@/canvas/graph/paths'
@@ -40,22 +40,38 @@ export interface WorkflowEdgeData extends Record<string, unknown> {
   dangling: boolean
   /** Whether the edge is on the paths through the selection; null when nothing is selected. */
   path: PathMark
+  /** How bright the edge is drawn when it is off the paths. */
+  dimmed: number
+  /** How many edges this one is drawn for: more than 1 for edges into or out of a box drawn as one. */
+  stands: number
 }
 
-/** A collapsed region drawn as one box. */
+/** A collapsed region or block drawn as one box. */
 export interface RegionNodeData extends Record<string, unknown> {
   name: string
   tasks: number
   gateways: number
+  /** A paired split/join region, or any other block. */
+  kind: 'region' | 'block'
+  /** How many members there are besides the entry; null when the box doesn't say. */
+  more: number | null
+  /** What the entry gateway decides on; null when it isn't one decision. */
+  decision: string | null
   /** The problems inside the region; null when there are none. */
   marker: CanvasMarker | null
 }
 
-/** What a region's box says about it. */
+/** What a region's or block's box says about it. */
 export interface RegionLabel {
   name: string
   tasks: number
   gateways: number
+  /** A paired split/join region (the default), or any other block. */
+  kind?: 'region' | 'block'
+  /** How many members there are besides the entry. */
+  more?: number
+  /** What the entry gateway decides on, as `by <variable>: <value> | <value>`. */
+  decision?: string | null
 }
 
 export type WorkflowFlowNode = Node<WorkflowNodeData, 'workflow'>
@@ -71,6 +87,9 @@ export const ERROR_COLOR = 'var(--red-9)'
 
 /** How bright a node or edge off the selected paths is drawn. */
 export const DIMMED_OPACITY = 0.3
+
+/** How bright a node or edge outside the selection's neighbourhood is drawn in focus mode. */
+export const FOCUS_DIMMED_OPACITY = 0.12
 
 /** A node's muted second line: a TASK's own id, which tells nodes with the same title apart; a gateway's type; else the template it names. */
 function nodeDetail(
@@ -100,6 +119,8 @@ export interface FlowOptions {
   path?: PathHighlight | null
   /** The problem marker of each node, edge and region box, by element key. Hidden nodes' markers are on their region. */
   markers?: ReadonlyMap<ElementKey, CanvasMarker>
+  /** How bright what is off `path` is drawn; `DIMMED_OPACITY` when not given. */
+  dimmed?: number
 }
 
 /** The id of the hidden description of the marker on the element drawn as `key`. */
@@ -113,7 +134,8 @@ function markerAttributes(key: ElementKey, marker: CanvasMarker | null): Record<
 const mark = (on: boolean, path: PathHighlight | null | undefined): PathMark =>
   path === null || path === undefined ? null : on ? 'on' : 'off'
 
-const dim = (m: PathMark): { opacity: number } | undefined => (m === 'off' ? { opacity: DIMMED_OPACITY } : undefined)
+const dim = (m: PathMark, dimmed = DIMMED_OPACITY): { opacity: number } | undefined =>
+  m === 'off' ? { opacity: dimmed } : undefined
 
 /**
  * React Flow's nodes for a layout. A box's `x` and `y` are its centre, so each node is placed by its top-left corner.
@@ -123,7 +145,7 @@ const dim = (m: PathMark): { opacity: number } | undefined => (m === 'off' ? { o
 export function toFlowNodes(
   graph: WorkflowGraph,
   layout: WorkflowLayout,
-  { selection, focus, className, titles, regions, path, markers: given }: FlowOptions,
+  { selection, focus, className, titles, regions, path, markers: given, dimmed }: FlowOptions,
 ): (WorkflowFlowNode | RegionFlowNode | GhostFlowNode)[] {
   const nodes: (WorkflowFlowNode | RegionFlowNode | GhostFlowNode)[] = []
   const markers = given === undefined ? undefined : rollUpMarkers(given, graph, layout)
@@ -146,7 +168,7 @@ export function toFlowNodes(
       id: key,
       type: 'workflow',
       className,
-      style: dim(marked),
+      style: dim(marked, dimmed),
       position: { x: box.x - box.width / 2, y: box.y - box.height / 2 },
       width: box.width,
       height: box.height,
@@ -171,6 +193,8 @@ export function toFlowNodes(
     if (!split) continue
     const key = `r${box.split}` as const
     const inside = [...layout.regionOf].filter(([, owner]) => owner === box.split).map(([index]) => index)
+    const name = label?.name ?? split.label
+    const kind = label?.kind ?? 'region'
     const marked = mark(
       inside.some((index) => path?.nodes.has(index)),
       path,
@@ -179,6 +203,7 @@ export function toFlowNodes(
     const attributes: Record<string, string | number | boolean> = {
       tabIndex: focusKey === key ? 0 : -1,
       'data-region': split.id,
+      'data-block': kind,
       'aria-expanded': false,
       ...markerAttributes(key, marker),
     }
@@ -187,7 +212,7 @@ export function toFlowNodes(
       id: key,
       type: 'region',
       className,
-      style: dim(marked),
+      style: dim(marked, dimmed),
       position: { x: box.x - box.width / 2, y: box.y - box.height / 2 },
       width: box.width,
       height: box.height,
@@ -198,9 +223,17 @@ export function toFlowNodes(
         { type: 'target', position: Position.Left, x: 0, y: box.height / 2, width: 1, height: 1 },
         { type: 'source', position: Position.Right, x: box.width - 1, y: box.height / 2, width: 1, height: 1 },
       ],
-      ariaLabel: `region ${label?.name ?? split.label}`,
+      ariaLabel: `${kind} ${name}`,
       selected: selectedKey === key,
-      data: { name: label?.name ?? split.label, tasks: label?.tasks ?? 0, gateways: label?.gateways ?? 0, marker },
+      data: {
+        name,
+        tasks: label?.tasks ?? 0,
+        gateways: label?.gateways ?? 0,
+        kind,
+        more: label?.more ?? null,
+        decision: label?.decision ?? null,
+        marker,
+      },
       domAttributes: attributes,
     })
   }
@@ -244,7 +277,7 @@ function endKey(layout: WorkflowLayout, node: Chosen): string {
 export function toFlowEdges(
   graph: WorkflowGraph,
   layout: WorkflowLayout,
-  { selection, focus, className, path, markers }: FlowOptions,
+  { selection, focus, className, path, markers, dimmed = DIMMED_OPACITY }: FlowOptions,
 ): WorkflowFlowEdge[] {
   const edges: WorkflowFlowEdge[] = []
   for (const e of graph.edges) {
@@ -253,7 +286,11 @@ export function toFlowEdges(
     const target = graph.nodeAt(e.target)
     if (!route || !source || !target) continue
     const key = selectionKey({ element: 'edge', index: e.index, id: e.id })
-    const marked = mark(path?.edges.has(e.index) ?? false, path)
+    const stands = layout.merged.get(e.index) ?? [e.index]
+    const marked = mark(
+      stands.some((i) => path?.edges.has(i)),
+      path,
+    )
     const marker = markers?.get(key) ?? null
     const attributes: Record<string, string | number> = {
       tabIndex: focus !== null && selectionKey(focus) === key ? 0 : -1,
@@ -261,6 +298,7 @@ export function toFlowEdges(
       'data-target': target.id,
       ...markerAttributes(key, marker),
     }
+    if (stands.length > 1) attributes['data-merged'] = stands.length
     if (marked !== null) attributes['data-path'] = marked
     edges.push({
       id: key,
@@ -269,15 +307,20 @@ export function toFlowEdges(
       type: 'workflow',
       className,
       ariaLabel: edgeAccessibleName(e),
-      selected: selection?.element === 'edge' && selection.index === e.index,
+      selected: selection?.element === 'edge' && stands.includes(selection.index),
       markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18, color: EDGE_COLOR },
       data: {
         route,
-        order: e.order,
+        order: stands.length > 1 ? null : e.order,
         orderOf: e.outPosition.of,
-        condition: e.condition,
-        title: `${source.id || '(no id)'} → ${target.id || '(no id)'}`,
+        condition: stands.length > 1 ? mergedLabel(stands.length) : e.condition,
+        title:
+          stands.length > 1
+            ? stands.map((i) => graph.edgeAt(i)?.id || '(no id)').join(', ')
+            : `${source.id || '(no id)'} → ${target.id || '(no id)'}`,
         path: marked,
+        dimmed,
+        stands: stands.length,
         marker,
         dangling: false,
       },
@@ -315,6 +358,8 @@ export function toFlowEdges(
         condition: null,
         title: `${d.id || '(no id)'}: no node ${d.missingId}`,
         path: null,
+        dimmed,
+        stands: 1,
         marker,
         dangling: true,
       },

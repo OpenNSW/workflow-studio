@@ -63,6 +63,82 @@ export function writeCollapsed(root: string, workflowPath: string, splits: Reado
   }
 }
 
+const CHOSEN_KEY = 'workflow-studio.view-chosen'
+
+/** The workflows this page load has marked as chosen, for when browser storage is blocked. */
+const chosenMirror = new Set<string>()
+
+/** The workflow keys whose viewer chose their own view, empty when the text isn't a list; null when storage can't be read. */
+function readChosen(): string[] | null {
+  let raw: string | null
+  try {
+    raw = window.localStorage.getItem(CHOSEN_KEY)
+  } catch {
+    // Blocked storage: the in-memory mirror stands in.
+    return null
+  }
+  if (raw === null) return []
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) && parsed.every((k) => typeof k === 'string') ? parsed : []
+  } catch {
+    // Text that isn't JSON marks nothing.
+    return []
+  }
+}
+
+function writeChosen(key: string, chosen: boolean): void {
+  if (chosen) chosenMirror.add(key)
+  else chosenMirror.delete(key)
+  const stored = readChosen()
+  if (stored === null) return
+  const next = new Set(stored)
+  if (chosen) next.add(key)
+  else next.delete(key)
+  try {
+    if (next.size === 0) window.localStorage.removeItem(CHOSEN_KEY)
+    else window.localStorage.setItem(CHOSEN_KEY, JSON.stringify([...next].sort()))
+  } catch {
+    // Blocked or full storage: the mirror keeps the mark for this page.
+  }
+}
+
+/**
+ * What this viewer chose to collapse in a workflow, or null when they haven't chosen and the canvas picks. A chosen view
+ * with nothing collapsed is kept as a mark beside the collapsed sets, so the sets read as they always have.
+ */
+export function readView(root: string, workflowPath: string): ReadonlySet<string> | null {
+  const key = keyOf(root, workflowPath)
+  const collapsed = readCollapsed(root, workflowPath)
+  if (collapsed.size > 0) return collapsed
+  const chosen = readChosen()
+  return (chosen === null ? chosenMirror.has(key) : chosen.includes(key)) ? collapsed : null
+}
+
+/** Remembers this viewer's view of a workflow; null forgets it, so the canvas picks again. */
+export function writeView(root: string, workflowPath: string, collapsed: ReadonlySet<string> | null): void {
+  writeCollapsed(root, workflowPath, collapsed ?? new Set())
+  writeChosen(keyOf(root, workflowPath), collapsed !== null && collapsed.size === 0)
+}
+
+/** This viewer's view of a workflow (null when they haven't chosen one) and a setter that remembers the next. */
+export function useBlockView(
+  root: string,
+  workflowPath: string,
+): [ReadonlySet<string> | null, (next: ReadonlySet<string> | null) => void] {
+  const key = keyOf(root, workflowPath)
+  const [state, setState] = useState(() => ({ key, view: readView(root, workflowPath) }))
+  if (state.key !== key) setState({ key, view: readView(root, workflowPath) })
+  const view = state.key === key ? state.view : readView(root, workflowPath)
+  return [
+    view,
+    (next) => {
+      writeView(root, workflowPath, next)
+      setState({ key, view: next === null ? null : new Set(next) })
+    },
+  ]
+}
+
 /** The collapsed regions of a workflow and a setter that remembers the next set. */
 export function useCollapsedRegions(
   root: string,

@@ -109,6 +109,18 @@ export async function waitForNodes(canvas: HTMLElement, name: string): Promise<H
   return within(canvas).findByLabelText(name, { exact: true }, { timeout: 3000 })
 }
 
+/**
+ * Presses "Expand all" in the canvas tools, as a viewer does to see every node of a large workflow that opened as an
+ * overview, then waits for the node named `shown` to be drawn.
+ */
+export async function expandAll(user: User, canvas: HTMLElement, shown: string): Promise<HTMLElement> {
+  const tools = within(canvas).getByRole('toolbar', { name: 'Canvas tools' })
+  await user.click(
+    await within(tools).findByRole('button', { name: 'Expand all collapsed regions' }, { timeout: 3000 }),
+  )
+  return waitForNodes(canvas, shown)
+}
+
 /** The one drawn node with this accessible name. */
 export function node(canvas: HTMLElement, name: string): HTMLElement {
   const matches = drawnNodes(canvas).filter((el) => el.getAttribute('aria-label') === name)

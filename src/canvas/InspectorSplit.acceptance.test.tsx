@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import { findArtifact } from '@/domain/workspace'
 import {
+  expandAll,
   inspector,
   loadFixture,
   node,
@@ -21,7 +22,7 @@ describe('AT-10: SAME_TEMPLATE split opens its workflow; DIFFERENT_TEMPLATES say
     const { store } = await loadFixture('workspace-tnsw-macros')
     const { user } = await renderOpenedApp(store, 'tnsw')
     let canvas = await openWorkflow(user, 'sltb-blendsheet-approval')
-    await waitForNodes(canvas, 'SPLIT_TASK customs_4_create_cdn')
+    await expandAll(user, canvas, 'SPLIT_TASK customs_4_create_cdn')
     await user.click(node(canvas, 'SPLIT_TASK customs_4_create_cdn'))
     let panel = inspector()
     await waitFor(() => expect(textOf(panel)).toContain('[Customs 4.0] Create CDNs'))
@@ -63,7 +64,7 @@ describe('Decision: a broken SAME_TEMPLATE target opens #2’s load-error view',
 
     const { user } = await renderOpenedApp(store, 'tnsw')
     const canvas = await openWorkflow(user, 'sltb-blendsheet-approval')
-    await waitForNodes(canvas, 'SPLIT_TASK customs_4_create_cdn')
+    await expandAll(user, canvas, 'SPLIT_TASK customs_4_create_cdn')
     await user.click(node(canvas, 'SPLIT_TASK customs_4_create_cdn'))
     const panel = inspector()
     await waitFor(() => expect(textOf(panel)).toMatch(/customs-cdn-branch-flow\b[^]*failed to load/i))

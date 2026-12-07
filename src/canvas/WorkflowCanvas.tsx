@@ -22,6 +22,7 @@ import {
   MagnifyingGlassIcon,
   MinusIcon,
   PlusIcon,
+  TargetIcon,
 } from '@radix-ui/react-icons'
 import { Button, useThemeContext } from '@radix-ui/themes'
 import {
@@ -33,7 +34,7 @@ import {
   readableFitViewport,
   type WorkflowLayout,
 } from '@/canvas/graph/layout'
-import { pathThrough } from '@/canvas/graph/paths'
+import { neighbourhood, pathThrough } from '@/canvas/graph/paths'
 import type { FoundNode } from '@/canvas/graph/findNode'
 import {
   canvasKeyAction,
@@ -52,6 +53,7 @@ import type { WorkflowGraph } from '@/canvas/graph/workflowGraph'
 import { editKeyAction, isTextEntry, type EditKeyAction } from '@/canvas/graph/editKeys'
 import type { Centre } from '@/domain/workflowEdit/state'
 import {
+  FOCUS_DIMMED_OPACITY,
   canvasColorMode,
   toFlowEdges,
   toFlowNodes,
@@ -66,6 +68,7 @@ import { GhostNodeView } from '@/canvas/GhostNodeView'
 import { RegionNodeView } from '@/canvas/RegionNodeView'
 import { usePageDark } from '@/canvas/usePageDark'
 import { NODE_KIND_STYLE } from '@/canvas/nodeStyle'
+import { REGION_TONE } from '@/canvas/regionStyle'
 import { WorkflowEdgeView } from '@/canvas/WorkflowEdgeView'
 import { WorkflowNodeView } from '@/canvas/WorkflowNodeView'
 
@@ -108,10 +111,17 @@ export interface WorkflowCanvasProps {
   titles?: ReadonlyMap<number, string>
   /** The name and counts of every region, by the split's file index; a collapsed region's box says them. */
   regions?: ReadonlyMap<number, RegionLabel>
-  /** Enter or a double-click on a region's box. */
+  /** Enter, a double-click or the expand control on a region's box. */
   onExpandRegion?: (split: number) => void
   onCollapseAll?: () => void
+  /**
+   * Whether "Collapse all regions" is offered; without it, it is offered while fewer boxes are drawn than `regions` has
+   * entries.
+   */
+  canCollapseRegions?: boolean
   onExpandAll?: () => void
+  /** Goes back to the overview the canvas picked; given only when the view isn't it. */
+  onOverview?: () => void
   /** Find node picked a node hidden in a collapsed region: expand what holds it so it is drawn. */
   onReveal?: (nodeIndex: number) => void
   /** The problem marker of each node, edge and region box, by element key. */
@@ -151,7 +161,7 @@ function centreOfElement(layout: WorkflowLayout, chosen: Chosen): Centre | null 
 }
 
 function minimapColor(node: WorkflowFlowNode | RegionFlowNode | GhostFlowNode): string {
-  if (node.type === 'region') return 'var(--amber-8)'
+  if (node.type === 'region') return REGION_TONE.minimap
   if (node.type === 'ghost') return 'var(--red-8)'
   return `var(--${NODE_KIND_STYLE[node.data.kind].color}-7)`
 }
@@ -194,7 +204,9 @@ function Canvas({
   regions,
   onExpandRegion,
   onCollapseAll,
+  canCollapseRegions,
   onExpandAll,
+  onOverview,
   onReveal,
   markers,
   geometryHint,
@@ -208,6 +220,8 @@ function Canvas({
   // Why the last activation opened nothing; cleared by the next key, click or selection.
   const [activateNote, setActivateNote] = useState<string | null>(null)
   const [overviewHidden, setOverviewHidden] = useState(false)
+  // Focus mode keeps only what lies a couple of steps up- and downstream of the selection bright.
+  const [focusMode, setFocusMode] = useState(false)
   const centreOnPick = useRef<number | null>(null)
   const { appearance } = useThemeContext()
   const pageDark = usePageDark()
@@ -217,14 +231,28 @@ function Canvas({
   const order = useMemo(() => focusOrder(graph, layout), [graph, layout])
   const current = reconcileShown(graph, selection)
   const focus = drawnFocus(order, layout, reconcileShown(graph, rawFocus)) ?? order[0] ?? null
-  const path = useMemo(() => pathThrough(graph, current), [graph, current])
+  const path = useMemo(
+    () => (focusMode ? neighbourhood(graph, current) : pathThrough(graph, current)),
+    [graph, current, focusMode],
+  )
+  const dimmed = focusMode ? FOCUS_DIMMED_OPACITY : undefined
   const nodes = useMemo(
-    () => toFlowNodes(graph, layout, { selection: current, focus, className: NO_PAN, titles, regions, path, markers }),
-    [graph, layout, current, focus, titles, regions, path, markers],
+    () =>
+      toFlowNodes(graph, layout, {
+        selection: current,
+        focus,
+        className: NO_PAN,
+        titles,
+        regions,
+        path,
+        markers,
+        dimmed,
+      }),
+    [graph, layout, current, focus, titles, regions, path, markers, dimmed],
   )
   const edges = useMemo(
-    () => toFlowEdges(graph, layout, { selection: current, focus, className: NO_PAN, path, markers }),
-    [graph, layout, current, focus, path, markers],
+    () => toFlowEdges(graph, layout, { selection: current, focus, className: NO_PAN, path, markers, dimmed }),
+    [graph, layout, current, focus, path, markers, dimmed],
   )
   const editing = edit !== undefined
   const geometryLocked = editing && layout.collapsedView
@@ -240,7 +268,7 @@ function Canvas({
     maxX * transform[2] + transform[0] <= width &&
     maxY * transform[2] + transform[1] <= height
   const minimapHeight = Math.round(Math.min(Math.max((180 * (maxY - minY)) / Math.max(maxX - minX, 1), 48), 140))
-  const allCollapsed = regionCount > 0 && layout.regionBoxes.length >= regionCount
+  const offerCollapseRegions = canCollapseRegions ?? (regionCount > 0 && layout.regionBoxes.length < regionCount)
 
   // Focuses once per mount: the canvas first, then, once React Flow has taken the nodes, the node that holds the roving
   // focus.
@@ -402,6 +430,20 @@ function Canvas({
       setFindOpen(true)
       return
     }
+    if (
+      (event.key === 'f' || event.key === 'F') &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !isTextEntry(event.target)
+    ) {
+      event.preventDefault()
+      // Turning focus on with nothing selected focuses on the element that has keyboard focus.
+      const here = focusMode || current !== null ? null : elementOf(event.target)
+      if (here !== null) onSelect(here)
+      setFocusMode(!focusMode)
+      return
+    }
     const action = canvasKeyAction(event.nativeEvent)
     // A region's box can be selected, expanded and focused; no key edits it.
     const onBox = dataIdOf(event.target)?.startsWith('r') ?? false
@@ -452,6 +494,7 @@ function Canvas({
         return
       }
       case 'clear':
+        setFocusMode(false)
         onSelect(null)
         return
       case 'zoom-in':
@@ -527,9 +570,15 @@ function Canvas({
         colorMode={canvasColorMode(appearance, pageDark)}
         attributionPosition="bottom-center"
         onError={onError}
-        onNodeClick={(_, node) => {
+        onNodeClick={(event, node) => {
           setActivateNote(null)
-          onSelect(selectionOfKey(graph, node.id))
+          const chosen = selectionOfKey(graph, node.id)
+          const onExpand = event.target instanceof Element && event.target.closest('[data-expand]') !== null
+          if (node.type === 'region' && onExpand && chosen?.element === 'node') {
+            onExpandRegion?.(chosen.index)
+            return
+          }
+          onSelect(chosen)
         }}
         onEdgeClick={(_, edge) => {
           setActivateNote(null)
@@ -606,7 +655,23 @@ function Canvas({
               <MagnifyingGlassIcon />
               Find node
             </Button>
-            {regionCount > 0 && !allCollapsed && (
+            <Button
+              size="1"
+              variant={focusMode ? 'soft' : 'surface'}
+              color={focusMode ? undefined : 'gray'}
+              aria-pressed={focusMode}
+              onClick={() => setFocusMode((on) => !on)}
+              title="Fade all but two steps around the selection (F)"
+            >
+              <TargetIcon />
+              Focus
+            </Button>
+            {onOverview && (
+              <Button size="1" variant="surface" color="gray" onClick={onOverview}>
+                Collapse to overview
+              </Button>
+            )}
+            {offerCollapseRegions && (
               <Button size="1" variant="surface" color="gray" onClick={onCollapseAll}>
                 Collapse all regions
               </Button>

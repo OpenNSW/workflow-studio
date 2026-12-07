@@ -4,7 +4,17 @@ import { expect } from 'vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { Change } from '@/domain/storage'
 import type { MemoryStore } from '@/domain/memoryStore'
-import { edge, inspector, loadFixture, node, openWorkflow, renderOpenedApp, waitForNodes, type User } from './canvasApp'
+import {
+  edge,
+  expandAll as expandAllOn,
+  inspector,
+  loadFixture,
+  node,
+  openWorkflow,
+  renderOpenedApp,
+  waitForNodes,
+  type User,
+} from './canvasApp'
 import { spyStore } from './spyStore'
 import { turnOnEdit } from './editMode'
 
@@ -20,18 +30,24 @@ export interface EditableApp {
 
 /**
  * Loads `fixture` (optionally edited first), renders the app over a spying store, opens `bundle`, then the workflow
- * named `workflowId` in the bundle list, waits for `firstNode` to be drawn, and presses "Edit".
+ * named `workflowId` in the bundle list, presses "Expand all" when `expandAll` is set (for a workflow that opens as an
+ * overview), waits for `firstNode` to be drawn, and presses "Edit".
  */
 export async function openEditable(
   fixture: string,
   bundle: string,
   workflowId: string,
-  { firstNode = 'START start', edit }: { firstNode?: string; edit?: (files: Record<string, string>) => void } = {},
+  {
+    firstNode = 'START start',
+    edit,
+    expandAll = false,
+  }: { firstNode?: string; edit?: (files: Record<string, string>) => void; expandAll?: boolean } = {},
 ): Promise<EditableApp> {
   const { files, store: inner } = await loadFixture(fixture, edit)
   const { store, calls } = spyStore(inner)
   const { user } = await renderOpenedApp(store, bundle)
   const canvas = await openWorkflow(user, workflowId)
+  if (expandAll) await expandAllOn(user, canvas, firstNode)
   await waitForNodes(canvas, firstNode)
   turnOnEdit()
   return { user, canvas, store, calls, files: { ...files } }

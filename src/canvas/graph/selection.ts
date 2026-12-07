@@ -15,13 +15,19 @@ export function selectionKey(s: Chosen): ElementKey {
 }
 
 /** What a collapsed layout hides and boxes. */
-type Collapsed = Pick<WorkflowLayout, 'hidden' | 'regionOf'>
+type Collapsed = Pick<WorkflowLayout, 'hidden' | 'regionOf'> & Partial<Pick<WorkflowLayout, 'mergedInto'>>
 
-/** The element a selection is drawn as: a node inside a collapsed region is drawn as the region's box. */
+/**
+ * The element a selection is drawn as: a node inside a collapsed region is drawn as the region's box, and an edge drawn
+ * as one with others is drawn as that edge.
+ */
 export function displayKey(s: Chosen, layout?: Collapsed): ElementKey {
   if (s.element === 'node') {
     const split = layout?.regionOf.get(s.index)
     if (split !== undefined) return `r${split}`
+  } else {
+    const into = layout?.mergedInto?.get(s.index)
+    if (into !== undefined) return `e${into}`
   }
   return selectionKey(s)
 }

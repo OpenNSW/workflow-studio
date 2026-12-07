@@ -404,6 +404,7 @@ describe('Decision: problems inside a collapsed region', () => {
   async function openCollapsed() {
     const app = await openEditable('workspace-tnsw-macros', 'tnsw', NPQS_MACRO, {
       firstNode: 'GATEWAY lab_result_split',
+      expandAll: true,
     })
     await selectNode(app.user, app.canvas, 'GATEWAY lab_result_split')
     if (!/true/.test(screen.queryByRole('tab', { name: 'Selection' })?.getAttribute('aria-selected') ?? 'true'))
