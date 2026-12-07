@@ -37,6 +37,35 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(base, { recursive: true, force: true }))
 
+describe('checkReadPath for descriptors', () => {
+  it('accepts plugins/<name>.json without a bundle, existing or not', async () => {
+    file('plugins/A.json')
+    await expect(checkReadPath(root, 'plugins/A.json')).resolves.toBe(join(root, 'plugins/A.json'))
+    await expect(checkReadPath(root, 'plugins/Missing.json')).resolves.toBe(join(root, 'plugins/Missing.json'))
+  })
+
+  it('refuses a plugins directory that is a symlink inside the root as path_not_allowed', async () => {
+    file('real/A.json')
+    symlinkSync(join(root, 'real'), join(root, 'plugins'))
+    expect(await code(checkReadPath(root, 'plugins/A.json'))).toBe('path_not_allowed')
+  })
+
+  it('refuses a plugins directory that is a symlink out of the root as outside_workspace', async () => {
+    mkdirSync(join(base, 'out'))
+    writeFileSync(join(base, 'out/A.json'), '{}')
+    symlinkSync(join(base, 'out'), join(root, 'plugins'))
+    expect(await code(checkReadPath(root, 'plugins/A.json'))).toBe('outside_workspace')
+  })
+
+  it('refuses a path under plugins/ that is not a descriptor path', async () => {
+    expect(await code(checkReadPath(root, 'plugins/sub/A.json'))).toBe('path_not_allowed')
+  })
+
+  it('refuses to write under plugins/', async () => {
+    expect(await code(checkWriteTarget(root, write('plugins/A.json')))).toBe('path_not_allowed')
+  })
+})
+
 describe('checkReadPath', () => {
   it('accepts an artifact file in a bundle, existing or not', async () => {
     await expect(checkReadPath(root, 'b/flow/workflow.json')).resolves.toBe(join(root, 'b/flow/workflow.json'))

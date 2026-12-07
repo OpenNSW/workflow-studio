@@ -1,7 +1,9 @@
 import {
   BUNDLE_NAME_PATTERN,
+  DESCRIPTOR_DIR,
   checkReadablePath,
   checkWritablePath,
+  isDescriptorPath,
   overlappingPaths,
   workflowPathForLayout,
 } from '@/shared/paths'
@@ -91,6 +93,15 @@ export function createMemoryStore(initial: Record<string, string>, options: Memo
         if (segments.length === 2 && segments[1] === 'manifest.json') bundles.add(segments[0])
       }
       return Promise.resolve([...bundles].sort())
+    },
+
+    listDescriptorFiles() {
+      if (files.has(DESCRIPTOR_DIR)) {
+        return Promise.reject(
+          new StudioError('not_a_directory', `${DESCRIPTOR_DIR} is not a directory`, DESCRIPTOR_DIR),
+        )
+      }
+      return Promise.resolve([...files.keys()].filter(isDescriptorPath).sort())
     },
 
     async read(paths) {

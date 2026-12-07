@@ -1,0 +1,28 @@
+{
+  "artifacts": [
+    {
+      "id": "trade-prepare-split-items-flow:render",
+      "kind": "generic_template",
+      "version": "",
+      "path": "trade/3-prepare_split_items/render.json"
+    },
+    {
+      "id": "trade-prepare-split-items--transform",
+      "kind": "subtask_template",
+      "version": "",
+      "path": "trade/3-prepare_split_items/transform.json"
+    },
+    {
+      "id": "trade-prepare-split-items-flow",
+      "kind": "workflow",
+      "version": "",
+      "path": "trade/3-prepare_split_items/workflow.json"
+    },
+    {
+      "id": "trade-prepare-split-items-flow",
+      "kind": "task_template",
+      "version": "",
+      "path": "trade/3-prepare_split_items/task_template.json"
+    }
+  ]
+}

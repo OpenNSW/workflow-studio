@@ -5,8 +5,16 @@ import { checkBeforeSave, idMismatchWarning } from '@/domain/checkBeforeSave'
 import { formatJson, parseFormatConfig, type WorkspaceFormat } from '@/domain/json/format'
 import { jsonEqual, parseJson, setMember, toJsonValue, type JsonValue } from '@/domain/json/parse'
 import { parseManifest, type ManifestRow } from '@/domain/manifest'
+import {
+  buildCatalogue,
+  descriptorPathsToRead,
+  listDescriptorPaths,
+  workspaceDescriptors,
+  type PluginCatalogue,
+} from '@/domain/plugins/catalogue'
+import { BUILTIN_DESCRIPTOR_FILES } from '@/domain/plugins/builtin'
 import { StudioError, type WorkspaceStore } from '@/domain/storage'
-import { BUNDLE_NAME_PATTERN, PRETTIERRC, checkPathShape, checkWritablePath } from '@/shared/paths'
+import { BUNDLE_NAME_PATTERN, DESCRIPTOR_DIR, PRETTIERRC, checkPathShape, checkWritablePath } from '@/shared/paths'
 import type { ReadResult } from '@/shared/wire'
 
 export interface Bundle {
@@ -22,6 +30,8 @@ export interface Bundle {
 export interface Workspace {
   bundles: Bundle[]
   format: WorkspaceFormat
+  /** The built-in and workspace plugin descriptors. Derived from files and never written. */
+  plugins: PluginCatalogue
 }
 
 export interface NewArtifact {
@@ -72,12 +82,20 @@ function rowPathError(bundle: string, rowPath: string): LoadError | null {
   return writable.ok ? null : { code: writable.code, message: writable.message }
 }
 
-/** Loads every bundle's manifest and artifacts. One bad file or row is a load error on it, never on the rest. */
+/**
+ * Loads every bundle's manifest and artifacts, and the plugin catalogue. One bad file or row is a load error on it,
+ * never on the rest.
+ */
 export async function openWorkspace(store: WorkspaceStore): Promise<Workspace> {
-  const names = await store.listBundles()
+  const [names, listing] = await Promise.all([store.listBundles(), listDescriptorPaths(store)])
   const manifestPaths = names.map((n) => `${n}/manifest.json`)
-  const first = await store.read([...manifestPaths, PRETTIERRC])
-  const format = readFormat(first[first.length - 1])
+  const descriptorPaths = descriptorPathsToRead(names, listing)
+  const first = await store.read([...manifestPaths, PRETTIERRC, ...descriptorPaths])
+  const format = readFormat(first[manifestPaths.length])
+  const plugins = buildCatalogue(
+    BUILTIN_DESCRIPTOR_FILES,
+    workspaceDescriptors(names, listing, first.slice(manifestPaths.length + 1)),
+  )
 
   const bundles: Bundle[] = []
   const pending: {
@@ -140,7 +158,7 @@ export async function openWorkspace(store: WorkspaceStore): Promise<Workspace> {
         : loadFrom(artifact, reads.get(artifact.path)),
     )
   }
-  return { bundles, format }
+  return { bundles, format, plugins }
 }
 
 /** Creates a bundle with an empty manifest, then reopens the workspace. */
@@ -150,6 +168,9 @@ export async function initWorkspace(store: WorkspaceStore, bundle: string): Prom
       'invalid_bundle_name',
       `"${bundle}" is not a valid bundle name: use lowercase letters, digits, "_" and "-"`,
     )
+  }
+  if (bundle === DESCRIPTOR_DIR) {
+    throw new StudioError('invalid_bundle_name', `"${bundle}" is reserved for plugin descriptors`)
   }
   const ws = await openWorkspace(store)
   if (ws.format.error) throw new StudioError('format_config_invalid', ws.format.error.message, PRETTIERRC)

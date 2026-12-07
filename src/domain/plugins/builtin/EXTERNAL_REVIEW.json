@@ -1,0 +1,76 @@
+{
+  "schema": "workflow-studio/plugin@1.0",
+  "taskType": "EXTERNAL_REVIEW",
+  "title": "External review",
+  "description": "Starts a workflow at another service (dispatch), or replies to one (reply mode, when the replyToken input is non-empty), then waits for the callback.",
+  "source": "core/platform/tasktypes/external_review.go",
+  "mode": "suspends",
+  "states": ["QUEUED_EXTERNALLY"],
+  "outputNamespace": "optional",
+  "properties": {
+    "type": "object",
+    "required": ["service_id"],
+    "properties": {
+      "service_id": {
+        "type": "string",
+        "minLength": 1,
+        "description": "The service to call: the agency bundle name."
+      },
+      "path": {
+        "type": "string",
+        "minLength": 1,
+        "x-prefill": "/api/v1/internal/cases/{caseId}/flows",
+        "x-requiredWhen": {
+          "input": "replyToken",
+          "mapped": false
+        },
+        "description": "Required to dispatch. The request path; {caseId} is filled in."
+      },
+      "service_workflow_id": {
+        "type": "string",
+        "minLength": 1,
+        "x-ref": {
+          "kind": "workflow",
+          "bundle": "${service_id}"
+        },
+        "x-requiredWhen": {
+          "input": "replyToken",
+          "mapped": false
+        },
+        "description": "Required to dispatch. The workflow to start at the service."
+      },
+      "reply_command": {
+        "type": "string",
+        "minLength": 1,
+        "x-requiredWhen": {
+          "input": "replyToken",
+          "mapped": true
+        },
+        "description": "Required to reply. The command sent back to the other service."
+      }
+    }
+  },
+  "inputs": [
+    {
+      "name": "submission",
+      "description": "Sent as the request body's input; when absent, all inputs are sent.",
+      "required": false
+    },
+    {
+      "name": "replyToken",
+      "description": "When non-empty, the step replies to the other service instead of dispatching.",
+      "required": false
+    },
+    {
+      "name": "payload",
+      "description": "The reply body; must be an object.",
+      "required": false
+    }
+  ],
+  "outputs": [
+    {
+      "name": "",
+      "description": "The callback payload, plus __command and callbackToken (the other side's token for replies)."
+    }
+  ]
+}

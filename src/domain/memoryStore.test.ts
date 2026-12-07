@@ -248,3 +248,36 @@ describe('setFile', () => {
     expect(store.changes()).toHaveLength(0)
   })
 })
+
+describe('listDescriptorFiles', () => {
+  it('lists plugins/<name>.json files, sorted, and nothing else', async () => {
+    const store = createMemoryStore({
+      'plugins/B.json': '{}',
+      'plugins/A.json': '{}',
+      'plugins/.hidden.json': '{}',
+      'plugins/notes.txt': 'x',
+      'plugins/sub/C.json': '{}',
+      'b/plugins/D.json': '{}',
+      'b/manifest.json': '{}',
+    })
+    expect(await store.listDescriptorFiles()).toEqual(['plugins/A.json', 'plugins/B.json'])
+  })
+
+  it('throws not_a_directory when plugins is a file', async () => {
+    await expect(createMemoryStore({ plugins: 'x' }).listDescriptorFiles()).rejects.toMatchObject({
+      code: 'not_a_directory',
+    })
+  })
+
+  it('is empty without a plugins directory', async () => {
+    expect(await createMemoryStore({ 'b/manifest.json': '{}' }).listDescriptorFiles()).toEqual([])
+  })
+
+  it('reads a descriptor but refuses to write under plugins/', async () => {
+    const store = createMemoryStore({ 'plugins/A.json': '{}' })
+    expect((await store.read(['plugins/A.json']))[0]).toMatchObject({ ok: true, text: '{}' })
+    await expect(
+      store.applyChange({ writes: [{ path: 'plugins/A.json', text: '{}', ifMatch: null }], summary: 's' }),
+    ).rejects.toMatchObject({ code: 'path_not_allowed' })
+  })
+})

@@ -44,6 +44,8 @@ describe('buildReferenceIndex', () => {
         nodeId: 'n1',
         targetId: 'tt',
         targetKinds: ['task_template', 'subtask_template'],
+        targetBundle: 'b',
+        pointers: ['/nodes/0/task_template_id'],
         target: ref('task_template', 'tt'),
       },
     ])

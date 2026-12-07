@@ -1,0 +1,23 @@
+{
+  "schema": "workflow-studio/plugin@1.0",
+  "taskType": "API_CALL",
+  "title": "API call",
+  "description": "Posts the whole task data to a URL, without authentication.",
+  "source": "core/taskflow/plugins/api_call.go",
+  "mode": "sync",
+  "states": ["DISPATCHED"],
+  "outputNamespace": "unused",
+  "properties": {
+    "type": "object",
+    "required": ["url"],
+    "properties": {
+      "url": {
+        "type": "string",
+        "minLength": 1,
+        "description": "The URL to post to."
+      }
+    }
+  },
+  "inputs": [],
+  "outputs": []
+}

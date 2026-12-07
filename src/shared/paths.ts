@@ -8,6 +8,9 @@ export const BUNDLE_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]*$/
 /** The read-only path of the workspace's Prettier config. */
 export const PRETTIERRC = '.prettierrc'
 
+/** The workspace's top-level directory of plugin descriptors, which the studio reads and never writes. */
+export const DESCRIPTOR_DIR = 'plugins'
+
 export type PathRuleResult =
   | { ok: true; segments: string[] }
   | { ok: false; code: Extract<StoreErrorCode, 'outside_workspace' | 'path_not_allowed'>; message: string }
@@ -62,11 +65,51 @@ export function workflowPathForLayout(layoutPath: string): string | null {
   return [...segs.slice(0, -2), base + '.json'].join('/')
 }
 
+/** True for `plugins/<name>.json` with a non-empty `<name>` that doesn't start with `.`. */
+export function isDescriptorPath(path: string): boolean {
+  const segments = path.split('/')
+  if (segments.length !== 2 || segments[0] !== DESCRIPTOR_DIR) return false
+  const name = segments[1]
+  return name.endsWith('.json') && name.length > '.json'.length && !name.startsWith('.')
+}
+
+/** A file at the workspace level, outside every bundle, that the studio may read but never writes. */
+export interface WorkspaceLevelFile {
+  label: string
+  matches(segments: readonly string[]): boolean
+  maxBytes: number
+}
+
+export const MAX_PRETTIERRC_BYTES = 64 * 1024
+export const MAX_DESCRIPTOR_BYTES = 256 * 1024
+
+export const WORKSPACE_LEVEL_FILES: readonly WorkspaceLevelFile[] = [
+  {
+    label: PRETTIERRC,
+    matches: (segments) => segments.length === 1 && segments[0] === PRETTIERRC,
+    maxBytes: MAX_PRETTIERRC_BYTES,
+  },
+  {
+    label: 'plugin descriptors',
+    matches: (segments) => isDescriptorPath(segments.join('/')),
+    maxBytes: MAX_DESCRIPTOR_BYTES,
+  },
+]
+
+/** The workspace-level entry a path matches, or undefined. The path's shape is not checked. */
+export function workspaceLevelFile(path: string): WorkspaceLevelFile | undefined {
+  const segments = path.split('/')
+  return WORKSPACE_LEVEL_FILES.find((f) => f.matches(segments))
+}
+
 /** A path the studio may write: inside a bundle, no dot segment except a layout path, and an artifact file type. */
 export function checkWritablePath(path: string): PathRuleResult {
   const shape = checkPathShape(path)
   if (!shape.ok) return shape
   const notAllowed = (message: string): PathRuleResult => ({ ok: false, code: 'path_not_allowed', message })
+  if (shape.segments[0] === DESCRIPTOR_DIR) {
+    return notAllowed(`${DESCRIPTOR_DIR}/ holds plugin descriptors, which the studio only reads: ${path}`)
+  }
   if (shape.segments.length < 2) return notAllowed(`path must be inside a bundle: ${path}`)
   const isLayout = workflowPathForLayout(path) !== null
   if (!isLayout) {
@@ -80,9 +123,11 @@ export function checkWritablePath(path: string): PathRuleResult {
   return shape
 }
 
-/** checkWritablePath, plus the exact path `.prettierrc`. */
+/** checkWritablePath, plus the workspace-level files. */
 export function checkReadablePath(path: string): PathRuleResult {
-  if (path === PRETTIERRC) return { ok: true, segments: [PRETTIERRC] }
+  const shape = checkPathShape(path)
+  if (!shape.ok) return shape
+  if (workspaceLevelFile(path)) return shape
   return checkWritablePath(path)
 }
 

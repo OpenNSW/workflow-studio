@@ -565,3 +565,77 @@ describe('members that are null in the file', () => {
     expect(read).toMatchObject({ text: file.text })
   })
 })
+
+describe('the plugin catalogue', () => {
+  const DESCRIPTOR = JSON.stringify({
+    schema: 'workflow-studio/plugin@1.0',
+    taskType: 'MINE',
+    title: 'Mine',
+    source: 's',
+    mode: 'sync',
+    outputNamespace: 'optional',
+    properties: { type: 'object', properties: {} },
+  })
+
+  it('loads the built-ins and the workspace descriptors in openWorkspace', async () => {
+    const ws = await openWorkspace(createMemoryStore({ ...BASE, 'plugins/MINE.json': DESCRIPTOR }))
+    expect(ws.plugins.problems).toEqual([])
+    expect(ws.plugins.entries.map((e) => e.descriptor.taskType)).toContain('MINE')
+    expect(ws.plugins.entries).toHaveLength(11)
+  })
+
+  it('carries the catalogue through save and create', async () => {
+    const store = createMemoryStore(BASE)
+    const ws = await openWorkspace(store)
+    const saved = await saveArtifact(store, ws, ws.bundles[0].artifacts[0].ref, {
+      id: 'flow',
+      name: 'Other',
+      nodes: [],
+      edges: [],
+    })
+    expect(saved.plugins).toBe(ws.plugins)
+  })
+
+  it('does not read descriptors when a bundle is named plugins, and says so', async () => {
+    const ws = await openWorkspace(
+      createMemoryStore({
+        'plugins/manifest.json': JSON.stringify({ artifacts: [] }),
+        'plugins/MINE.json': DESCRIPTOR,
+      }),
+    )
+    expect(ws.bundles.map((b) => b.name)).toEqual(['plugins'])
+    expect(ws.plugins.problems).toEqual([
+      expect.objectContaining({ path: 'plugins', code: 'descriptor_dir_is_bundle' }),
+    ])
+    expect(ws.plugins.entries).toHaveLength(10)
+  })
+
+  it('lists a failure to list descriptors as a problem and still opens', async () => {
+    const store = createMemoryStore(BASE)
+    const failing = {
+      ...store,
+      listDescriptorFiles: () => Promise.reject(new StudioError('not_a_directory', 'plugins is not a directory')),
+    }
+    const ws = await openWorkspace(failing)
+    expect(ws.bundles).toHaveLength(1)
+    expect(ws.plugins.problems).toEqual([expect.objectContaining({ path: 'plugins', code: 'not_a_directory' })])
+  })
+
+  it('shows each row of an existing bundle named plugins with the load error path_not_allowed', async () => {
+    const ws = await openWorkspace(
+      createMemoryStore({
+        'plugins/manifest.json': JSON.stringify({
+          artifacts: [{ id: 'a', kind: 'workflow', version: '', path: 'a.json' }],
+        }),
+        'plugins/a.json': '{}',
+      }),
+    )
+    expect(ws.bundles[0].artifacts[0].loadError).toMatchObject({ code: 'path_not_allowed' })
+  })
+
+  it('refuses to start a bundle named plugins', async () => {
+    await expect(initWorkspace(createMemoryStore({}), 'plugins')).rejects.toMatchObject({
+      code: 'invalid_bundle_name',
+    })
+  })
+})

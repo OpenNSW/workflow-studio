@@ -1,0 +1,128 @@
+{
+  "schema": "workflow-studio/plugin@1.0",
+  "taskType": "PAYMENT",
+  "title": "Payment",
+  "description": "Creates a payment for the case and waits until it is paid or fails.",
+  "source": "core/platform/tasktypes/payment.go",
+  "mode": "suspends",
+  "states": ["PENDING_PAYMENT"],
+  "outputNamespace": "optional",
+  "properties": {
+    "type": "object",
+    "required": ["org_id", "service_id", "currency"],
+    "properties": {
+      "org_id": {
+        "type": "string",
+        "minLength": 1,
+        "description": "The organisation that receives the payment."
+      },
+      "service_id": {
+        "type": "string",
+        "minLength": 1,
+        "description": "The payment service."
+      },
+      "amount": {
+        "description": "The amount as a decimal, which may be a string or a number; it must be positive. Required unless the amount input is mapped.",
+        "x-requiredWhen": {
+          "input": "amount",
+          "mapped": false
+        }
+      },
+      "currency": {
+        "type": "string",
+        "minLength": 1,
+        "x-prefill": "LKR",
+        "description": "The currency code."
+      },
+      "reference": {
+        "type": "object",
+        "required": ["issuer", "id_type"],
+        "properties": {
+          "issuer": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The reference issuer."
+          },
+          "id_type": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The reference id type."
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Parameter name to JSON Pointer into the inputs."
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Parameter name to literal value."
+          }
+        },
+        "description": "How the payment reference number is generated."
+      }
+    }
+  },
+  "inputs": [
+    {
+      "name": "amount",
+      "description": "The amount to charge; overrides plugin_properties.amount.",
+      "required": false
+    },
+    {
+      "name": "selected_method",
+      "description": "The payment method chosen.",
+      "required": false
+    }
+  ],
+  "outputs": [
+    {
+      "name": "session_id",
+      "description": "Written when the payment starts: the payment session id."
+    },
+    {
+      "name": "checkout_url",
+      "description": "Written when the payment starts: where the payer pays."
+    },
+    {
+      "name": "instructions",
+      "description": "Written when the payment starts: how to pay, for flows without a checkout page."
+    },
+    {
+      "name": "flow_type",
+      "description": "Written when the payment starts: the kind of payment flow."
+    },
+    {
+      "name": "selected_method",
+      "description": "Written when the payment starts: the payment method chosen."
+    },
+    {
+      "name": "org_id",
+      "description": "Written when the payment starts: the organisation that is paid."
+    },
+    {
+      "name": "service_id",
+      "description": "Written when the payment starts: the payment service."
+    },
+    {
+      "name": "reference_number",
+      "description": "Written when the payment starts, and again when it settles."
+    },
+    {
+      "name": "amount",
+      "description": "Written when the payment starts, and again when it settles: the amount as a decimal string."
+    },
+    {
+      "name": "currency",
+      "description": "Written when the payment starts, and again when it settles."
+    },
+    {
+      "name": "payment_status",
+      "description": "Written when the payment settles: success or fail."
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "schema": "workflow-studio/plugin@1.0",
+  "taskType": "HTML_DOCUMENT_GENERATOR",
+  "title": "HTML document generator",
+  "description": "Renders an HTML template with all inputs as data and stores the result as a document.",
+  "source": "core/platform/tasktypes/html_document.go",
+  "mode": "sync",
+  "states": [],
+  "outputNamespace": "required",
+  "properties": {
+    "type": "object",
+    "required": ["template_id"],
+    "properties": {
+      "template_id": {
+        "type": "string",
+        "minLength": 1,
+        "x-ref": {
+          "kind": "html_template"
+        },
+        "description": "The html_template to render."
+      },
+      "filename": {
+        "type": "string",
+        "description": "The stored file name; \"<template_id>.html\" when absent."
+      }
+    }
+  },
+  "inputs": [],
+  "outputs": [
+    {
+      "name": "key",
+      "description": "The storage key of the document."
+    },
+    {
+      "name": "name",
+      "description": "The file name."
+    },
+    {
+      "name": "mime_type",
+      "description": "The media type."
+    },
+    {
+      "name": "size",
+      "description": "The size in bytes."
+    }
+  ]
+}

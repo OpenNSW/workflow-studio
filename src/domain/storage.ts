@@ -13,6 +13,12 @@ export type {
 export interface WorkspaceStore {
   /** Top-level directories that hold a `manifest.json`, sorted. */
   listBundles(): Promise<string[]>
+  /**
+   * `plugins/<name>.json` for each entry directly in the workspace's `plugins` directory whose path passes
+   * `isDescriptorPath`, sorted by code unit. `[]` when `plugins` doesn't exist. Throws `not_a_directory` when it exists
+   * but isn't a directory.
+   */
+  listDescriptorFiles(): Promise<string[]>
   /** One result per path, in order. */
   read(paths: string[]): Promise<ReadResult[]>
   /** Throws a StudioError; `conflict` when any `ifMatch` fails, in which case nothing is applied. */

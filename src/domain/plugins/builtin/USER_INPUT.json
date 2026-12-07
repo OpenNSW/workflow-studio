@@ -1,0 +1,34 @@
+{
+  "schema": "workflow-studio/plugin@1.0",
+  "taskType": "USER_INPUT",
+  "title": "User input",
+  "description": "Waits for a person to submit a form. The submission is written to data[output_namespace].",
+  "source": "core/taskflow/plugins/user_input.go",
+  "mode": "suspends",
+  "states": ["PENDING_USER"],
+  "outputNamespace": "optional",
+  "propertiesInvalid": "ignored",
+  "properties": {
+    "type": "object",
+    "properties": {
+      "status_override": {
+        "type": "string",
+        "description": "The task state to set instead of PENDING_USER, for a wait that a webhook completes (for example QUEUED_EXTERNALLY)."
+      },
+      "user_jsonforms_id": {
+        "type": "string",
+        "x-ref": {
+          "kind": "generic_template"
+        },
+        "description": "The form shown to the user. The plugin does not read it; the studio and the artifacts CI use it to find the form."
+      }
+    }
+  },
+  "inputs": [],
+  "outputs": [
+    {
+      "name": "",
+      "description": "The submitted payload, plus __command (the command that completed the step)."
+    }
+  ]
+}

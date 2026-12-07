@@ -3,28 +3,35 @@ export const SESSION_TOKEN_HEADER = 'X-Studio-Token'
 /** The most paths one `/api/fs/read` request may name. */
 export const MAX_READ_PATHS = 5000
 
-export type StoreErrorCode =
-  | 'not_found'
-  | 'not_a_directory'
-  | 'outside_workspace'
-  | 'path_not_allowed'
-  | 'not_a_file'
-  | 'not_utf8'
-  | 'too_large'
-  | 'permission_denied'
-  | 'conflict'
-  | 'exists'
-  | 'disk_full'
-  | 'not_empty'
-  | 'root_not_allowed'
-  | 'no_bundles'
-  | 'no_workspace'
-  | 'bad_request'
-  | 'forbidden'
-  | 'bad_token'
-  | 'api_disabled'
-  | 'io'
-  | 'unreachable'
+export const STORE_ERROR_CODES = [
+  'not_found',
+  'not_a_directory',
+  'outside_workspace',
+  'path_not_allowed',
+  'not_a_file',
+  'not_utf8',
+  'too_large',
+  'permission_denied',
+  'conflict',
+  'exists',
+  'disk_full',
+  'not_empty',
+  'root_not_allowed',
+  'no_bundles',
+  'no_workspace',
+  'bad_request',
+  'forbidden',
+  'bad_token',
+  'api_disabled',
+  'io',
+  'unreachable',
+] as const
+
+export type StoreErrorCode = (typeof STORE_ERROR_CODES)[number]
+
+export function isStoreErrorCode(code: string): code is StoreErrorCode {
+  return (STORE_ERROR_CODES as readonly string[]).includes(code)
+}
 
 export type ReadResult =
   | { path: string; ok: true; text: string; etag: string }
