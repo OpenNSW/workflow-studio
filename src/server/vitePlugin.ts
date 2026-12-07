@@ -5,7 +5,6 @@ import type { Connect, Plugin, ResolvedConfig } from 'vite'
 import { createApiHandler, MAX_BODY_BYTES } from './apiHandler.ts'
 import { ApiError } from './errors.ts'
 import { checkRequest } from './requestGuard.ts'
-import { sessionToken } from './sessionToken.ts'
 
 const LOCAL_HOSTS = new Set<unknown>([undefined, 'localhost', '127.0.0.1', '::1'])
 
@@ -76,7 +75,6 @@ async function send(res: ServerResponse, response: Response): Promise<void> {
  */
 function middleware(
   handle: (req: Request, remoteAddress: string | undefined) => Promise<Response>,
-  sessionToken: string,
 ): Connect.NextHandleFunction {
   return (req, res, next) => {
     if (!req.url?.startsWith(API_PREFIX)) {
@@ -87,7 +85,7 @@ function middleware(
     const remoteAddress = req.socket.remoteAddress
     const headers = headersOf(req)
     const run = async (): Promise<Response> => {
-      const refused = checkRequest(new Request(url, { method: req.method, headers }), { remoteAddress }, sessionToken)
+      const refused = checkRequest(new Request(url, { method: req.method, headers }), { remoteAddress })
       if (refused) return jsonResponse(refused.status, new ApiError(refused.code, refused.message))
       const body = await readBody(req)
       if (body === null) return jsonResponse(413, new ApiError('too_large', 'the request body is too large'), false)
@@ -120,23 +118,22 @@ interface Listening {
   address(): AddressInfo | string | null
 }
 
-function printLink(httpServer: Listening | null, config: ResolvedConfig, token: string): void {
+function printLink(httpServer: Listening | null, config: ResolvedConfig): void {
   httpServer?.once('listening', () => {
     const address = httpServer.address()
     const port = typeof address === 'object' && address !== null ? address.port : config.server.port
     const workspace = process.env.STUDIO_WORKSPACE
     const query = workspace ? `?workspace=${encodeURIComponent(workspace)}` : ''
-    config.logger.info(`  ➜  Studio: http://localhost:${port}/${query}#token=${token}`)
+    config.logger.info(`  ➜  Studio: http://localhost:${port}/${query}`)
   })
 }
 
 /**
- * Mounts the local file API on the Vite dev and preview servers and prints the link that carries the session token.
+ * Mounts the local file API on the Vite dev and preview servers and prints the studio's link.
  * When the server is reachable from other machines, or uses https, the API answers 503 instead.
  */
 export function workspaceApiPlugin(): Plugin {
   let config: ResolvedConfig
-  const token = sessionToken()
 
   function mount(
     middlewares: Connect.Server,
@@ -149,9 +146,9 @@ export function workspaceApiPlugin(): Plugin {
       middlewares.use(disabled(reason))
       return
     }
-    const handler = createApiHandler({ studioRoot: realpathSync(config.root), sessionToken: token })
-    middlewares.use(middleware((req, remoteAddress) => handler(req, { remoteAddress }), token))
-    printLink(httpServer, config, token)
+    const handler = createApiHandler({ studioRoot: realpathSync(config.root) })
+    middlewares.use(middleware((req, remoteAddress) => handler(req, { remoteAddress })))
+    printLink(httpServer, config)
   }
 
   return {

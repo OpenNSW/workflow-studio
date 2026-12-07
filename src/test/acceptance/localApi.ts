@@ -11,8 +11,6 @@ import { fixtureFiles } from './fixtureFiles'
 /** The studio repo itself; the root policy refuses it as a workspace. */
 export const STUDIO_ROOT = realpathSync(resolve(import.meta.dirname, '../../..'))
 
-export const TOKEN = 'acceptance-test-session-token-0123456789abcdefghij'
-
 /**
  * A fresh temp directory, realpathed (macOS's tmpdir is a symlink to /private/var), used as `homeDir` so the root walk
  * stays inside it. Workspaces and "outside" files are created under it.
@@ -64,10 +62,8 @@ export function etagOfText(text: string): string {
 
 export interface Api {
   handler: ReturnType<typeof createApiHandler>
-  /** Loopback fetch that sends the valid session token. */
+  /** Loopback fetch from the studio page's origin. */
   fetch: typeof fetch
-  /** Loopback fetch with the given token (null: no token header). */
-  fetchWithToken(token: string | null): typeof fetch
   /** A studio client over `fetch` that records every response body in `bodies`. */
   client: StudioClient
   bodies: string[]
@@ -75,7 +71,7 @@ export interface Api {
 
 /** The real local API handler over the real file system, with `home` as the home directory. */
 export function startApi(home: string): Api {
-  const handler = createApiHandler({ studioRoot: STUDIO_ROOT, sessionToken: TOKEN, homeDir: home })
+  const handler = createApiHandler({ studioRoot: STUDIO_ROOT, homeDir: home })
   const bodies: string[] = []
   const recording =
     (inner: typeof fetch): typeof fetch =>
@@ -84,13 +80,11 @@ export function startApi(home: string): Api {
       bodies.push(await res.clone().text())
       return res
     }
-  const fetchWithToken = (token: string | null) => recording(createLoopbackFetch(handler, { token }))
-  const authed = fetchWithToken(TOKEN)
+  const loopback = recording(createLoopbackFetch(handler))
   return {
     handler,
-    fetch: authed,
-    fetchWithToken,
-    client: createStudioClient({ token: TOKEN, fetchFn: authed }),
+    fetch: loopback,
+    client: createStudioClient({ fetchFn: loopback }),
     bodies,
   }
 }

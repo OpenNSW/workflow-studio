@@ -10,7 +10,6 @@ export type { PeerInfo } from './requestGuard.ts'
 
 export interface ApiHandlerOptions {
   studioRoot: string
-  sessionToken: string
   /** The home directory; the user's own by default. */
   homeDir?: string
   maxFileBytes?: number
@@ -138,7 +137,7 @@ export function createApiHandler(options: ApiHandlerOptions): (req: Request, pee
   }
 
   return async (req, peer) => {
-    const refused = checkRequest(req, peer, options.sessionToken)
+    const refused = checkRequest(req, peer)
     if (refused) return json(refused.status, new ApiError(refused.code, refused.message).toBody())
     try {
       const body = await readBody(req)

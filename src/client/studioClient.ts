@@ -18,7 +18,7 @@ export interface StudioClient {
   create: (path: string, bundle: string) => Promise<OpenedWorkspace>
 }
 
-export function createStudioClient(options: ApiOptions): StudioClient {
+export function createStudioClient(options: ApiOptions = {}): StudioClient {
   const call = createApiCaller(options)
   return {
     async open(path) {

@@ -34,43 +34,41 @@ async function failure(p: Promise<unknown>): Promise<StudioError> {
 }
 
 describe('createApiCaller', () => {
-  it('POSTs JSON with the session token and returns the payload', async () => {
+  it('POSTs JSON with only a JSON content type and returns the payload', async () => {
     const { fn, calls } = fetchOf(reply(200, { ok: 1 }))
-    expect(await createApiCaller({ token: 'tok', fetchFn: fn })('/api/x', { a: 1 })).toEqual({ ok: 1 })
+    expect(await createApiCaller({ fetchFn: fn })('/api/x', { a: 1 })).toEqual({ ok: 1 })
     expect(calls[0]).toEqual({
       route: '/api/x',
-      headers: { 'Content-Type': 'application/json', 'X-Studio-Token': 'tok' },
+      headers: { 'Content-Type': 'application/json' },
       body: { a: 1 },
     })
   })
 
   it('turns an error body into a StudioError with code, message and path', async () => {
     const { fn } = fetchOf(reply(409, { error: { code: 'conflict', message: 'changed', path: 'b/a.json' } }))
-    const e = await failure(createApiCaller({ token: 't', fetchFn: fn })('/api/x', {}))
+    const e = await failure(createApiCaller({ fetchFn: fn })('/api/x', {}))
     expect(e).toMatchObject({ code: 'conflict', message: 'changed', path: 'b/a.json' })
   })
 
   it('reports the server as unreachable when fetch fails or the body is not JSON', async () => {
-    const down = await failure(
-      createApiCaller({ token: 't', fetchFn: fetchOf(new TypeError('fetch failed')).fn })('/a', {}),
-    )
+    const down = await failure(createApiCaller({ fetchFn: fetchOf(new TypeError('fetch failed')).fn })('/a', {}))
     expect(down.code).toBe('unreachable')
     expect(down.message).toContain('pnpm dev')
-    const html = await failure(createApiCaller({ token: 't', fetchFn: fetchOf(reply(404, '<html>')).fn })('/a', {}))
+    const html = await failure(createApiCaller({ fetchFn: fetchOf(reply(404, '<html>')).fn })('/a', {}))
     expect(html.code).toBe('unreachable')
   })
 
   it('reports io for an error status without the error shape', async () => {
-    const e = await failure(createApiCaller({ token: 't', fetchFn: fetchOf(reply(500, { oops: true })).fn })('/a', {}))
+    const e = await failure(createApiCaller({ fetchFn: fetchOf(reply(500, { oops: true })).fn })('/a', {}))
     expect(e).toMatchObject({ code: 'io' })
     expect(e.message).toContain('500')
   })
 
-  it('passes the bad_token message through', async () => {
-    const message = 'The session token is missing or out of date; open the link printed in the terminal'
-    const { fn } = fetchOf(reply(403, { error: { code: 'bad_token', message } }))
-    expect(await failure(createApiCaller({ token: 't', fetchFn: fn })('/a', {}))).toMatchObject({
-      code: 'bad_token',
+  it('passes the guard’s forbidden message through', async () => {
+    const message = 'the Origin header must be the studio page'
+    const { fn } = fetchOf(reply(403, { error: { code: 'forbidden', message } }))
+    expect(await failure(createApiCaller({ fetchFn: fn })('/a', {}))).toMatchObject({
+      code: 'forbidden',
       message,
     })
   })
@@ -79,19 +77,19 @@ describe('createApiCaller', () => {
 describe('createHttpStore', () => {
   it('lists bundles for its root', async () => {
     const { fn, calls } = fetchOf(reply(200, { bundles: ['a', 'b'] }))
-    expect(await createHttpStore('/ws', { token: 't', fetchFn: fn }).listBundles()).toEqual(['a', 'b'])
+    expect(await createHttpStore('/ws', { fetchFn: fn }).listBundles()).toEqual(['a', 'b'])
     expect(calls[0]).toMatchObject({ route: '/api/fs/bundles', body: { root: '/ws' } })
   })
 
   it('lists descriptor files for its root', async () => {
     const { fn, calls } = fetchOf(reply(200, { files: ['plugins/A.json'] }))
-    expect(await createHttpStore('/ws', { token: 't', fetchFn: fn }).listDescriptorFiles()).toEqual(['plugins/A.json'])
+    expect(await createHttpStore('/ws', { fetchFn: fn }).listDescriptorFiles()).toEqual(['plugins/A.json'])
     expect(calls[0]).toMatchObject({ route: '/api/fs/descriptors', body: { root: '/ws' } })
   })
 
   it('passes a listing failure through as a StudioError', async () => {
     const { fn } = fetchOf(reply(409, { error: { code: 'not_a_directory', message: 'plugins is not a directory' } }))
-    expect(await failure(createHttpStore('/ws', { token: 't', fetchFn: fn }).listDescriptorFiles())).toMatchObject({
+    expect(await failure(createHttpStore('/ws', { fetchFn: fn }).listDescriptorFiles())).toMatchObject({
       code: 'not_a_directory',
     })
   })
@@ -99,7 +97,7 @@ describe('createHttpStore', () => {
   it('reads paths and applies changes', async () => {
     const files = [{ path: 'b/a.json', ok: true, text: '{}', etag: '"e"' }]
     const { fn, calls } = fetchOf(reply(200, { files }), reply(200, { files: [], revision: null }))
-    const store = createHttpStore('/ws', { token: 't', fetchFn: fn })
+    const store = createHttpStore('/ws', { fetchFn: fn })
     expect(await store.read(['b/a.json'])).toEqual(files)
     const change = { writes: [{ path: 'b/a.json', text: '{}', ifMatch: null }], summary: 's' }
     expect(await store.applyChange(change)).toEqual({ files: [], revision: null })
@@ -112,7 +110,7 @@ describe('createHttpStore', () => {
     const answer = (chunk: string[]) =>
       reply(200, { files: chunk.map((path) => ({ path, ok: false, code: 'not_found', message: '' })) })
     const { fn, calls } = fetchOf(answer(paths.slice(0, 5000)), answer(paths.slice(5000)))
-    const results = await createHttpStore('/ws', { token: 't', fetchFn: fn }).read(paths)
+    const results = await createHttpStore('/ws', { fetchFn: fn }).read(paths)
     expect(calls.map((c) => (c.body.paths as string[]).length)).toEqual([5000, 1])
     expect(results.map((r) => r.path)).toEqual(paths)
   })
@@ -124,7 +122,7 @@ describe('createHttpStore', () => {
       reply(200, { root: '/ws', selectedBundle: null }),
       reply(200, { bundles: ['b'] }),
     )
-    expect(await createHttpStore('/ws', { token: 't', fetchFn: fn }).listBundles()).toEqual(['b'])
+    expect(await createHttpStore('/ws', { fetchFn: fn }).listBundles()).toEqual(['b'])
     expect(calls.map((c) => c.route)).toEqual(['/api/fs/bundles', '/api/workspace/open', '/api/fs/bundles'])
     expect(calls[1].body).toEqual({ path: '/ws' })
   })
@@ -132,15 +130,11 @@ describe('createHttpStore', () => {
   it('gives up when the retry fails too, and does not retry other errors', async () => {
     const lost = () => reply(409, { error: { code: 'no_workspace', message: 'open it first' } })
     const twice = fetchOf(lost(), reply(200, { root: '/ws', selectedBundle: null }), lost())
-    expect((await failure(createHttpStore('/ws', { token: 't', fetchFn: twice.fn }).listBundles())).code).toBe(
-      'no_workspace',
-    )
+    expect((await failure(createHttpStore('/ws', { fetchFn: twice.fn }).listBundles())).code).toBe('no_workspace')
     expect(twice.calls).toHaveLength(3)
 
-    const once = fetchOf(reply(403, { error: { code: 'bad_token', message: 'x' } }))
-    expect((await failure(createHttpStore('/ws', { token: 't', fetchFn: once.fn }).listBundles())).code).toBe(
-      'bad_token',
-    )
+    const once = fetchOf(reply(403, { error: { code: 'forbidden', message: 'x' } }))
+    expect((await failure(createHttpStore('/ws', { fetchFn: once.fn }).listBundles())).code).toBe('forbidden')
     expect(once.calls).toHaveLength(1)
   })
 
@@ -148,6 +142,6 @@ describe('createHttpStore', () => {
     const lost = reply(409, { error: { code: 'no_workspace', message: 'x' } })
     const gone = reply(404, { error: { code: 'not_found', message: 'gone' } })
     const { fn } = fetchOf(lost, gone)
-    expect((await failure(createHttpStore('/ws', { token: 't', fetchFn: fn }).listBundles())).code).toBe('not_found')
+    expect((await failure(createHttpStore('/ws', { fetchFn: fn }).listBundles())).code).toBe('not_found')
   })
 })
