@@ -1,7 +1,10 @@
+import { useMemo } from 'react'
 import { Badge, Callout, Code, Flex, Heading, Text } from '@radix-ui/themes'
 import { ChevronRightIcon, ExclamationTriangleIcon } from '@radix-ui/react-icons'
 import type { Artifact } from '@/domain/artifacts/types'
 import type { Bundle, Workspace } from '@/domain/workspace'
+import { buildReferenceIndex, type ReferenceIndex } from '@/domain/references'
+import { groupWorkflows } from '@/workspace/workflowGroups'
 
 const KIND_ORDER = ['workflow', 'task_template', 'subtask_template', 'generic_template', 'static_data', 'html_template']
 
@@ -33,7 +36,19 @@ function ErrorLine({ message }: { message: string }) {
   )
 }
 
-function ArtifactItem({ artifact, onSelect }: { artifact: Artifact; onSelect?: (artifact: Artifact) => void }) {
+const NO_PINS: Map<string, 'macro' | 'task'> = new Map()
+
+function ArtifactItem({
+  artifact,
+  onSelect,
+  runBy = [],
+  reason = null,
+}: {
+  artifact: Artifact
+  onSelect?: (artifact: Artifact) => void
+  runBy?: string[]
+  reason?: string | null
+}) {
   const { ref, rowPath, path, loadError, warnings } = artifact
   const title = (
     <>
@@ -68,6 +83,16 @@ function ArtifactItem({ artifact, onSelect }: { artifact: Artifact; onSelect?: (
           {path}
         </Text>
       )}
+      {runBy.length > 0 && (
+        <Text size="1" color="gray">
+          {`Run by task template${runBy.length > 1 ? 's' : ''} ${runBy.join(', ')}`}
+        </Text>
+      )}
+      {reason !== null && (
+        <Text size="1" color="gray">
+          {reason}
+        </Text>
+      )}
       {warnings.map((w) => (
         <Text key={`${w.code}${w.pointer ?? ''}`} size="1" color="amber">
           {w.message}
@@ -78,12 +103,60 @@ function ArtifactItem({ artifact, onSelect }: { artifact: Artifact; onSelect?: (
   )
 }
 
+const itemKey = (a: Artifact): string => `${a.path}\0${a.ref.id}\0${a.ref.version}`
+
+function ItemList({ children }: { children: React.ReactNode }) {
+  return (
+    <ul className="m-0 list-none overflow-hidden rounded-(--radius-2) border border-(--gray-a4) p-0">{children}</ul>
+  )
+}
+
+/** A bundle's workflows under a sub-heading per level, each with its count. */
+function WorkflowGroups({
+  artifacts,
+  index,
+  onSelect,
+}: {
+  artifacts: Artifact[]
+  index: ReferenceIndex
+  onSelect?: (artifact: Artifact) => void
+}) {
+  const groups = groupWorkflows(artifacts, index)
+  return (
+    <div className="flex flex-col gap-3 border-l-2 border-(--gray-a4) pl-3">
+      {groups.map((group) => (
+        <div key={group.key} className="flex flex-col gap-1.5">
+          <Heading as="h4" size="1" weight="medium" color="gray" className="uppercase tracking-wide">
+            {group.title}{' '}
+            <Badge color="gray" variant="soft" radius="full">
+              {group.rows.length}
+            </Badge>
+          </Heading>
+          <ItemList>
+            {group.rows.map(({ artifact, runBy, reason }) => (
+              <ArtifactItem
+                key={itemKey(artifact)}
+                artifact={artifact}
+                onSelect={onSelect}
+                runBy={runBy}
+                reason={reason}
+              />
+            ))}
+          </ItemList>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function BundleSection({
   bundle,
+  index,
   open,
   onSelect,
 }: {
   bundle: Bundle
+  index: ReferenceIndex
   open: boolean
   onSelect?: (artifact: Artifact) => void
 }) {
@@ -117,15 +190,15 @@ function BundleSection({
                 {artifacts.length}
               </Badge>
             </Heading>
-            <ul className="m-0 list-none overflow-hidden rounded-(--radius-2) border border-(--gray-a4) p-0">
-              {artifacts.map((artifact) => (
-                <ArtifactItem
-                  key={`${artifact.path}\0${artifact.ref.id}\0${artifact.ref.version}`}
-                  artifact={artifact}
-                  onSelect={onSelect}
-                />
-              ))}
-            </ul>
+            {kind === 'workflow' ? (
+              <WorkflowGroups artifacts={artifacts} index={index} onSelect={onSelect} />
+            ) : (
+              <ItemList>
+                {artifacts.map((artifact) => (
+                  <ArtifactItem key={itemKey(artifact)} artifact={artifact} onSelect={onSelect} />
+                ))}
+              </ItemList>
+            )}
           </section>
         ))}
       </div>
@@ -140,13 +213,17 @@ function BundleSection({
 export function BundleList({
   workspace,
   selectedBundle = null,
+  pins = NO_PINS,
   onSelect,
 }: {
   workspace: Workspace
   selectedBundle?: string | null
+  /** Pinned workflow levels by workflow path; they override the levels inferred from links. */
+  pins?: Map<string, 'macro' | 'task'>
   /** When given, each workflow is a button that calls it. */
   onSelect?: (artifact: Artifact) => void
 }) {
+  const index = useMemo(() => buildReferenceIndex(workspace, pins), [workspace, pins])
   if (workspace.bundles.length === 0) {
     return (
       <Text size="2" color="gray">
@@ -161,6 +238,7 @@ export function BundleList({
         <BundleSection
           key={bundle.name}
           bundle={bundle}
+          index={index}
           onSelect={onSelect}
           open={bundle.name === selectedBundle || (selectedBundle === null && only)}
         />

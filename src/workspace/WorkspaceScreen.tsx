@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button, Callout, Code, Flex, Heading, Tabs, Text, TextField } from '@radix-ui/themes'
 import { ExclamationTriangleIcon, InfoCircledIcon } from '@radix-ui/react-icons'
 import type { Artifact } from '@/domain/artifacts/types'
+import type { Workspace } from '@/domain/workspace'
 import type { OpenedWorkspace, StudioClient } from '@/client/studioClient'
+import { loadLevelPins } from '@/domain/editorMeta'
 import { reloadPlugins } from '@/domain/plugins/catalogue'
 import { BundleList } from '@/workspace/BundleList'
 import { creatableBundles } from '@/workspace/creatableBundles'
@@ -55,8 +57,31 @@ function WorkspaceView({
   onReloadPlugins: () => Promise<void>
   onCreated?: (created: CreatedWorkflow) => void
 }) {
-  const { workspace } = opened
+  const { workspace, store } = opened
   const [creating, setCreating] = useState(false)
+  // The result is kept with the workspace it was read for, so a result for an earlier workspace is never shown.
+  const [loaded, setLoaded] = useState<{
+    workspace: Workspace
+    pins: Map<string, 'macro' | 'task'> | null
+    error: string | null
+  } | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    loadLevelPins(store, workspace).then(
+      (result) => {
+        if (!cancelled) setLoaded({ workspace, pins: result.pins, error: null })
+      },
+      (e: unknown) => {
+        if (!cancelled) setLoaded({ workspace, pins: null, error: messageOf(e) })
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [store, workspace])
+  const current = loaded !== null && loaded.workspace === workspace ? loaded : null
+  const pins = current?.pins ?? null
+  const pinError = current?.error ?? null
   return (
     <Flex direction="column" gap="4">
       <Flex align="center" justify="between" gap="3" wrap="wrap">
@@ -100,6 +125,14 @@ function WorkspaceView({
           <Callout.Text>Saving is off: {workspace.format.error.message}</Callout.Text>
         </Callout.Root>
       )}
+      {pinError !== null && (
+        <Callout.Root color="amber" size="1">
+          <Callout.Icon>
+            <InfoCircledIcon />
+          </Callout.Icon>
+          <Callout.Text>Couldn't read level pins: {pinError}. Levels shown are inferred.</Callout.Text>
+        </Callout.Root>
+      )}
       <Tabs.Root defaultValue="artifacts">
         <Tabs.List>
           <Tabs.Trigger value="artifacts" aria-label="Artifacts">
@@ -111,7 +144,12 @@ function WorkspaceView({
         </Tabs.List>
         <Flex direction="column" pt="4">
           <Tabs.Content value="artifacts">
-            <BundleList workspace={workspace} selectedBundle={opened.selectedBundle} onSelect={onSelect} />
+            <BundleList
+              workspace={workspace}
+              selectedBundle={opened.selectedBundle}
+              pins={pins ?? undefined}
+              onSelect={onSelect}
+            />
           </Tabs.Content>
           <Tabs.Content value="plugins">
             <PluginCatalogue workspace={workspace} onReload={onReloadPlugins} />
