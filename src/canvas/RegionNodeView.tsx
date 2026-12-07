@@ -32,10 +32,10 @@ export function RegionNodeView({ id, data, selected }: NodeProps<RegionFlowNode>
           <StackIcon className="size-3 shrink-0" />
           {data.kind === 'block' ? 'Block' : 'Region'}
           {data.more !== null && data.more > 0 && (
-            <span className="ml-auto font-medium tracking-normal normal-case">{`+${data.more} more`}</span>
+            <span className="font-medium tracking-normal normal-case">{`· +${data.more} more`}</span>
           )}
         </span>
-        <span className={`line-clamp-2 text-[13px] leading-tight font-medium break-words ${REGION_TONE.strong}`}>
+        <span className={`line-clamp-2 text-[12px] leading-tight font-medium break-words ${REGION_TONE.strong}`}>
           {data.name}
         </span>
         <span className={`flex items-center gap-1 text-[11px] leading-tight ${REGION_TONE.text}`}>
@@ -45,7 +45,7 @@ export function RegionNodeView({ id, data, selected }: NodeProps<RegionFlowNode>
             data-expand=""
             aria-hidden="true"
             title="Expand"
-            className={`ml-auto flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-(--radius-1) ${REGION_TONE.hover}`}
+            className={`ml-auto flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-(--radius-1) ${REGION_TONE.hover}`}
           >
             <CornersIcon className="size-3" />
           </span>

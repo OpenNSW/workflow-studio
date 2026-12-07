@@ -8,6 +8,7 @@ import { openWorkspace } from '@/domain/workspace'
 import { labelReach, layoutWorkflow, type NodeBox, type Point } from '@/canvas/graph/layout'
 import { ARRIVAL, JOG, simplify } from '@/canvas/graph/orthogonal'
 import { buildWorkflowGraph } from '@/canvas/graph/workflowGraph'
+import { findBlocks, outermostCollapsed, overviewCut } from '@/domain/workflowBlocks'
 
 const CORPUS_ROOT = process.env.STUDIO_CORPUS ? resolve(process.env.STUDIO_CORPUS) : null
 
@@ -54,6 +55,35 @@ describe.skipIf(CORPUS_ROOT === null)('layoutWorkflow over the full artifacts re
       }
     }
     expect(checked).toBeGreaterThan(0)
+    expect(failures).toEqual([])
+  }, 300_000)
+
+  it('routes every drawn edge of every workflow’s overview without crossing a node or a box', async () => {
+    const ws = await corpus()
+    const failures: string[] = []
+    for (const artifact of ws.bundles.flatMap((b) => b.artifacts)) {
+      if (artifact.model?.kind !== 'workflow') continue
+      const definition = artifact.model.value
+      const blocks = findBlocks(definition)
+      const outer = outermostCollapsed(blocks, new Set(overviewCut(blocks, definition.nodes.length)))
+      if (outer.length === 0) continue
+      const graph = buildWorkflowGraph(definition)
+      const layout = layoutWorkflow(graph, new Map(), {
+        regions: outer.map((b) => ({ split: b.entry, members: b.members, parent: null })),
+        collapsed: new Set(outer.map((b) => b.entry)),
+      })
+      const obstacles: NodeBox[] = [
+        ...layout.boxes,
+        ...layout.regionBoxes.map((b) => ({ ...b, index: -1, id: `box ${b.split}`, placed: 'auto' as const })),
+      ]
+      for (const [index, route] of layout.routes) {
+        for (const box of obstacles) {
+          if (route.points.some((p, i) => i > 0 && crosses(route.points[i - 1], p, box))) {
+            failures.push(`${artifact.path}: edge ${index} crosses ${box.id}`)
+          }
+        }
+      }
+    }
     expect(failures).toEqual([])
   }, 300_000)
 
