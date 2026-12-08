@@ -72,4 +72,28 @@ describe('AppHeader', () => {
     show({ edit: { on: true, onToggle: vi.fn() } })
     expect(screen.getByRole('button', { name: 'Edit' })).toHaveAttribute('aria-pressed', 'true')
   })
+
+  it('opens the keyboard shortcuts from its button, and Close shuts them', async () => {
+    show()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })
+    expect(within(dialog).getByRole('region', { name: 'Canvas' })).toHaveTextContent('Focus mode')
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('opens the keyboard shortcuts on "?", but not while typing in a field', async () => {
+    show()
+    const user = userEvent.setup()
+    const input = document.createElement('input')
+    document.body.append(input)
+    input.focus()
+    await user.keyboard('?')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    input.blur()
+    await user.keyboard('?')
+    expect(await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument()
+    input.remove()
+  })
 })

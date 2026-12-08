@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { commandKeyAction, isSearchKey, isTextEntry } from '@/ui/keys'
+import { commandKeyAction, isHelpKey, isSearchKey, isTextEntry } from '@/ui/keys'
 
 const key = (k: string, mods: Partial<Record<'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey', boolean>> = {}) => ({
   key: k,
@@ -48,5 +48,23 @@ describe('isSearchKey', () => {
     expect(isSearchKey(key('/'), document.createElement('button'))).toBe(true)
     expect(isSearchKey(key('/'), document.createElement('textarea'))).toBe(false)
     expect(isSearchKey(key('/', { ctrlKey: true }), document.body)).toBe(false)
+  })
+})
+
+describe('isHelpKey', () => {
+  it('is "?" outside a text field', () => {
+    expect(isHelpKey(key('?', { shiftKey: true }), document.body)).toBe(true)
+  })
+
+  it('leaves "?" to a text field', () => {
+    expect(isHelpKey(key('?', { shiftKey: true }), document.createElement('input'))).toBe(false)
+    expect(isHelpKey(key('?', { shiftKey: true }), document.createElement('textarea'))).toBe(false)
+  })
+
+  it('is not "?" with Ctrl, Meta or Alt, nor another key', () => {
+    expect(isHelpKey(key('?', { shiftKey: true, ctrlKey: true }), document.body)).toBe(false)
+    expect(isHelpKey(key('?', { shiftKey: true, metaKey: true }), document.body)).toBe(false)
+    expect(isHelpKey(key('?', { shiftKey: true, altKey: true }), document.body)).toBe(false)
+    expect(isHelpKey(key('/'), document.body)).toBe(false)
   })
 })

@@ -1,7 +1,9 @@
-import { useContext, useRef, type KeyboardEvent, type ReactNode } from 'react'
-import { Pencil1Icon } from '@radix-ui/react-icons'
+import { useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Pencil1Icon, QuestionMarkCircledIcon } from '@radix-ui/react-icons'
 import { Heading } from '@radix-ui/themes'
 import { AppChromeContext, type ThemeChoice } from '@/ui/appChrome'
+import { isHelpKey } from '@/ui/keys'
+import { ShortcutsDialog } from '@/ui/ShortcutsDialog'
 
 const CHOICES: { value: ThemeChoice; label: string }[] = [
   { value: 'light', label: 'Light' },
@@ -64,6 +66,16 @@ function ThemeSwitch({ theme, onChange }: { theme: ThemeChoice; onChange: (choic
  */
 export function AppHeader({ children }: { children?: ReactNode }) {
   const { theme, onThemeChange, onHome, edit } = useContext(AppChromeContext)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  useEffect(() => {
+    function onKeyDown(event: globalThis.KeyboardEvent): void {
+      if (event.defaultPrevented || !isHelpKey(event, event.target)) return
+      event.preventDefault()
+      setShortcutsOpen(true)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
   return (
     <header className="flex w-full items-center gap-6 border-b border-(--gray-a5) bg-(--color-panel-solid) px-5 py-2.5">
       <Heading size="3" className="shrink-0 whitespace-nowrap">
@@ -98,7 +110,17 @@ export function AppHeader({ children }: { children?: ReactNode }) {
           Edit
         </button>
       )}
+      <button
+        type="button"
+        aria-label="Keyboard shortcuts"
+        title="Keyboard shortcuts (?)"
+        onClick={() => setShortcutsOpen(true)}
+        className="flex shrink-0 cursor-pointer items-center rounded-(--radius-3) border-0 bg-transparent p-1.5 text-(--gray-11) hover:bg-(--gray-a3) hover:text-(--gray-12) focus-visible:outline-2 outline-offset-1 outline-(--focus-8)"
+      >
+        <QuestionMarkCircledIcon aria-hidden="true" width={18} height={18} />
+      </button>
       <ThemeSwitch theme={theme} onChange={onThemeChange} />
+      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
     </header>
   )
 }
